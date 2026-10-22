@@ -3,7 +3,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { useItemFilters } from '@/features/filter-items'
-import type { NodeSummary } from '@/shared/api'
+import { makeItem, type NodeSummary } from '@/shared/api'
 import { NodeSwitcher } from './node-switcher'
 
 const nodes: NodeSummary[] = ['', 'hermes', 'hermes/courier', 'hermes/agora', 'slashome', 'slashome/ariane'].map((path, index) => ({
@@ -13,13 +13,31 @@ const nodes: NodeSummary[] = ['', 'hermes', 'hermes/courier', 'hermes/agora', 's
   workflow: [],
 }))
 
+const items = [
+  makeItem({ node: 'hermes', id: 'T1' }),
+  makeItem({ node: 'hermes/courier', id: 'T2' }),
+  makeItem({ node: 'hermes/courier', id: 'T3' }),
+  makeItem({ node: 'hermes/agora', id: 'T4', archived: true }),
+  makeItem({ node: 'slashome/ariane', id: 'T5' }),
+]
+
+const options = () =>
+  within(screen.getByRole('combobox', { name: 'Node' }))
+    .getAllByRole('option')
+    .map((option) => option.textContent?.replace(/\u00a0/g, ' '))
+
 function Scope() {
   const { filters } = useItemFilters()
   return <output aria-label="scope">{`${filters.node ?? '*'} ${filters.includeDescendants ? 'with' : 'without'} sub-nodes`}</output>
 }
 
 function renderAt(url: string) {
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(nodes), { headers: { 'Content-Type': 'application/json' } })))
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) =>
+      new Response(JSON.stringify(url.startsWith('/api/items') ? items : nodes), { headers: { 'Content-Type': 'application/json' } }),
+    ),
+  )
   const router = createMemoryRouter([{ path: '*', element: (<><NodeSwitcher /><Scope /></>) }], { initialEntries: [url] })
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -39,15 +57,15 @@ describe('NodeSwitcher', () => {
     renderAt('/?node=hermes/courier')
     const select = screen.getByRole('combobox', { name: 'Node' })
     await within(select).findByRole('option', { name: /courier/ })
-    const labels = within(select).getAllByRole('option').map((option) => option.textContent?.replace(/\u00a0/g, ' '))
-    expect(labels).toEqual([
+    await within(select).findByRole('option', { name: /courier \(2\)/ })
+    expect(options()).toEqual([
       'All nodes',
       '(home) (0)',
       'hermes (1)',
-      '├─ agora (3)',
+      '├─ agora (0)',
       '└─ courier (2)',
-      'slashome (4)',
-      '└─ ariane (5)',
+      'slashome (0)',
+      '└─ ariane (1)',
     ])
     expect(screen.getByText('hermes/courier')).toBeInTheDocument()
     expect(screen.queryByRole('switch', { name: 'Include the sub-nodes' })).not.toBeInTheDocument()
@@ -60,8 +78,18 @@ describe('NodeSwitcher', () => {
     expect(screen.getByLabelText('scope')).toHaveTextContent('hermes without sub-nodes')
     await userEvent.click(toggle)
     expect(screen.getByLabelText('scope')).toHaveTextContent('hermes with sub-nodes')
+    expect(options()).toContain('hermes (3)')
+    expect(options()).toContain('(home) (4)')
     expect(localStorage.getItem('ariane.scope.descendants')).toBe('1')
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Node' }), '*')
     expect(screen.queryByRole('switch', { name: 'Include the sub-nodes' })).not.toBeInTheDocument()
+  })
+})
+
+describe('NodeSwitcher counts', () => {
+  it('count the archived items when the archive toggle is on', async () => {
+    renderAt('/?node=hermes/agora&archived=1')
+    await within(screen.getByRole('combobox', { name: 'Node' })).findByRole('option', { name: /agora \(1\)/ })
+    expect(screen.getByText('hermes/agora')).toBeInTheDocument()
   })
 })
