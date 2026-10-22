@@ -16,6 +16,7 @@ describe('doctor findings', () => {
   it('keep those of the node in scope, and those about the whole tree', () => {
     expect(scopeFindings(findings, 'hermes').map((entry) => entry.node)).toEqual(['hermes/courier', 'hermes', null])
     expect(scopeFindings(findings, null)).toHaveLength(4)
+    expect(scopeFindings(findings, 'hermes', false).map((entry) => entry.node)).toEqual(['hermes', null])
   })
 
   it('count errors and warnings and name their check', () => {
