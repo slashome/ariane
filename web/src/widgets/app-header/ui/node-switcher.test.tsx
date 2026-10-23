@@ -8,7 +8,6 @@ import { NodeSwitcher } from './node-switcher'
 
 const nodes: NodeSummary[] = ['', 'hermes', 'hermes/courier', 'hermes/agora', 'slashome', 'slashome/ariane'].map((path, index) => ({
   path,
-  has_index: true,
   items: index,
   workflow: [],
 }))
