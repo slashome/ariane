@@ -459,6 +459,8 @@ mod tests {
         let repo = Repo::new();
         repo.write("hermes/courier/tasks/t1.md", "# T1\n")
             .write("hermes/courier/archives/stories/s1.md", "# S1\n")
+            .write("hermes/courier/archives/epics/e2.md", "# E2\n")
+            .write("hermes/courier/epics/e1.md", "# E1\n")
             .write("hermes/courier/archives/loose.md", "# loose\n")
             .write("hermes/courier/backlog/README.md", "# not an item\n")
             .write("hermes/courier/backlog/b1.md", "# B1\n")
@@ -472,9 +474,11 @@ mod tests {
         assert_eq!(
             found,
             vec![
+                ("hermes/courier", Kind::Epic, true, false),
                 ("hermes/courier", Kind::Unknown, true, false),
                 ("hermes/courier", Kind::Story, true, false),
                 ("hermes/courier", Kind::Task, false, true),
+                ("hermes/courier", Kind::Epic, false, false),
                 ("hermes/courier", Kind::Task, false, false),
             ]
         );
