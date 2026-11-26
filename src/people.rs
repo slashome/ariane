@@ -71,6 +71,22 @@ fn declarer(tree: &Tree, node: &NodePath, handle: &str) -> Option<NodePath> {
         })
 }
 
+/// Whether an ancestor of `node`, the root included but `node` itself
+/// excluded, also declares `handle`: removing it from `node` would then
+/// leave every item that waits for it pointing at that ancestor's person
+/// instead, still valid (SPEC.md §1.5 "nearest declaration wins").
+fn declared_above(tree: &Tree, node: &NodePath, handle: &str) -> bool {
+    let ancestors = node.ancestors_from_root();
+    ancestors[..ancestors.len().saturating_sub(1)]
+        .iter()
+        .any(|ancestor| {
+            tree.configs
+                .files
+                .get(ancestor)
+                .is_some_and(|file| file.people.contains_key(handle))
+        })
+}
+
 /// The nodes that declare a tracker, or people, within `scope`, with their people.
 pub fn list(tree: &Tree, scope: Option<&NodePath>) -> Vec<Directory> {
     tree.configs
@@ -297,19 +313,22 @@ fn replace_handle(file: &Path, old: &str, new: &str) -> Result<()> {
         .with_context(|| format!("writing {}", file.display()))
 }
 
-/// Removes a person declared at `node`, unless items still wait for them.
+/// Removes a person declared at `node`, unless items still wait for them and
+/// no ancestor declares the same handle to fall back on.
 ///
 /// # Errors
 ///
 /// Fails when `node.toml` cannot be read or written; refuses an unknown or
-/// still awaited person.
+/// still awaited person without such a fallback.
 pub fn remove(tree: &Tree, node: &NodePath, handle: &str) -> Result<Result<(), Refusal>> {
-    let awaited: Vec<String> = waiting_for(tree, node, handle)
-        .into_iter()
-        .filter_map(Item::reference)
-        .collect();
-    if !awaited.is_empty() {
-        return Ok(Err(Refusal::Awaited(awaited)));
+    if !declared_above(tree, node, handle) {
+        let awaited: Vec<String> = waiting_for(tree, node, handle)
+            .into_iter()
+            .filter_map(Item::reference)
+            .collect();
+        if !awaited.is_empty() {
+            return Ok(Err(Refusal::Awaited(awaited)));
+        }
     }
     crate::node::edit(&node_file(tree, node), |document| {
         if people_table(document).remove(handle).is_none() {
@@ -503,5 +522,38 @@ mod tests {
         remove(&tree, &hermes, "aloxias").unwrap().unwrap();
         let tree = Tree::load(repo.root()).unwrap();
         assert!(tree.configs.effective(&hermes).people.is_empty());
+    }
+
+    #[test]
+    fn removing_a_handle_shadowed_at_a_child_succeeds_while_the_root_still_declares_it() {
+        let repo = sample();
+        repo.write(
+            "hermes/lib/node.toml",
+            "[people.apollo]\nname = \"Apollo at lib\"\n",
+        );
+        let tree = Tree::load(repo.root()).unwrap();
+        let lib = NodePath::new("hermes/lib");
+        let hermes = NodePath::new("hermes");
+        assert_eq!(declarer(&tree, &lib, "apollo"), Some(lib.clone()));
+        assert_eq!(
+            waiting_for(&tree, &lib, "apollo")
+                .into_iter()
+                .filter_map(Item::reference)
+                .collect::<Vec<_>>(),
+            ["hermes/lib#T1"]
+        );
+        remove(&tree, &lib, "apollo").unwrap().unwrap();
+        let tree = Tree::load(repo.root()).unwrap();
+        assert_eq!(declarer(&tree, &lib, "apollo"), Some(hermes.clone()));
+        assert_eq!(tree.configs.effective(&lib).people["apollo"].name, "Apollo");
+        let errors = crate::doctor::diagnose(&tree, None, false)
+            .into_iter()
+            .filter(|finding| serde_json::to_value(finding.severity).unwrap() == "error")
+            .count();
+        assert_eq!(errors, 0);
+        assert_eq!(
+            remove(&tree, &hermes, "apollo").unwrap(),
+            Err(Refusal::Awaited(vec!["hermes/lib#T1".to_owned()]))
+        );
     }
 }
