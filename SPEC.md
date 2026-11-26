@@ -14,11 +14,13 @@ Decided in [ADR-0008](docs/adr/0008-give-every-item-a-versioned-front-matter.md)
 
 A **node** is a directory under `tree/` that has a `node.toml` (§1.5) or holds items; `tree/` itself is the home node. A node has no index file: its judgment — its role, the reasons for its priorities, its rules — lives in its items, in the item it concerns or in a ressource of the node ([ADR-0017](docs/adr/0017-keep-a-nodes-judgment-in-its-items.md)).
 
-An **item** is a Markdown file inside one of a node's item directories (`tasks/`, `epics/`, `stories/`, `reflexions/`, `ressources/`, `archives/` and their subdirectories). `HANDOFF.md` and `README.md` are not items, and neither is a leftover `INDEX.md`, which `doctor` reports (§1.6).
+An **item** is a Markdown file inside one of a node's item directories (`tasks/`, `epics/`, `stories/`, `questions/`, `reflexions/`, `ressources/`, `archives/` and their subdirectories). `HANDOFF.md` and `README.md` are not items, and neither is a leftover `INDEX.md`, which `doctor` reports (§1.6).
 
 The **kind** of an item is given by its directory. The header MUST NOT carry it.
 
 An **epic** (`epics/`) is a large piece of work that groups stories; a story groups tasks ([ADR-0019](docs/adr/0019-group-stories-into-epics.md)). A story names its epic in `parent`, and a task keeps its story for `parent`, never the epic.
+
+A **question** (`questions/`) is a decision put to someone: whom it is asked to, its options and the recommended one, then its answer ([ADR-0031](docs/adr/0031-record-pending-decisions-as-questions.md)). It is not work: it weighs no hours, and work that cannot proceed before its answer names it in `depends_on` (§3.3). A question holds one decision and lives in the node whose work it decides.
 
 A backlog item is a task whose status belongs to the `backlog` category (§1.5), not a kind of its own. `backlog/` is a former item directory: an item found there MUST be moved into `tasks/` (`archives/backlog/` into `archives/tasks/`). Until it is, tools read it as a task.
 
@@ -36,10 +38,10 @@ Keys MUST be written in English, in lower case, with `_` as the word separator. 
 | `node` | string | **MUST** | The logical path of the node holding the file, e.g. `hermes/courier`. MUST equal the file's location under `tree/`; for an item of the home node, directly under `tree/`, it is the empty string `''`. |
 | `id` | string | **MUST** | Matches `^[A-Za-z][A-Za-z0-9-]*$`. Unique within the node. |
 | `title` | string | **MUST** | Non-empty. |
-| `status` | string | MUST for tasks, epics and stories; MUST for reflexions; MUST NOT for ressources | A status id from the node's workflow (§1.5). Reflexions use `open`, `trial` (a decision applied on trial, not yet confirmed) or `settled`. |
+| `status` | string | MUST for tasks, epics and stories; MUST for reflexions and questions; MUST NOT for ressources | A status id from the node's workflow (§1.5). Reflexions use `open`, `trial` (a decision applied on trial, not yet confirmed) or `settled`. Questions use `open`, `answered` or `dropped`. |
 | `type` | string | MAY | A classification declared by the node (`[fields.type]` in `node.toml`); free when undeclared. The changelog entry reads three values: `bug` and `fix` go to `Fixed`, `removal` to `Removed` (§1.5). |
 | `personas` | list of strings | MAY for stories; SHOULD NOT otherwise | The personas the story is written for, each an id declared under `[personas]` (§1.5), e.g. `hermes:dev`. |
-| `parent` | reference | MAY; MUST NOT for epics | One item reference (§1.4). Only a story may name an epic. |
+| `parent` | reference | MAY; MUST NOT for epics | One item reference (§1.4). Only a story or a question may name an epic; a question names a story or an epic, and no item names a question. |
 | `depends_on` | list of references | MAY | Item references (§1.4). |
 | `size` | string | MAY | `XS`, `S`, `M`, `L`, `XL`: hours of focused work, priced by the node's `[estimates]` (§1.5). On a story or an epic, a provisional estimate that yields to the sum of its tasks once it has some ([ADR-0025](docs/adr/0025-estimate-in-hours-of-focused-work-per-node.md)). |
 | `impact` | string | MAY | `low`, `medium`, `high`. |
@@ -56,12 +58,27 @@ Keys MUST be written in English, in lower case, with `_` as the word separator. 
 | `waiting_for` | list of strings | MUST when the status is in the `waiting` category; MUST NOT otherwise | The people the item waits for, each a handle declared under `[people]` (§1.5). |
 | `waiting_on` | string | MAY when waiting; MUST NOT otherwise | Why it waits: `review` (a review of its work), `validation` (of its result, by a product manager or a client), `answer` (a reply, a decision, an information) or `other`. |
 | `waiting_since` | date | SHOULD when waiting; MUST NOT otherwise | When the wait began, `YYYY-MM-DD`. |
+| `asked_to` | list of strings | MUST for questions; MUST NOT otherwise | The people who must answer, each a handle declared under `[people]` (§1.5). |
+| `asked_by` | string | MAY for questions; MUST NOT otherwise | Who needs the answer: a handle declared under `[people]`, or `agent` when an agent raised the question. |
+| `options` | list of mappings | MAY for questions; MUST NOT otherwise | The choices offered, in the order shown. Each has `id` (MUST, matching `^[a-z][a-z0-9-]*$`, unique in the list), `label` (MUST, non-empty) and `summary` (MAY, free text). No other key. |
+| `recommended` | string | MAY for questions with `options`; MUST NOT otherwise | The `id` of the recommended option. |
+| `answer` | string | MUST when a question is `answered`; MUST NOT otherwise | The `id` of the option chosen when the question has `options`; free text otherwise. An answer outside the options is added to them first. |
+| `answered` | date | MUST when a question is `answered`; MUST NOT otherwise | When it was answered, `YYYY-MM-DD`. Written by the tool that records the answer. |
+| `outcome` | list of references | MAY for `answered` questions; MUST NOT otherwise | The items the answer produced — reflexions, tasks, stories — as references (§1.4), including the tasks planned when answering. ADRs and pull requests go into `refs`. |
 
 **Order of items.** Items are ordered per node and per kind; the ranks of two nodes or two kinds are never compared. Within one node and kind, items carrying `rank` come first, by ascending `rank`; the others follow, by descending `priority` (`high`, `medium`, `low`, then none). Ties fall back to the ids in natural order (`T9` before `T10`). An item under `archives/` keeps its `rank` but the order ignores it. A tool that lists items across nodes keeps the nodes in tree order and applies this order within each. A tool that writes `rank` spaces ranks by 1000, takes the middle of the gap when an item is moved between two ranked items, re-spaces only the neighbours of the drop point when the gap is exhausted, and ranks every unranked item of the node and kind, in their displayed order, when an item is moved below one of them. A tool MUST NOT give an item a `rank` the user did not ask for.
 
 **Closing date.** Every tool that changes the status of a task, an epic or a story — the CLI, the interface, a tracker connector, a host repository's script, an agent editing the header — MUST write `closed` with the current date when the new status is in the `done` category and the former one was not, MUST remove `closed` when the new status is in another category, and MUST keep it when both are in `done`. A reopened and re-closed item keeps only its last date. Nothing back-fills the key: for an item in `done` without `closed`, `ariane tasks --dates --json`, `ariane show --json` and the interface give `closed_approx`, the date of the commit where git last saw its status enter the `done` category, renames followed and the status read under the legacy key `statut` for the versions before the migration to version 1; it is an approximation, shown as such and never written to the file, and it is absent when git gives nothing.
 
 **Effective release.** The release an item is planned in is its own `release`; for a task without one, its story's; for a task or a story still without one, the epic's. The nearest declaration wins: task, then story, then epic. Other kinds only have their own. `ariane tasks --json`, `ariane show --json` and the interface give each item its `effective_release`: the `name`, its `source` (`own`, `story` or `epic`), the item it comes `from` as `<node>#<id>`, its `position` in the delivery order of the item's node (from 0, `null` when the list lacks it or none applies) and whether it is `parking`; `null` when no header of the chain carries a release.
+
+**Questions.** A question carries, besides its own keys above, only `ariane`, `node`, `id`, `title`, `status`, `created`, `parent` (a story or an epic, so the questions of a piece of work show with it), `priority`, `impact`, `rank`, `depends_on` (another question it waits for), `refs` and `external`; the other core keys describe work or a wait on work. A tool that groups items by category reads `open` as `waiting`, `answered` as `done` and `dropped` as `dropped`. Recording an answer — `ariane answer`, the interface, an agent editing the header — writes `status: answered`, `answer` and `answered` together, and the reasoning of the answer goes into a `## Réponse` section of the body, in the content's language. Recording an answer then **offers to plan the tasks it leads to**, and creates none without the user's confirmation: each task is created in the question's node, under the question's `parent` story when it has one, with the question in its `refs`, and is listed in the question's `outcome` ([ADR-0031](docs/adr/0031-record-pending-decisions-as-questions.md)). The interface offers it as an optional field under the answer; an agent asks it through the user's interactive questionnaire. A question with no `answer` to give is `dropped`, the reason in its body.
+
+**Asking and answering.** The CLI and the interface run the same code, write at once and never commit:
+
+- `ariane questions [node]` lists the questions of a node, `--all` of the tree, open first, each with whom it is asked to, since when (`created`), its recommendation and the items that depend on it; `--status <s>` and `--asked-to <handle>` filter; `--json` gives the same.
+- `ariane ask <node> <title>` creates a question, its id the next `Q` of the node, with `--to <handle>` (repeated, at least one), `--by <handle|agent>`, `--option <id>=<label>[:<summary>]` (repeated), `--recommend <id>` and `--blocks <ref>` (repeated), which adds the question to each blocked item's `depends_on`. An undeclared handle, a duplicate option id or a `--recommend` naming no option is refused.
+- `ariane answer <node>#<id> <option-id>`, or `--text <answer>` for a question without options, or `--other <id>=<label>` to add the option and choose it, with `--reason <text>` for the `## Réponse` section and `--outcome <ref>` (repeated); `--drop` sets `dropped` instead. It then asks « Créer des tâches à partir de cette réponse ? » when interactive; `--task "<title>"` (repeated) creates them without asking, `--no-tasks` skips the offer. An unknown option id, or a question that is not `open`, is refused.
 
 Any other key is a **custom key**. A custom key SHOULD be declared in the node's `node.toml` (§1.5). A tool that reads an item MUST preserve every key it does not know, unchanged, when it writes the item back.
 
@@ -73,7 +90,7 @@ The body of the item MUST NOT restate in prose a fact the header carries.
 - Inside the same node, an item is referenced by its bare id: `T022`.
 - Across nodes, an item is referenced as `<node>#<id>`: `daedalus/talos#T022`.
 - A file name MUST begin with the item's id followed by `-` and a slug: `T022-tirage-du-temperament.md`.
-- An id SHOULD start with the prefix of its kind followed by a number: `T` for tasks, `E` for epics, `S` for stories, `R` for reflexions, `D` for ressources (`T038`, `E002`, `S004`, `R012`, `D002`). `ariane migrate` allocates ids this way, per node and per prefix.
+- An id SHOULD start with the prefix of its kind followed by a number: `T` for tasks, `E` for epics, `S` for stories, `Q` for questions, `R` for reflexions, `D` for ressources (`T038`, `E002`, `S004`, `Q003`, `R012`, `D002`). `ariane migrate` allocates ids this way, per node and per prefix.
 
 ### 1.5 `node.toml`
 
@@ -166,7 +183,7 @@ test_ratio = 0.25
 tester = "owner"
 ```
 
-The hours an item weighs are computed, never written: a task weighs the hours of its `size`, else those of `default`; a story with tasks weighs the sum of its tasks and an epic with stories the sum of its stories, their own `size` ignored; a story or an epic not split yet weighs its provisional `size`, else `default`. Dropped work counts in no sum, and a story or an epic whose children are all dropped weighs 0 hours. Finished work has nothing remaining; a task in a status of the `testing` stage has no hours of work remaining, and all its testing. Each piece of work adds `hours × test_ratio` of testing, priced by its own node. `ariane tasks --json`, `ariane show --json` and the interface give each task, story and epic its `estimate`: `hours` and `test_hours`, the `remaining_hours` and `remaining_test_hours` of the work neither done nor dropped, the `tester`, the `basis` (`size`, `provisional`, `default` or `tasks`), the `size` priced, and how many of the summed `parts` are `guessed` from a default or provisional size.
+The hours an item weighs are computed, never written: a task weighs the hours of its `size`, else those of `default`; a story with tasks weighs the sum of its tasks and an epic with stories the sum of its stories, their own `size` ignored; a story or an epic not split yet weighs its provisional `size`, else `default`. A question weighs nothing and counts in no sum. Dropped work counts in no sum, and a story or an epic whose children are all dropped weighs 0 hours. Finished work has nothing remaining; a task in a status of the `testing` stage has no hours of work remaining, and all its testing. Each piece of work adds `hours × test_ratio` of testing, priced by its own node. `ariane tasks --json`, `ariane show --json` and the interface give each task, story and epic its `estimate`: `hours` and `test_hours`, the `remaining_hours` and `remaining_test_hours` of the work neither done nor dropped, the `tester`, the `basis` (`size`, `provisional`, `default` or `tasks`), the `size` priced, and how many of the summed `parts` are `guessed` from a default or provisional size.
 
 **Changing estimates.** A key of `[estimates]` is always written in the node's own `node.toml`, through `ariane estimates` or the interface (`PATCH /api/estimates`), which run the same code, write at once and never commit. Since the table is inherited key by key, setting a key on a node that inherits the others writes only that key there; nothing is copied down:
 
@@ -188,7 +205,7 @@ language = "fr"
 audience = "po"
 ```
 
-**People.** Each `[people.<handle>]` table declares one person an item may wait for: `name` MUST be given, free text; every other key is the person's id in a tracker, such as `monday = 81234567`. A handle matches `^[a-z][a-z0-9-]*$`.
+**People.** Each `[people.<handle>]` table declares one person an item may wait for or a question may be asked to or by: `name` MUST be given, free text; every other key is the person's id in a tracker, such as `monday = 81234567`. A handle matches `^[a-z][a-z0-9-]*$`.
 
 **Personas.** Each `[personas."<id>"]` table declares one persona a story may be written for ([ADR-0018](docs/adr/0018-name-the-personas-a-story-is-written-for.md)): `name` MUST be given, free text, the readable label; no other key is allowed. An id SHOULD read `<group>:<role>`, such as `hermes:dev` or `user:rh`; it is a quoted TOML key because of its colon:
 
@@ -271,10 +288,17 @@ A node that inherits its list cannot change it: the change is refused, naming th
 | `status` not in the node's effective workflow | error |
 | `release` not a `name` of the node's effective `[[release]]` list, on any kind, when a list applies | error |
 | A status or `closed` present on a ressource | error |
-| An item in `archives/` whose status category is neither `done` nor `dropped`, or a reflexion in `archives/` that is not `settled` | error |
+| An item in `archives/` whose status category is neither `done` nor `dropped`, a reflexion in `archives/` that is not `settled`, or a question in `archives/` that is `open` | error |
+| A question whose `status` is not `open`, `answered` or `dropped`, or without `asked_to` | error |
+| An `answered` question without `answer` or `answered`, or `answer`, `answered` or `outcome` on a question that is not `answered` | error |
+| An `options` entry without `id` or `label`, with another key, or whose `id` is malformed or repeated; a `recommended` or (with `options`) an `answer` naming no option; `recommended` without `options` | error |
+| An `asked_to` or `asked_by` handle declared under no applicable `[people]` (`agent` excepted for `asked_by`) | error |
+| `outcome` pointing to an item that does not exist | error |
+| On a question, a core key a question does not carry (§1.3 "Questions"); `asked_to`, `asked_by`, `options`, `recommended`, `answer`, `answered` or `outcome` on another kind | warning |
 | `parent` or `depends_on` points to an item that does not exist | error |
 | `parent` on an epic | error |
-| `parent` points to an epic from an item that is not a story | error |
+| `parent` points to an epic from an item that is not a story or a question | error |
+| `parent` of a question that is not a story or an epic, or `parent` pointing to a question | error |
 | `size`, `impact`, `priority`, `created`, `closed` or `target` outside its vocabulary or format | error |
 | A custom key declared in `node.toml` has a value of the wrong type | error |
 | A status in the `waiting` category without `waiting_for` | error |
@@ -328,6 +352,42 @@ tests:
 # T038 — Blessure au couteau et compte à rebours
 
 …
+```
+
+A question, `tree/minos/platform/pod/questions/Q001-identifiants-des-entites.md`, which `T003` of the same node names in its `depends_on`:
+
+```markdown
+---
+ariane: 2
+node: minos/platform/pod
+id: Q001
+title: Comment identifier une entité ?
+status: answered
+asked_to:
+  - slashome
+asked_by: agent
+options:
+  - id: uuid
+    label: UUID v7
+    summary: Triable dans le temps, indépendant du contenu.
+  - id: content-hash
+    label: Empreinte BLAKE3 du contenu
+    summary: Aligné sur l'adressage du Blob ; change à chaque version.
+recommended: uuid
+answer: uuid
+answered: 2026-11-28
+outcome:
+  - T012
+created: 2026-11-26
+---
+
+# Q001 — Comment identifier une entité ?
+
+…
+
+## Réponse
+
+UUID v7 : une entité garde son identité d'une version à l'autre ; l'empreinte identifie la version, pas l'entité.
 ```
 
 Its node, `tree/daedalus/talos/node.toml`:
@@ -464,7 +524,8 @@ The forecast of a node runs on the node's **carrier** (§2.3) over every task, s
 
 - A **piece of work** is a task, or a story or an epic not split yet (a story without tasks, an epic without stories), which counts as one block at its provisional size, else at the default size (§1.5).
 - Its hours are those of §1.5: for open work its remaining hours and testing, the whole of them for work in progress, since partial progress is not recorded. Work in a status of the `testing` stage (§1.5) has done its work: it counts only its testing hours.
-- Its release is its effective release (§1.3). Work of a parking release, open work of a closed release, work without effective release and work whose release no applicable list declares is listed as **unscheduled**, with the reason (`parking`, `closed_release`, `no_release`, `undeclared_release`), and never scheduled. A closed release keeps its place and gives its closing date in `closed_on`: it is delivered, its finished work is shown, and nothing is scheduled in it. When the carrier's descendants declare release lists of their own, a release is identified by its name and the node declaring its list; releases are ordered by their place in their list, then by the path of that node, then moved after the releases they depend on (§3.3).
+- Its release is its effective release (§1.3). Work of a parking release, open work of a closed release, work without effective release, work whose release no applicable list declares and work that depends on an open question is listed as **unscheduled**, with the reason (`parking`, `closed_release`, `no_release`, `undeclared_release`, `open_question`), and never scheduled. A closed release keeps its place and gives its closing date in `closed_on`: it is delivered, its finished work is shown, and nothing is scheduled in it. When the carrier's descendants declare release lists of their own, a release is identified by its name and the node declaring its list; releases are ordered by their place in their list, then by the path of that node, then moved after the releases they depend on (§3.3).
+- A question is never a piece of work: it weighs no hours, is never scheduled, and counts in neither the estimate nor the progress of its `parent` ([ADR-0031](docs/adr/0031-record-pending-decisions-as-questions.md)).
 - Dropped work is left out. Finished work (`done` category) takes no hours: it is shown in its release at its `closed` date, else at the date approximated from git (§1.3, marked approximate), else without a date.
 
 ### 3.3 Order
@@ -473,7 +534,7 @@ Releases come in their declared order (§3.2), except that a release comes after
 
 **Started work first.** Work of the `in_progress` category, `testing` stage included, is scheduled before all the rest, whatever its release, since the owner is on it now; among itself, in the order above, release first. Its release's span starts with it, so a later release can start before an earlier one. It still waits for its dependencies: one on work not started is scheduled in its own turn, never pulled forward.
 
-`depends_on` is a constraint, the grouping a preference: the scheduler always takes the first piece of work in that order whose dependencies are delivered, and passes over the ones that are not, so a group can show a gap. A dependency on a story or an epic is a dependency on all its work; the `depends_on` of a story and of an epic apply to every piece of work inside them. A dependency on finished work is met; one on open work that is never scheduled (parking, no release, out of scope) is ignored and warned about. Work caught in a dependency cycle, and work waiting on it, stays unscheduled, and the cycle is warned about.
+`depends_on` is a constraint, the grouping a preference: the scheduler always takes the first piece of work in that order whose dependencies are delivered, and passes over the ones that are not, so a group can show a gap. A dependency on a story or an epic is a dependency on all its work; the `depends_on` of a story and of an epic apply to every piece of work inside them. A dependency on finished work is met, and so is one on an `answered` or `dropped` question; work that depends on an `open` question, directly or through its story or epic, is unscheduled as `open_question`, and so is the work waiting on it. A dependency on open work that is never scheduled (parking, no release, out of scope) is ignored and warned about. Work caught in a dependency cycle, and work waiting on it, stays unscheduled, and the cycle is warned about.
 
 **Release dependencies are constraints too.** No piece of work of a release starts before every release it depends on is **delivered**: closed, or with all its scheduled work delivered (validation included), and the releases that one depends on in turn, up to a closed one. A release with no work left to schedule is delivered as soon as its own dependencies are. Started work waits like the rest; work handed to someone (waiting, or in testing by others) ignores release dependencies as it ignores its own. Work that waits, through its release, on work that can never be scheduled stays unscheduled, as `cycle` when it is part of the loop, else as `blocked_by_cycle`.
 
