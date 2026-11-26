@@ -33,6 +33,9 @@ pub enum Kind {
     Epic,
     /// An item in `stories/`.
     Story,
+    /// An item in `questions/`: a decision put to someone, never work
+    /// (SPEC.md §1.1, ADR-0031).
+    Question,
     /// An item in `reflexions/`.
     Reflexion,
     /// An item in `ressources/`: an external reference, never a status.
@@ -52,6 +55,7 @@ impl Kind {
             "tasks" | LEGACY_BACKLOG => Some(Kind::Task),
             "epics" => Some(Kind::Epic),
             "stories" => Some(Kind::Story),
+            "questions" => Some(Kind::Question),
             "reflexions" => Some(Kind::Reflexion),
             "ressources" => Some(Kind::Ressource),
             _ => None,

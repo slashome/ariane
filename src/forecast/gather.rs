@@ -384,11 +384,24 @@ fn unit(
     let finished = matches!(state, State::Done { .. });
     let own: Vec<&Item> = [Some(item), story, epic].into_iter().flatten().collect();
     let mut depends_on: Vec<String> = Vec::new();
+    let mut open_question: Option<String> = None;
     for holder in &own {
         for raw in holder.document.texts("depends_on") {
             let Some(target) = index.resolve(raw, &holder.node) else {
                 continue;
             };
+            if target.kind == Kind::Question {
+                let settled = matches!(
+                    target.document.text("status"),
+                    Some("answered") | Some("dropped")
+                );
+                if !settled {
+                    open_question.get_or_insert_with(|| {
+                        target.reference().unwrap_or_else(|| raw.to_owned())
+                    });
+                }
+                continue;
+            }
             let closed = target
                 .document
                 .text("status")
@@ -427,6 +440,7 @@ fn unit(
         tester: estimate.tester,
         basis: estimate.basis,
         depends_on,
+        open_question,
         target: date(item, "target"),
     })
 }

@@ -173,6 +173,10 @@ pub struct Unit {
     /// The open work it waits for, as `<node>#<id>` of tasks, stories or
     /// epics: its own `depends_on`, its story's and its epic's.
     pub depends_on: Vec<String>,
+    /// The open question this item, its story or its epic names in
+    /// `depends_on`, as `<node>#<id>`: it is never scheduled while this
+    /// stays open (SPEC.md §3.2, §3.3, ADR-0031).
+    pub open_question: Option<String>,
     /// Its desired date.
     pub target: Option<Date>,
 }

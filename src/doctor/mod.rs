@@ -769,6 +769,224 @@ category = "done"
         only(&repo, Check::UnknownStatus);
     }
 
+    /// A node declaring one person, for questions to be asked to.
+    fn question_base() -> Repo {
+        let repo = Repo::new();
+        repo.write("p/node.toml", "[people.slashome]\nname = \"slashome\"\n");
+        repo
+    }
+
+    /// The text of a question of node `p` with `id`, `status` and extra header lines.
+    fn question(id: &str, status: &str, extra: &str) -> String {
+        format!(
+            "---\nariane: 2\nnode: p\nid: {id}\ntitle: Title {id}\nstatus: {status}\nasked_to: [slashome]\n{extra}---\n# {id}\n"
+        )
+    }
+
+    /// The text of a task or a story of node `p` with `id`, on the default
+    /// workflow, with extra header lines; for use alongside `question_base`,
+    /// which declares no custom workflow or fields.
+    fn work_item(id: &str, extra: &str) -> String {
+        format!(
+            "---\nariane: 2\nnode: p\nid: {id}\ntitle: Title {id}\nstatus: todo\n{extra}---\n# {id}\n"
+        )
+    }
+
+    #[test]
+    fn a_conforming_question_with_options_and_an_answer_is_healthy() {
+        let repo = question_base();
+        repo.write(
+            "p/questions/Q1-q.md",
+            &question(
+                "Q1",
+                "answered",
+                "options:\n  - id: uuid\n    label: UUID v7\n    summary: Triable.\n  - id: hash\n    label: Hash\nrecommended: uuid\nanswer: uuid\nanswered: 2026-11-26\noutcome: [T1]\ncreated: 2026-11-26\n",
+            ),
+        )
+        .write("p/tasks/T1-a.md", &work_item("T1", ""));
+        assert_eq!(checks(&repo), vec![]);
+    }
+
+    #[test]
+    fn a_question_only_accepts_open_answered_or_dropped() {
+        let repo = question_base();
+        repo.write("p/questions/Q1-q.md", &question("Q1", "todo", ""));
+        only(&repo, Check::UnknownStatus);
+    }
+
+    #[test]
+    fn a_question_without_asked_to_is_missing_a_key() {
+        let repo = question_base();
+        repo.write(
+            "p/questions/Q1-q.md",
+            "---\nariane: 2\nnode: p\nid: Q1\ntitle: Q\nstatus: open\n---\n",
+        );
+        only(&repo, Check::MissingKey);
+    }
+
+    #[test]
+    fn an_undeclared_asked_to_or_asked_by_handle_is_an_unknown_person() {
+        let repo = question_base();
+        repo.write(
+            "p/questions/Q1-q.md",
+            &question("Q1", "open", "asked_by: nobody\n")
+                .replace("[slashome]", "[slashome, nobody]"),
+        );
+        assert_eq!(checks(&repo), vec![Check::UnknownPerson; 2]);
+        let repo = question_base();
+        repo.write(
+            "p/questions/Q1-q.md",
+            &question("Q1", "open", "asked_by: agent\n"),
+        );
+        assert_eq!(checks(&repo), vec![]);
+    }
+
+    #[test]
+    fn an_answered_question_must_carry_its_answer_and_date() {
+        let repo = question_base();
+        repo.write("p/questions/Q1-q.md", &question("Q1", "answered", ""));
+        only(&repo, Check::QuestionAnswerState);
+        let repo = question_base();
+        repo.write(
+            "p/questions/Q1-q.md",
+            &question("Q1", "open", "answer: yes\nanswered: 2026-11-26\n"),
+        );
+        only(&repo, Check::QuestionAnswerState);
+        let repo = question_base();
+        repo.write(
+            "p/questions/Q1-q.md",
+            &question("Q1", "open", "outcome: [T1]\n"),
+        )
+        .write("p/tasks/T1-a.md", &work_item("T1", ""));
+        only(&repo, Check::QuestionAnswerState);
+    }
+
+    #[test]
+    fn options_are_well_formed_ids_unique_and_recommended_or_answer_name_one() {
+        let repo = question_base();
+        repo.write(
+            "p/questions/Q1-q.md",
+            &question("Q1", "open", "options:\n  - label: Missing id\n"),
+        );
+        only(&repo, Check::InvalidOption);
+        let repo = question_base();
+        repo.write(
+            "p/questions/Q1-q.md",
+            &question("Q1", "open", "options:\n  - id: a\n"),
+        );
+        only(&repo, Check::InvalidOption);
+        let repo = question_base();
+        repo.write(
+            "p/questions/Q1-q.md",
+            &question("Q1", "open", "options:\n  - id: Bad-ID\n    label: X\n"),
+        );
+        only(&repo, Check::InvalidOption);
+        let repo = question_base();
+        repo.write(
+            "p/questions/Q1-q.md",
+            &question(
+                "Q1",
+                "open",
+                "options:\n  - id: a\n    label: A\n  - id: a\n    label: Again\n",
+            ),
+        );
+        only(&repo, Check::InvalidOption);
+        let repo = question_base();
+        repo.write(
+            "p/questions/Q1-q.md",
+            &question(
+                "Q1",
+                "open",
+                "options:\n  - id: a\n    label: A\n    extra: nope\n",
+            ),
+        );
+        only(&repo, Check::InvalidOption);
+        let repo = question_base();
+        repo.write(
+            "p/questions/Q1-q.md",
+            &question("Q1", "open", "recommended: a\n"),
+        );
+        only(&repo, Check::InvalidOption);
+        let repo = question_base();
+        repo.write(
+            "p/questions/Q1-q.md",
+            &question(
+                "Q1",
+                "open",
+                "options:\n  - id: a\n    label: A\nrecommended: b\n",
+            ),
+        );
+        only(&repo, Check::InvalidOption);
+        let repo = question_base();
+        repo.write(
+            "p/questions/Q1-q.md",
+            &question(
+                "Q1",
+                "answered",
+                "options:\n  - id: a\n    label: A\nanswer: b\nanswered: 2026-11-26\n",
+            ),
+        );
+        only(&repo, Check::InvalidOption);
+    }
+
+    #[test]
+    fn work_and_waiting_keys_on_a_question_are_discouraged_and_question_keys_elsewhere_too() {
+        let repo = question_base();
+        repo.write("p/questions/Q1-q.md", &question("Q1", "open", "size: M\n"));
+        let tree = Tree::load(repo.root()).unwrap();
+        let findings = diagnose(&tree, None, false);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert_eq!(findings[0].check, Check::DiscouragedKey);
+        assert_eq!(findings[0].severity, Severity::Warning);
+        let repo = question_base();
+        repo.write(
+            "p/tasks/T1-a.md",
+            &work_item("T1", "asked_to: [slashome]\n"),
+        );
+        let tree = Tree::load(repo.root()).unwrap();
+        let findings = diagnose(&tree, None, false);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert_eq!(findings[0].check, Check::DiscouragedKey);
+        assert_eq!(findings[0].severity, Severity::Warning);
+    }
+
+    #[test]
+    fn a_questions_parent_is_a_story_or_an_epic_and_nothing_names_a_question_as_parent() {
+        let repo = question_base();
+        repo.write("p/stories/S1-s.md", &work_item("S1", "")).write(
+            "p/questions/Q1-q.md",
+            &question("Q1", "open", "parent: S1\n"),
+        );
+        assert_eq!(checks(&repo), vec![]);
+        let repo = question_base();
+        repo.write("p/tasks/T1-a.md", &work_item("T1", "")).write(
+            "p/questions/Q1-q.md",
+            &question("Q1", "open", "parent: T1\n"),
+        );
+        only(&repo, Check::ParentKind);
+        let repo = question_base();
+        repo.write("p/questions/Q1-q.md", &question("Q1", "open", ""))
+            .write("p/tasks/T1-a.md", &work_item("T1", "parent: Q1\n"));
+        only(&repo, Check::ParentKind);
+    }
+
+    #[test]
+    fn an_open_question_in_archives_is_reported_but_answered_or_dropped_may_archive() {
+        let repo = question_base();
+        repo.write("p/archives/questions/Q1-q.md", &question("Q1", "open", ""));
+        only(&repo, Check::OpenInArchives);
+        let repo = question_base();
+        repo.write(
+            "p/archives/questions/Q1-q.md",
+            &question("Q1", "answered", "answer: yes\nanswered: 2026-11-26\n"),
+        )
+        .write(
+            "p/archives/questions/Q2-q.md",
+            &question("Q2", "dropped", ""),
+        );
+        assert_eq!(checks(&repo), vec![]);
+    }
+
     #[test]
     fn a_file_name_must_begin_with_the_id_and_a_slug() {
         let repo = base();

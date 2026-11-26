@@ -38,7 +38,7 @@ use crate::schema::is_valid_id;
 use crate::tree::{Item, NodePath, Tree};
 
 /// The prefixes of the ids `ariane migrate` allocates (SPEC.md §1.4).
-const ID_PREFIXES: [char; 5] = ['T', 'E', 'S', 'R', 'D'];
+const ID_PREFIXES: [char; 6] = ['T', 'E', 'S', 'Q', 'R', 'D'];
 
 /// Whether `stem` is `<id>-` followed by a non-empty slug.
 pub fn conforms(id: &str, stem: &str) -> bool {

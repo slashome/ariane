@@ -29,8 +29,8 @@ use crate::item::{Header, Kind, SCHEMA_VERSION};
 use crate::node::{Effective, FILE as NODE_FILE, FieldDecl, FieldType};
 use crate::relations::Index;
 use crate::schema::{
-    self, CORE_KEYS, CoreKey, REFLEXION_CLOSED, REFLEXION_STATUSES, Requirement, ValueType,
-    is_branch, is_date, is_external, is_pull_request, is_valid_id,
+    self, CORE_KEYS, CoreKey, QUESTION_STATUSES, REFLEXION_CLOSED, REFLEXION_STATUSES, Requirement,
+    ValueType, is_branch, is_date, is_external, is_pull_request, is_valid_id,
 };
 use crate::tree::{Item, LEFTOVER_INDEX, NodePath, Tree, parse_reference};
 
@@ -313,6 +313,7 @@ fn check_item(
     report.waiting(mapping, &effective);
     report.closed(mapping, &effective);
     report.personas(mapping, &effective);
+    report.question(mapping, &effective);
     report.custom(mapping, &effective);
     report.file_name(mapping);
 }
@@ -526,6 +527,11 @@ impl Reporter<'_> {
                     }
                 }
             },
+            ValueType::Options => {
+                if value.as_sequence().is_none() {
+                    self.wrong_type(name, key.value.expected());
+                }
+            }
         }
     }
 
@@ -626,6 +632,22 @@ impl Reporter<'_> {
             }
             return;
         }
+        if self.item.kind == Kind::Question {
+            if !QUESTION_STATUSES.contains(&status) {
+                self.error(
+                    Check::UnknownStatus,
+                    format!("`status: {status}` is not a question status"),
+                    Remedy::human(
+                        QUESTION_STATUSES
+                            .iter()
+                            .map(|allowed| format!("set `status: {allowed}`")),
+                    ),
+                );
+            } else if self.item.archived && status == "open" {
+                self.open_in_archives(status);
+            }
+            return;
+        }
         match effective.status(status) {
             None => {
                 let ids: Vec<&str> = effective
@@ -704,7 +726,7 @@ impl Reporter<'_> {
     /// node's `[people]`; an item that no longer waits carries none of them.
     fn waiting(&mut self, mapping: &Mapping, effective: &Effective) {
         const KEYS: [&str; 3] = ["waiting_for", "waiting_on", "waiting_since"];
-        if self.item.kind == crate::item::Kind::Reflexion {
+        if matches!(self.item.kind, Kind::Reflexion | Kind::Question) {
             return;
         }
         let category = mapping
@@ -835,6 +857,175 @@ impl Reporter<'_> {
                 Remedy::human(resolutions),
             );
         }
+    }
+
+    /// Checks the keys unique to a question (SPEC.md §1.3 "Questions",
+    /// ADR-0031): its answer matches its status, its `options` are well
+    /// formed and `recommended`/`answer` name one of them, and `asked_to`/
+    /// `asked_by` name people declared under `[people]` (`agent` excepted for
+    /// `asked_by`). A no-op for every other kind.
+    fn question(&mut self, mapping: &Mapping, effective: &Effective) {
+        if self.item.kind != Kind::Question {
+            return;
+        }
+        let answered = mapping.get("status").and_then(Value::as_str) == Some("answered");
+        let missing: Vec<&str> = ["answer", "answered"]
+            .into_iter()
+            .filter(|key| !mapping.contains_key(*key))
+            .collect();
+        if answered && !missing.is_empty() {
+            self.error(
+                Check::QuestionAnswerState,
+                format!("an answered question is missing {}", missing.join(" and ")),
+                Remedy::human([
+                    format!("add {}", missing.join(" and ")),
+                    "set `status` back to `open` if it was not actually answered".to_owned(),
+                ]),
+            );
+        } else if !answered {
+            let present: Vec<&str> = ["answer", "answered", "outcome"]
+                .into_iter()
+                .filter(|key| mapping.contains_key(*key))
+                .collect();
+            if !present.is_empty() {
+                self.error(
+                    Check::QuestionAnswerState,
+                    format!(
+                        "a question that is not answered carries {}",
+                        present.join(", ")
+                    ),
+                    Remedy::human([
+                        format!("remove {}", present.join(", ")),
+                        "set `status: answered` if it was".to_owned(),
+                    ]),
+                );
+            }
+        }
+        let ids = self.options(mapping.get("options").and_then(Value::as_sequence));
+        if let Some(recommended) = mapping.get("recommended").and_then(Value::as_str) {
+            self.names_an_option("recommended", recommended, &ids);
+        }
+        if let Some(answer) = mapping.get("answer").and_then(Value::as_str)
+            && !ids.is_empty()
+        {
+            self.names_an_option("answer", answer, &ids);
+        }
+        let handles = mapping
+            .get("asked_to")
+            .and_then(string_list)
+            .unwrap_or_default();
+        for handle in handles {
+            self.known_handle("asked_to", handle, effective);
+        }
+        if let Some(by) = mapping.get("asked_by").and_then(Value::as_str)
+            && by != "agent"
+        {
+            self.known_handle("asked_by", by, effective);
+        }
+    }
+
+    /// Checks the entries of a question's `options`: each a mapping with
+    /// `id` (matching `^[a-z][a-z0-9-]*$`, unique in the list) and a
+    /// non-empty `label`, no other key; returns the valid ids found, so that
+    /// `recommended` and `answer` can be checked against them even when some
+    /// entries are malformed.
+    fn options(&mut self, options: Option<&yaml_serde::Sequence>) -> Vec<String> {
+        let Some(options) = options else {
+            return Vec::new();
+        };
+        let mut seen = HashSet::new();
+        let mut ids = Vec::new();
+        for entry in options {
+            let Some(entry) = entry.as_mapping() else {
+                self.error(
+                    Check::InvalidOption,
+                    "an `options` entry must be a mapping with `id` and `label`",
+                    Remedy::human(["write it as `{id: …, label: …}`"]),
+                );
+                continue;
+            };
+            let extra: Vec<&str> = entry
+                .iter()
+                .filter_map(|(key, _)| key.as_str())
+                .filter(|key| !["id", "label", "summary"].contains(key))
+                .collect();
+            for key in extra {
+                self.error(
+                    Check::InvalidOption,
+                    format!("an `options` entry carries `{key}`, which is not `id`, `label` or `summary`"),
+                    Remedy::human([format!("remove `{key}` from the entry")]),
+                );
+            }
+            match entry.get("id").and_then(Value::as_str) {
+                None => self.error(
+                    Check::InvalidOption,
+                    "an `options` entry is missing `id`",
+                    Remedy::human(["add `id` to the entry"]),
+                ),
+                Some(id) if !schema::is_option_id(id) => self.error(
+                    Check::InvalidOption,
+                    format!("`options` id `{id}` does not match ^[a-z][a-z0-9-]*$"),
+                    Remedy::human(["choose an id of lower case letters, digits and `-`, starting with a letter"]),
+                ),
+                Some(id) if !seen.insert(id.to_owned()) => self.error(
+                    Check::InvalidOption,
+                    format!("`options` id `{id}` is repeated"),
+                    Remedy::human(["give each option a distinct id"]),
+                ),
+                Some(id) => ids.push(id.to_owned()),
+            }
+            if non_empty(entry.get("label").unwrap_or(&Value::Null)).is_none() {
+                self.error(
+                    Check::InvalidOption,
+                    "an `options` entry is missing `label`",
+                    Remedy::human(["add a non-empty `label` to the entry"]),
+                );
+            }
+        }
+        ids
+    }
+
+    /// Reports `key: value` when it names none of `ids`, or there are none
+    /// to name at all.
+    fn names_an_option(&mut self, key: &str, value: &str, ids: &[String]) {
+        if ids.is_empty() {
+            self.error(
+                Check::InvalidOption,
+                format!("`{key}: {value}` is set but the question has no `options`"),
+                Remedy::human([
+                    format!("add an `options` entry whose id is `{value}`"),
+                    format!("remove `{key}`"),
+                ]),
+            );
+        } else if !ids.iter().any(|id| id == value) {
+            self.error(
+                Check::InvalidOption,
+                format!("`{key}: {value}` names no option of `options`"),
+                Remedy::human([
+                    format!("set `{key}` to one of: {}", ids.join(", ")),
+                    format!("add an `options` entry whose id is `{value}`"),
+                ]),
+            );
+        }
+    }
+
+    /// Reports `key: handle` when it is declared under no applicable `[people]`.
+    fn known_handle(&mut self, key: &str, handle: &str, effective: &Effective) {
+        if effective.people.contains_key(handle) {
+            return;
+        }
+        let known: Vec<&str> = effective.people.keys().map(String::as_str).collect();
+        let mut resolutions = vec![format!(
+            "declare `[people.{handle}]` with its `name` in the node's {NODE_FILE}"
+        )];
+        if !known.is_empty() {
+            resolutions.push(format!("use one of: {}", known.join(", ")));
+        }
+        self.error(
+            Check::UnknownPerson,
+            format!("`{key}: {handle}` is no one declared under `[people]`"),
+            Remedy::human(resolutions),
+        );
     }
 
     /// Reports an archived item whose status is not closed.
@@ -1022,41 +1213,86 @@ fn duplicates(tree: &Tree, scope: Option<&NodePath>, found: &mut Vec<Finding>) {
     }
 }
 
-/// Reports a `parent` that points to an epic from an item other than a story:
-/// an epic groups stories, and a task stays attached to its story (SPEC.md
-/// §1.4). An epic carrying a `parent` at all is reported by the schema, the
-/// key being forbidden for its kind.
+/// Reports the three `parent`-kind rules that cross items (SPEC.md §1.3,
+/// §1.4, ADR-0031): a question's `parent` must be a story or an epic; no
+/// item at all, a question included, may name a question as `parent`; and,
+/// among the rest, only a story or a question may point to an epic — an
+/// epic groups stories, and a task stays attached to its story. An epic
+/// carrying a `parent` at all is reported by the schema, the key being
+/// forbidden for its kind.
 fn epic_parents(tree: &Tree, scope: Option<&NodePath>, found: &mut Vec<Finding>) {
     let index = Index::new(tree);
     for item in tree.items_within(scope) {
-        if matches!(item.kind, Kind::Story | Kind::Epic) || item.document.version().is_none() {
+        if item.document.version().is_none() {
             continue;
         }
         let Some(raw) = item.document.text("parent") else {
             continue;
         };
-        let Some(epic) = index
-            .resolve(raw, &item.node)
-            .filter(|parent| parent.kind == Kind::Epic)
-        else {
+        let Some(target) = index.resolve(raw, &item.node) else {
             continue;
         };
-        let kind = kind_label(item);
-        let epic = epic.reference().unwrap_or_else(|| raw.to_owned());
-        found.push(Finding {
-            check: Check::ParentKind,
-            severity: Severity::Error,
-            node: Some(item.node.clone()),
-            path: Some(relative(tree, &item.file)),
-            message: format!(
-                "a {kind} has the epic `{epic}` for `parent`: an epic only groups stories"
-            ),
-            remedy: Remedy::human([
-                format!("set `parent` to a story of `{epic}`"),
-                "move the item to `stories/` if it is a story".to_owned(),
-                "remove `parent` from the front-matter".to_owned(),
-            ]),
-        });
+        let reference = || target.reference().unwrap_or_else(|| raw.to_owned());
+        if item.kind == Kind::Question {
+            if matches!(target.kind, Kind::Story | Kind::Epic) {
+                continue;
+            }
+            found.push(Finding {
+                check: Check::ParentKind,
+                severity: Severity::Error,
+                node: Some(item.node.clone()),
+                path: Some(relative(tree, &item.file)),
+                message: format!(
+                    "a question has the {} `{}` for `parent`: a question's parent is a story or an epic",
+                    kind_label(target),
+                    reference()
+                ),
+                remedy: Remedy::human([
+                    "set `parent` to a story or an epic".to_owned(),
+                    "remove `parent` from the front-matter".to_owned(),
+                ]),
+            });
+            continue;
+        }
+        if target.kind == Kind::Question {
+            found.push(Finding {
+                check: Check::ParentKind,
+                severity: Severity::Error,
+                node: Some(item.node.clone()),
+                path: Some(relative(tree, &item.file)),
+                message: format!(
+                    "a {} has the question `{}` for `parent`: no item names a question as parent",
+                    kind_label(item),
+                    reference()
+                ),
+                remedy: Remedy::human([
+                    "remove `parent` from the front-matter".to_owned(),
+                    "name this item in the question's dependents instead, through its own `depends_on`".to_owned(),
+                ]),
+            });
+            continue;
+        }
+        if matches!(item.kind, Kind::Story | Kind::Epic) {
+            continue;
+        }
+        if target.kind == Kind::Epic {
+            found.push(Finding {
+                check: Check::ParentKind,
+                severity: Severity::Error,
+                node: Some(item.node.clone()),
+                path: Some(relative(tree, &item.file)),
+                message: format!(
+                    "a {} has the epic `{}` for `parent`: an epic only groups stories",
+                    kind_label(item),
+                    reference()
+                ),
+                remedy: Remedy::human([
+                    format!("set `parent` to a story of `{}`", reference()),
+                    "move the item to `stories/` if it is a story".to_owned(),
+                    "remove `parent` from the front-matter".to_owned(),
+                ]),
+            });
+        }
     }
 }
 
