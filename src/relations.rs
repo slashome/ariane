@@ -49,8 +49,14 @@ pub fn parent(item: &Item) -> Option<String> {
 
 /// The `depends_on` entries of `item` as `<node>#<id>`, in header order.
 pub fn depends_on(item: &Item) -> Vec<String> {
+    refs(item, "depends_on")
+}
+
+/// Any list-of-references key of `item`, each as `<node>#<id>`, in header
+/// order: `depends_on`, or a question's `outcome` (ADR-0031).
+pub fn refs(item: &Item, key: &str) -> Vec<String> {
     item.document
-        .texts("depends_on")
+        .texts(key)
         .into_iter()
         .map(|raw| canonical(raw, &item.node))
         .collect()

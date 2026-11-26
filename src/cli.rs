@@ -46,6 +46,18 @@ pub enum Command {
     #[command(about = "Show one item: its header, its body, its parent, children and dependencies")]
     Show(ShowArgs),
     #[command(
+        about = "List the questions of a node or the tree, open first, with whom they are asked to and what they block"
+    )]
+    Questions(QuestionsArgs),
+    #[command(
+        about = "Create a question: its options, its recommendation, whom it is asked to, and what it blocks"
+    )]
+    Ask(AskArgs),
+    #[command(
+        about = "Record the answer to a question (or drop it), then offer to plan the tasks it leads to"
+    )]
+    Answer(AnswerArgs),
+    #[command(
         about = "Place an item in the manual order of its node and kind, by writing its rank"
     )]
     Rank(RankArgs),
@@ -206,6 +218,156 @@ pub struct SearchArgs {
 pub struct ShowArgs {
     #[arg(help = "The item: `<node>#<id>`, or a bare id within the node of the current directory")]
     pub reference: String,
+
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// Arguments of `ariane questions`: a node, or none for the current
+/// directory's, `--all` for the whole tree, filters, and `json` for JSON.
+#[derive(Args)]
+pub struct QuestionsArgs {
+    #[arg(help = "The node to list (default: the node of the current directory)")]
+    pub node: Option<String>,
+
+    #[arg(
+        long,
+        conflicts_with = "node",
+        help = "Cover the whole tree, wherever the command runs"
+    )]
+    pub all: bool,
+
+    #[arg(
+        long = "asked-to",
+        value_name = "HANDLE",
+        help = "Only the questions asked to this handle"
+    )]
+    pub asked_to: Option<String>,
+
+    #[arg(
+        long,
+        help = "Only questions of this status: open, answered or dropped"
+    )]
+    pub status: Option<String>,
+
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// Arguments of `ariane ask`: the node, the title, whom it is asked to, its
+/// options and recommendation, what it shows with and what it blocks.
+#[derive(Args)]
+pub struct AskArgs {
+    #[arg(help = "The node whose work this question decides")]
+    pub node: String,
+
+    pub title: String,
+
+    #[arg(
+        long = "to",
+        value_name = "HANDLE",
+        required = true,
+        help = "A person who must answer, a handle of [people]; repeat for several"
+    )]
+    pub to: Vec<String>,
+
+    #[arg(
+        long = "by",
+        value_name = "HANDLE|agent",
+        help = "Who needs the answer: a handle of [people], or `agent`"
+    )]
+    pub by: Option<String>,
+
+    #[arg(
+        long = "option",
+        value_name = "ID=LABEL[:SUMMARY]",
+        help = "One choice offered; repeat for several, in the order shown"
+    )]
+    pub option: Vec<String>,
+
+    #[arg(
+        long = "recommend",
+        value_name = "ID",
+        help = "The id of the recommended option"
+    )]
+    pub recommend: Option<String>,
+
+    #[arg(
+        long,
+        help = "A story or an epic this question shows with (SPEC.md §1.3)"
+    )]
+    pub parent: Option<String>,
+
+    #[arg(
+        long = "blocks",
+        value_name = "REF",
+        help = "An item that cannot proceed before the answer: adds this question to its depends_on; repeat for several"
+    )]
+    pub blocks: Vec<String>,
+
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// Arguments of `ariane answer`: the question, the answer given one way,
+/// its reasoning and outcome, and how to plan the tasks it leads to.
+#[derive(Args)]
+#[command(group(clap::ArgGroup::new("given").required(true).multiple(false)))]
+pub struct AnswerArgs {
+    #[arg(
+        help = "The question: `<node>#<id>`, or a bare id within the node of the current directory"
+    )]
+    pub reference: String,
+
+    #[arg(group = "given", help = "The id of the chosen option")]
+    pub option: Option<String>,
+
+    #[arg(
+        long,
+        group = "given",
+        help = "The answer, free text, for a question without options"
+    )]
+    pub text: Option<String>,
+
+    #[arg(
+        long = "other",
+        value_name = "ID=LABEL",
+        group = "given",
+        help = "Adds this option to the question, then chooses it"
+    )]
+    pub other: Option<String>,
+
+    #[arg(long, group = "given", help = "No answer to give: drops the question")]
+    pub drop: bool,
+
+    #[arg(
+        long,
+        help = "The reasoning of the answer, for the ## Réponse section of the body"
+    )]
+    pub reason: Option<String>,
+
+    #[arg(
+        long = "outcome",
+        value_name = "REF",
+        conflicts_with = "drop",
+        help = "An item the answer produced, besides the tasks planned here; repeat for several"
+    )]
+    pub outcome: Vec<String>,
+
+    #[arg(
+        long = "task",
+        value_name = "TITLE",
+        conflicts_with = "drop",
+        help = "Plans a task from the answer without asking; repeat for several"
+    )]
+    pub task: Vec<String>,
+
+    #[arg(
+        long,
+        conflicts_with_all = ["task", "drop"],
+        help = "Skip the offer to plan tasks"
+    )]
+    pub no_tasks: bool,
 
     #[arg(long)]
     pub json: bool,

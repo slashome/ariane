@@ -64,6 +64,8 @@ mod people;
 mod personas;
 /// `ariane proxy`: local names for the interface and the projects' servers.
 mod proxy;
+/// The question kind (ADR-0031): `ariane questions`, `ask` and `answer`.
+mod question;
 /// The manual order of items.
 mod rank;
 /// Parents, children, dependencies and dependents of items.
@@ -173,6 +175,14 @@ fn run() -> Result<ExitCode> {
             search::run(&tree, &args, scope.as_ref())
         }
         cli::Command::Show(args) => show::run(&tree, &args, here.filter(|node| !node.is_home())),
+        cli::Command::Questions(args) => {
+            let scope = scope(args.node.as_deref(), args.all, here);
+            question::run(&tree, &args, scope.as_ref())
+        }
+        cli::Command::Ask(args) => question::ask::run(&tree, &args),
+        cli::Command::Answer(args) => {
+            question::answer::run(&tree, &args, here.filter(|node| !node.is_home()))
+        }
         cli::Command::Rank(args) => rank::run(&tree, &args, here.filter(|node| !node.is_home())),
         cli::Command::Settings(args) => settings::run(&location.root, &args),
         cli::Command::Calendar(args) => calendar::run(&location.root, &tree, &args, here),

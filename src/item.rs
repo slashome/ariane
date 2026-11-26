@@ -61,6 +61,20 @@ impl Kind {
             _ => None,
         }
     }
+
+    /// The item directory a kind sits in, the inverse of [`Kind::from_dir`];
+    /// `None` for [`Kind::Unknown`], which names no directory of its own.
+    pub fn dir_name(self) -> Option<&'static str> {
+        match self {
+            Kind::Task => Some("tasks"),
+            Kind::Epic => Some("epics"),
+            Kind::Story => Some("stories"),
+            Kind::Question => Some("questions"),
+            Kind::Reflexion => Some("reflexions"),
+            Kind::Ressource => Some("ressources"),
+            Kind::Unknown => None,
+        }
+    }
 }
 
 /// What was found at the top of an item file.
@@ -290,6 +304,23 @@ fn split(text: &str) -> Option<(&str, &str)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_question_lives_in_questions_with_prefix_q_and_dir_name_is_from_dirs_inverse() {
+        assert_eq!(Kind::from_dir("questions"), Some(Kind::Question));
+        for kind in [
+            Kind::Task,
+            Kind::Epic,
+            Kind::Story,
+            Kind::Question,
+            Kind::Reflexion,
+            Kind::Ressource,
+        ] {
+            let dir = kind.dir_name().unwrap();
+            assert_eq!(Kind::from_dir(dir), Some(kind));
+        }
+        assert_eq!(Kind::Unknown.dir_name(), None);
+    }
 
     #[test]
     fn a_file_without_front_matter_has_a_missing_header_and_keeps_its_text() {
