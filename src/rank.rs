@@ -81,7 +81,7 @@ fn level(priority: Option<&str>) -> Option<usize> {
 }
 
 /// Compares ids in natural order, `T9` before `T10`; an item without id comes last.
-fn compare_ids(a: Option<&str>, b: Option<&str>) -> Ordering {
+pub(crate) fn compare_ids(a: Option<&str>, b: Option<&str>) -> Ordering {
     match (a, b) {
         (Some(a), Some(b)) => natural_key(a).cmp(&natural_key(b)),
         (Some(_), None) => Ordering::Less,

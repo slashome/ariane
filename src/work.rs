@@ -69,8 +69,10 @@ pub fn record(file: &Path, links: &Links) -> Result<Links> {
     Ok(added)
 }
 
-/// Appends to the list `key` of `header` the `entries` it lacks; returns them.
-fn append(header: &mut Mapping, key: &str, entries: &[String]) -> Result<Vec<String>> {
+/// Appends to the list `key` of `header` the `entries` it lacks; returns
+/// them. Shared with `ariane ask --blocks`, which appends to `depends_on`
+/// the same way (ADR-0031).
+pub(crate) fn append(header: &mut Mapping, key: &str, entries: &[String]) -> Result<Vec<String>> {
     let mut list = match header.get(key) {
         None => Vec::new(),
         Some(Value::Sequence(list)) => list.clone(),
