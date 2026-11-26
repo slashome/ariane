@@ -58,6 +58,11 @@ pub struct Schedule {
     /// Dependencies that point to open work the scheduler never places, such
     /// as work of a parking release: (dependent, dependency), ignored.
     pub dangling: Vec<(usize, String)>,
+    /// Work that names an open question in its own, its story's or its
+    /// epic's `depends_on`, directly or through a chain of dependencies: it
+    /// is never scheduled while the question stays open (SPEC.md §3.2,
+    /// §3.3, ADR-0031).
+    pub open_question: Vec<usize>,
 }
 
 /// Whether a unit is scheduled: open and planned in a declared release.
@@ -105,11 +110,14 @@ pub fn order_key(input: &Input, index: usize) -> (usize, usize, usize, usize, us
 /// Places every schedulable unit of `input`.
 pub fn run(input: &Input) -> Schedule {
     let mut schedule = Schedule::default();
+    let targets = members(input);
+    let blocked = open_question_blocked(input, &targets);
+    schedule.open_question = blocked.iter().copied().collect();
     let mut pending: Vec<usize> = (0..input.units.len())
-        .filter(|index| schedulable(&input.units[*index]))
+        .filter(|index| schedulable(&input.units[*index]) && !blocked.contains(index))
         .collect();
     pending.sort_by_key(|index| sequence_key(input, *index));
-    let dependencies = resolve(input, &pending, &mut schedule.dangling);
+    let dependencies = resolve(input, &pending, &targets, &mut schedule.dangling);
     for index in &pending {
         let unit = &input.units[*index];
         if is_handed_over(unit) {
@@ -306,15 +314,10 @@ fn is_handed_over(unit: &Unit) -> bool {
     }
 }
 
-/// The scheduled units each scheduled unit waits for. A reference to a task
-/// names it; to a story or an epic, every unit inside it. A reference to work
-/// that is finished, or to a story or epic with no open work, is met; one to
-/// open work that is never scheduled is recorded in `dangling` and ignored.
-fn resolve(
-    input: &Input,
-    pending: &[usize],
-    dangling: &mut Vec<(usize, String)>,
-) -> HashMap<usize, Vec<usize>> {
+/// Every unit a reference can name: a task's own reference, or, for a story
+/// or an epic, every unit inside it too — so that a dependency on a story or
+/// an epic is a dependency on all its work (SPEC.md §3.3).
+fn members(input: &Input) -> HashMap<&str, Vec<usize>> {
     let mut members: HashMap<&str, Vec<usize>> = HashMap::new();
     for (index, unit) in input.units.iter().enumerate() {
         let mut names = vec![unit.reference.as_str()];
@@ -325,6 +328,53 @@ fn resolve(
             members.entry(name).or_default().push(index);
         }
     }
+    members
+}
+
+/// Every unit that cannot be scheduled because it, its story or its epic
+/// names an open question in `depends_on`, directly or through a chain of
+/// ordinary dependencies on such work (SPEC.md §3.2, §3.3, ADR-0031): the
+/// seed is the units with their own `open_question`, then the set grows by
+/// the same rule `resolve` uses for a dependency on a story or an epic,
+/// until nothing more is added.
+fn open_question_blocked(input: &Input, members: &HashMap<&str, Vec<usize>>) -> HashSet<usize> {
+    let mut blocked: HashSet<usize> = (0..input.units.len())
+        .filter(|index| input.units[*index].open_question.is_some())
+        .collect();
+    loop {
+        let mut grew = false;
+        for (index, unit) in input.units.iter().enumerate() {
+            if blocked.contains(&index) || !unit.state.is_open() {
+                continue;
+            }
+            let waits_on_blocked = unit.depends_on.iter().any(|reference| {
+                members
+                    .get(reference.as_str())
+                    .into_iter()
+                    .flatten()
+                    .any(|target| *target != index && blocked.contains(target))
+            });
+            if waits_on_blocked && blocked.insert(index) {
+                grew = true;
+            }
+        }
+        if !grew {
+            break;
+        }
+    }
+    blocked
+}
+
+/// The scheduled units each scheduled unit waits for. A reference to a task
+/// names it; to a story or an epic, every unit inside it. A reference to work
+/// that is finished, or to a story or epic with no open work, is met; one to
+/// open work that is never scheduled is recorded in `dangling` and ignored.
+fn resolve(
+    input: &Input,
+    pending: &[usize],
+    members: &HashMap<&str, Vec<usize>>,
+    dangling: &mut Vec<(usize, String)>,
+) -> HashMap<usize, Vec<usize>> {
     let known_group = |reference: &str| {
         input
             .groups

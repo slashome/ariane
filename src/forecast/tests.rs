@@ -352,6 +352,71 @@ fn a_dependency_cycle_is_left_unscheduled_with_what_waits_on_it() {
 }
 
 #[test]
+fn an_open_question_unschedules_what_depends_on_it_directly_or_through_a_chain() {
+    let repo = repo(NODE);
+    repo.write(
+        "p/questions/Q1-q.md",
+        "---\nariane: 2\nnode: p\nid: Q1\ntitle: Q1\nstatus: open\nasked_to: [slashome]\n---\n",
+    )
+    .write(
+        "p/questions/Q2-q.md",
+        "---\nariane: 2\nnode: p\nid: Q2\ntitle: Q2\nstatus: answered\nasked_to: [slashome]\nanswer: yes\nanswered: 2026-11-26\n---\n",
+    )
+    .write(
+        "p/tasks/T1-a.md",
+        &item("T1", "todo", "release: '1.0'\ndepends_on:\n- Q1\n"),
+    )
+    .write(
+        "p/tasks/T2-b.md",
+        &item("T2", "todo", "release: '1.0'\ndepends_on:\n- T1\n"),
+    )
+    .write(
+        "p/tasks/T3-c.md",
+        &item("T3", "todo", "release: '1.0'\ndepends_on:\n- Q2\n"),
+    )
+    .write("p/tasks/T4-d.md", &item("T4", "todo", "release: '1.0'\n"));
+    let forecast = relative(&repo);
+    assert_eq!(sequence(&forecast), ["p#T3", "p#T4"]);
+    let reasons: Vec<(&str, Reason)> = forecast
+        .unscheduled
+        .iter()
+        .map(|entry| (entry.reference.as_str(), entry.reason))
+        .collect();
+    assert_eq!(
+        reasons,
+        [
+            ("p#T1", Reason::OpenQuestion),
+            ("p#T2", Reason::OpenQuestion)
+        ]
+    );
+    assert!(flagged(&forecast, WarningKind::UnscheduledDependency).is_empty());
+    assert!(flagged(&forecast, WarningKind::DependencyCycle).is_empty());
+}
+
+#[test]
+fn an_open_question_of_a_story_blocks_every_task_inside_it() {
+    let repo = repo(NODE);
+    repo.write(
+        "p/questions/Q1-q.md",
+        "---\nariane: 2\nnode: p\nid: Q1\ntitle: Q1\nstatus: open\nasked_to: [slashome]\nparent: S1\n---\n",
+    )
+    .write(
+        "p/stories/S1-s.md",
+        &item("S1", "todo", "release: '1.0'\ndepends_on:\n- Q1\n"),
+    )
+    .write("p/tasks/T1-a.md", &item("T1", "todo", "parent: S1\n"))
+    .write("p/tasks/T2-b.md", &item("T2", "todo", "release: '1.0'\n"));
+    let forecast = relative(&repo);
+    assert_eq!(sequence(&forecast), ["p#T2"]);
+    let reasons: Vec<(&str, Reason)> = forecast
+        .unscheduled
+        .iter()
+        .map(|entry| (entry.reference.as_str(), entry.reason))
+        .collect();
+    assert_eq!(reasons, [("p#T1", Reason::OpenQuestion)]);
+}
+
+#[test]
 fn parking_unplanned_and_undeclared_work_is_shown_not_scheduled() {
     let repo = repo(NODE);
     repo.write("p/tasks/T1-a.md", &item("T1", "todo", "release: later\n"))

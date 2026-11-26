@@ -277,6 +277,9 @@ pub enum Reason {
     Cycle,
     /// It waits, directly or not, on a dependency cycle.
     BlockedByCycle,
+    /// It, its story or its epic names an open question in `depends_on`,
+    /// directly or through a chain of dependencies (ADR-0031).
+    OpenQuestion,
 }
 
 /// Open work the forecast shows but does not schedule.

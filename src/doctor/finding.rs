@@ -160,6 +160,12 @@ pub enum Check {
     UnusedCalendarNode,
     /// A `calendar.toml` in a content repository that is not the personal one.
     ForeignCalendar,
+    /// A question's `answer`, `answered` or `outcome` out of step with
+    /// whether it is `answered` (ADR-0031).
+    QuestionAnswerState,
+    /// A question's `options` entry malformed or repeated, or `recommended`
+    /// or `answer` naming no option (ADR-0031).
+    InvalidOption,
 }
 
 /// One problem found by doctor, serialized as is by `--json`.

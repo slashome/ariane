@@ -16,6 +16,7 @@ use serde::Serialize;
 use crate::cli::ShowArgs;
 use crate::estimate::{Basis, Estimate};
 use crate::history::History;
+use crate::item::Kind;
 use crate::node::Category;
 use crate::relations::{self, Relations};
 use crate::tasks::{self, Row};
@@ -47,8 +48,14 @@ pub struct Progress {
 }
 
 impl Progress {
-    /// Counts the categories of `children`; `None` when there are none.
+    /// Counts the categories of `children`, a question among them ignored:
+    /// it is not work, and the parent's progress ignores it (ADR-0031).
+    /// `None` when there is no child left.
     fn of(children: &[Row]) -> Option<Progress> {
+        let children: Vec<&Row> = children
+            .iter()
+            .filter(|child| child.kind != Kind::Question)
+            .collect();
         let count = |category| {
             children
                 .iter()
@@ -330,10 +337,14 @@ mod tests {
                 &format!("---\nariane: 2\nnode: p\nid: {id}\ntitle: S\nstatus: {status}\nparent: E1\n---\n"),
             );
         }
+        repo.write(
+            "p/questions/Q1-q.md",
+            "---\nariane: 2\nnode: p\nid: Q1\ntitle: Q\nstatus: open\nasked_to: [slashome]\nparent: E1\n---\n",
+        );
         let tree = Tree::load(repo.root()).unwrap();
         let epic = shown(&tree, find(&tree, "p#E1", None).unwrap(), None);
         assert_eq!(epic.row.kind, crate::item::Kind::Epic);
-        assert_eq!(epic.relations.children.len(), 3);
+        assert_eq!(epic.relations.children.len(), 4);
         assert_eq!(
             epic.progress,
             Some(Progress {

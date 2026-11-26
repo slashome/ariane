@@ -462,7 +462,11 @@ mod tests {
             &item("T4", "dropped", "parent: S1\nsize: XL\n"),
         )
         .write("p/tasks/T5-odd.md", &item("T5", "todo", "size: XXL\n"))
-        .write("p/reflexions/R1-r.md", &item("R1", "open", ""));
+        .write("p/reflexions/R1-r.md", &item("R1", "open", ""))
+        .write(
+            "p/questions/Q1-q.md",
+            &item("Q1", "open", "parent: S1\nasked_to: [slashome]\n"),
+        );
         Tree::load(repo.root()).unwrap()
     }
 
@@ -592,6 +596,19 @@ mod tests {
             .find(|item| item.id() == Some("R1"))
             .unwrap();
         assert!(effective(&tree, reflexion).is_none());
+    }
+
+    #[test]
+    fn a_question_weighs_nothing_and_does_not_count_in_its_parents_sum() {
+        let tree = sample();
+        let question = tree
+            .items
+            .iter()
+            .find(|item| item.id() == Some("Q1"))
+            .unwrap();
+        assert!(effective(&tree, question).is_none());
+        let story = of(&tree, "S1");
+        assert_eq!((story.parts, story.guessed), (3, 1));
     }
 
     #[test]

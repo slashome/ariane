@@ -419,14 +419,18 @@ fn unscheduled(input: &Input, schedule: &Schedule) -> Vec<Unscheduled> {
         if !unit.state.is_open() || !in_focus(input, &unit.node) {
             continue;
         }
-        let reason = match &unit.release {
-            Planned::Parking(_) => Reason::Parking,
-            Planned::Closed(_) => Reason::ClosedRelease,
-            Planned::Unplanned => Reason::NoRelease,
-            Planned::Undeclared(_) => Reason::UndeclaredRelease,
-            Planned::Release(_) if schedule.cycles.contains(&index) => Reason::Cycle,
-            Planned::Release(_) if schedule.blocked.contains(&index) => Reason::BlockedByCycle,
-            Planned::Release(_) => continue,
+        let reason = if schedule.open_question.contains(&index) {
+            Reason::OpenQuestion
+        } else {
+            match &unit.release {
+                Planned::Parking(_) => Reason::Parking,
+                Planned::Closed(_) => Reason::ClosedRelease,
+                Planned::Unplanned => Reason::NoRelease,
+                Planned::Undeclared(_) => Reason::UndeclaredRelease,
+                Planned::Release(_) if schedule.cycles.contains(&index) => Reason::Cycle,
+                Planned::Release(_) if schedule.blocked.contains(&index) => Reason::BlockedByCycle,
+                Planned::Release(_) => continue,
+            }
         };
         entries.push((index, reason));
     }

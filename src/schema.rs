@@ -46,6 +46,9 @@ pub const WAITING_REASONS: &[&str] = &["review", "validation", "answer", "other"
 pub const REFLEXION_STATUSES: &[&str] = &["open", "trial", "settled"];
 /// The only reflexion status that counts as closed, for archived reflexions.
 pub const REFLEXION_CLOSED: &str = "settled";
+/// Statuses of a question: `open`, `answered` or `dropped` (SPEC.md §1.3,
+/// ADR-0031), a fixed vocabulary like a reflexion's, never the node's workflow.
+pub const QUESTION_STATUSES: &[&str] = &["open", "answered", "dropped"];
 
 /// How strongly an item must carry a key, in RFC 2119 terms (SPEC.md §1.3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -101,6 +104,11 @@ pub enum ValueType {
     /// One string out of a fixed vocabulary. `&'static` means the vocabulary is
     /// compiled into the binary and lives for the whole run.
     Enum(&'static [&'static str]),
+    /// A question's `options`: a list of mappings, each `{id, label, summary}`
+    /// (SPEC.md §1.3, ADR-0031). Only the shape (a list) is checked here; each
+    /// entry, the uniqueness of its `id` and `recommended`/`answer` naming one
+    /// of them are checked by `doctor`'s dedicated question rules.
+    Options,
 }
 
 impl ValueType {
@@ -123,6 +131,7 @@ impl ValueType {
             ValueType::People => "list<person>",
             ValueType::Personas => "list<persona>",
             ValueType::Enum(_) => "enum",
+            ValueType::Options => "list<option>",
         }
     }
 
@@ -144,6 +153,7 @@ impl ValueType {
             ValueType::People => "a list of handles declared under `[people]`",
             ValueType::Personas => "a list of persona ids declared under `[personas]`",
             ValueType::Enum(_) => "one of its vocabulary",
+            ValueType::Options => "a list of `{id, label, summary}`",
         }
     }
 }
@@ -196,6 +206,7 @@ pub const CORE_KEYS: &[CoreKey] = &[
             (Kind::Task, Requirement::Must),
             (Kind::Epic, Requirement::Must),
             (Kind::Story, Requirement::Must),
+            (Kind::Question, Requirement::Must),
             (Kind::Reflexion, Requirement::Must),
             (Kind::Ressource, Requirement::MustNot),
         ],
@@ -214,7 +225,12 @@ pub const CORE_KEYS: &[CoreKey] = &[
         by_kind: &[(Kind::Epic, Requirement::MustNot)],
     },
     key("depends_on", ValueType::References, Requirement::May),
-    key("size", ValueType::Enum(SIZES), Requirement::May),
+    CoreKey {
+        name: "size",
+        value: ValueType::Enum(SIZES),
+        requirement: Requirement::May,
+        by_kind: &[(Kind::Question, Requirement::ShouldNot)],
+    },
     key("impact", ValueType::Enum(LEVELS), Requirement::May),
     key("priority", ValueType::Enum(LEVELS), Requirement::May),
     CoreKey {
@@ -229,23 +245,97 @@ pub const CORE_KEYS: &[CoreKey] = &[
         value: ValueType::Date,
         requirement: Requirement::May,
         by_kind: &[
+            (Kind::Question, Requirement::ShouldNot),
             (Kind::Reflexion, Requirement::ShouldNot),
             (Kind::Ressource, Requirement::MustNot),
         ],
     },
-    key("release", ValueType::Name, Requirement::May),
-    key("target", ValueType::Date, Requirement::May),
+    CoreKey {
+        name: "release",
+        value: ValueType::Name,
+        requirement: Requirement::May,
+        by_kind: &[(Kind::Question, Requirement::ShouldNot)],
+    },
+    CoreKey {
+        name: "target",
+        value: ValueType::Date,
+        requirement: Requirement::May,
+        by_kind: &[(Kind::Question, Requirement::ShouldNot)],
+    },
     key("refs", ValueType::Texts, Requirement::May),
     key("external", ValueType::External, Requirement::May),
-    key("branches", ValueType::Branches, Requirement::May),
-    key("pull_requests", ValueType::PullRequests, Requirement::May),
-    key("waiting_for", ValueType::People, Requirement::May),
-    key(
-        "waiting_on",
-        ValueType::Enum(WAITING_REASONS),
-        Requirement::May,
-    ),
-    key("waiting_since", ValueType::Date, Requirement::May),
+    CoreKey {
+        name: "branches",
+        value: ValueType::Branches,
+        requirement: Requirement::May,
+        by_kind: &[(Kind::Question, Requirement::ShouldNot)],
+    },
+    CoreKey {
+        name: "pull_requests",
+        value: ValueType::PullRequests,
+        requirement: Requirement::May,
+        by_kind: &[(Kind::Question, Requirement::ShouldNot)],
+    },
+    CoreKey {
+        name: "waiting_for",
+        value: ValueType::People,
+        requirement: Requirement::May,
+        by_kind: &[(Kind::Question, Requirement::ShouldNot)],
+    },
+    CoreKey {
+        name: "waiting_on",
+        value: ValueType::Enum(WAITING_REASONS),
+        requirement: Requirement::May,
+        by_kind: &[(Kind::Question, Requirement::ShouldNot)],
+    },
+    CoreKey {
+        name: "waiting_since",
+        value: ValueType::Date,
+        requirement: Requirement::May,
+        by_kind: &[(Kind::Question, Requirement::ShouldNot)],
+    },
+    CoreKey {
+        name: "asked_to",
+        value: ValueType::People,
+        requirement: Requirement::ShouldNot,
+        by_kind: &[(Kind::Question, Requirement::Must)],
+    },
+    CoreKey {
+        name: "asked_by",
+        value: ValueType::Text,
+        requirement: Requirement::ShouldNot,
+        by_kind: &[(Kind::Question, Requirement::May)],
+    },
+    CoreKey {
+        name: "options",
+        value: ValueType::Options,
+        requirement: Requirement::ShouldNot,
+        by_kind: &[(Kind::Question, Requirement::May)],
+    },
+    CoreKey {
+        name: "recommended",
+        value: ValueType::Text,
+        requirement: Requirement::ShouldNot,
+        by_kind: &[(Kind::Question, Requirement::May)],
+    },
+    CoreKey {
+        name: "answer",
+        value: ValueType::Text,
+        requirement: Requirement::ShouldNot,
+        by_kind: &[(Kind::Question, Requirement::May)],
+    },
+    CoreKey {
+        name: "answered",
+        value: ValueType::Date,
+        requirement: Requirement::ShouldNot,
+        by_kind: &[(Kind::Question, Requirement::May)],
+    },
+    CoreKey {
+        name: "outcome",
+        value: ValueType::References,
+        requirement: Requirement::ShouldNot,
+        by_kind: &[(Kind::Question, Requirement::May)],
+    },
 ];
 
 /// One key of a `[[workflow]]` entry of `node.toml`.
@@ -514,10 +604,11 @@ fn changelog_declaration() -> Json {
 }
 
 /// Every item kind, in the order `ariane schema --json` lists them.
-pub const KINDS: [Kind; 6] = [
+pub const KINDS: [Kind; 7] = [
     Kind::Task,
     Kind::Epic,
     Kind::Story,
+    Kind::Question,
     Kind::Reflexion,
     Kind::Ressource,
     Kind::Unknown,
@@ -533,15 +624,25 @@ pub fn is_core(name: &str) -> bool {
     core_key(name).is_some()
 }
 
-/// Letter that starts a new id for an item of `kind`: T task, E epic, S story, R reflexion, D ressource (SPEC.md §1.4).
+/// Letter that starts a new id for an item of `kind`: T task, E epic, S
+/// story, Q question, R reflexion, D ressource (SPEC.md §1.4).
 pub fn id_prefix(kind: Kind) -> char {
     match kind {
         Kind::Epic => 'E',
         Kind::Story => 'S',
+        Kind::Question => 'Q',
         Kind::Reflexion => 'R',
         Kind::Ressource => 'D',
         Kind::Task | Kind::Unknown => 'T',
     }
+}
+
+/// Tells whether `id` matches `^[a-z][a-z0-9-]*$`, the pattern of a
+/// question's `options` entry id (SPEC.md §1.3, ADR-0031).
+pub fn is_option_id(id: &str) -> bool {
+    let mut chars = id.chars();
+    chars.next().is_some_and(|first| first.is_ascii_lowercase())
+        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
 /// Tells whether `id` matches `^[A-Za-z][A-Za-z0-9-]*$` (SPEC.md §1.3).
@@ -633,6 +734,7 @@ pub fn export() -> Json {
         "keys": keys,
         "categories": categories,
         "reflexion_statuses": REFLEXION_STATUSES,
+        "question_statuses": QUESTION_STATUSES,
         "id_prefixes": prefixes,
         "node_toml": {
             "workflow": workflow_declaration(),
@@ -716,6 +818,13 @@ mod tests {
                 "waiting_for",
                 "waiting_on",
                 "waiting_since",
+                "asked_to",
+                "asked_by",
+                "options",
+                "recommended",
+                "answer",
+                "answered",
+                "outcome",
             ]
         );
     }
@@ -725,11 +834,61 @@ mod tests {
         let status = core_key("status").unwrap();
         assert_eq!(status.requirement_for(Kind::Task), Requirement::Must);
         assert_eq!(status.requirement_for(Kind::Reflexion), Requirement::Must);
+        assert_eq!(status.requirement_for(Kind::Question), Requirement::Must);
         assert_eq!(
             status.requirement_for(Kind::Ressource),
             Requirement::MustNot
         );
         assert_eq!(status.requirement_for(Kind::Unknown), Requirement::May);
+    }
+
+    #[test]
+    fn a_question_carries_its_own_keys_and_none_of_works() {
+        let asked_to = core_key("asked_to").unwrap();
+        assert_eq!(asked_to.requirement_for(Kind::Question), Requirement::Must);
+        assert_eq!(asked_to.requirement_for(Kind::Task), Requirement::ShouldNot);
+        for name in [
+            "asked_by",
+            "options",
+            "recommended",
+            "answer",
+            "answered",
+            "outcome",
+        ] {
+            let key = core_key(name).unwrap();
+            assert_eq!(key.requirement_for(Kind::Question), Requirement::May);
+            assert_eq!(key.requirement_for(Kind::Story), Requirement::ShouldNot);
+        }
+        for name in [
+            "size",
+            "release",
+            "target",
+            "closed",
+            "personas",
+            "waiting_for",
+            "waiting_on",
+            "waiting_since",
+            "branches",
+            "pull_requests",
+        ] {
+            let key = core_key(name).unwrap();
+            assert_eq!(
+                key.requirement_for(Kind::Question),
+                Requirement::ShouldNot,
+                "{name}"
+            );
+        }
+        assert_eq!(id_prefix(Kind::Question), 'Q');
+        assert_eq!(QUESTION_STATUSES, ["open", "answered", "dropped"]);
+    }
+
+    #[test]
+    fn an_option_id_follows_its_own_lower_case_pattern() {
+        assert!(is_option_id("uuid"));
+        assert!(is_option_id("content-hash"));
+        assert!(!is_option_id("UUID"));
+        assert!(!is_option_id("1uuid"));
+        assert!(!is_option_id(""));
     }
 
     #[test]
@@ -766,6 +925,7 @@ mod tests {
         assert_eq!(id_prefix(Kind::Task), 'T');
         assert_eq!(id_prefix(Kind::Epic), 'E');
         assert_eq!(id_prefix(Kind::Story), 'S');
+        assert_eq!(id_prefix(Kind::Question), 'Q');
         assert_eq!(id_prefix(Kind::Reflexion), 'R');
         assert_eq!(id_prefix(Kind::Ressource), 'D');
         assert_eq!(id_prefix(Kind::Unknown), 'T');
@@ -806,6 +966,19 @@ mod tests {
             json!(["open", "trial", "settled"])
         );
         assert_eq!(exported["id_prefixes"]["ressource"], json!("D"));
+        assert_eq!(exported["id_prefixes"]["question"], json!("Q"));
+        assert_eq!(
+            exported["question_statuses"],
+            json!(["open", "answered", "dropped"])
+        );
+        let asked_to = exported["keys"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|key| key["name"] == "asked_to")
+            .unwrap();
+        assert_eq!(asked_to["requirement"]["question"], json!("must"));
+        assert_eq!(asked_to["requirement"]["task"], json!("should_not"));
     }
 
     #[test]
