@@ -111,6 +111,7 @@ Each command describes itself with `ariane <command> --help`; `ariane --help` li
 | Command | What it does |
 |---|---|
 | `tasks`, `search`, `show` | List, find and read items |
+| `questions`, `ask`, `answer` | List the questions waiting for an answer, ask one, record its answer and plan the tasks it leads to |
 | `rank` | Place an item in the manual order of its node and kind |
 | `doctor`, `migrate`, `fix` | Check the tree against the specification, and repair it |
 | `schema` | Print the item header schema |
