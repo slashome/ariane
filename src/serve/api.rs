@@ -9,8 +9,9 @@
 //! `ariane schema --json`, `/api/doctor` is `ariane doctor --all --json`,
 //! `/api/proxy` is the checks of `ariane proxy status`, `/api/calendar` is
 //! `ariane calendar --json`, `/api/roadmap?node=` is `ariane roadmap <node>
-//! --json`. Responses are built under a short read lock on
-//! the tree, released before anything is sent.
+//! --json`, `/api/questions` is `ariane questions --all --json`. Responses
+//! are built under a short read lock on the tree, released before anything
+//! is sent.
 //!
 //! The writing endpoints — `PATCH /api/items`, `PUT /api/dashboard`,
 //! `PUT /api/settings/theme`, `PUT` and `DELETE /api/proxy/routes`,
@@ -43,6 +44,7 @@ use crate::calendar::write::{
     BlockSpec, Change as CalendarChange, NodeChange, Refusal as CalendarRefusal,
 };
 use crate::item::Kind;
+use crate::question;
 use crate::release::close;
 use crate::release::declare::{self, Place, Refusal as ReleaseRefusal};
 use crate::tree::{NodePath, Tree};
@@ -1695,6 +1697,15 @@ pub async fn remove_route(
         )
     })
     .await
+}
+
+/// `GET /api/questions`: every non-archived question of the tree, as the
+/// rows of `ariane questions --all --json` (ADR-0031). The interface filters
+/// and groups them itself, as it does for `/api/items`.
+pub async fn questions(Shared(state): Shared<Arc<State>>) -> Response {
+    with_tree(&state, |tree| {
+        serde_json::to_value(question::rows(tree, None, None, None)).unwrap_or(Value::Null)
+    })
 }
 
 /// Any `/api/…` path that is not an endpoint: a JSON `404`.

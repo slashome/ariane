@@ -11,6 +11,7 @@ const kindLabels: Record<Kind, string> = {
   story: 'Story',
   reflexion: 'Reflexion',
   ressource: 'Ressource',
+  question: 'Question',
   unknown: 'Unknown',
 }
 

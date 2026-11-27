@@ -24,6 +24,7 @@ export {
   changePerson,
   removePerson,
   fetchPeople,
+  fetchQuestions,
   addPersona,
   changePersona,
   removePersona,
@@ -104,6 +105,8 @@ export type {
   ProxyCheck,
   ProxyReport,
   ProxyRoute,
+  Question,
+  QuestionOption,
   RouteChange,
   RouteRemoval,
   RouteTable,
@@ -150,4 +153,4 @@ export type {
   WaitingReason,
   WorkflowStatus,
 } from './types'
-export { makeItem } from './fixtures'
+export { makeItem, makeQuestion } from './fixtures'

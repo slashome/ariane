@@ -14,6 +14,8 @@ describe('navCounts', () => {
         makeItem({ id: 'R1', kind: 'reflexion', category: null, status: 'trial' }),
         makeItem({ id: 'R2', kind: 'reflexion', category: null, status: 'settled' }),
         makeItem({ id: 'D1', kind: 'ressource', category: null, status: null }),
+        makeItem({ id: 'Q1', kind: 'question', category: null, status: 'open' }),
+        makeItem({ id: 'Q2', kind: 'question', category: null, status: 'answered' }),
       ],
       [{ severity: 'error' } as Finding, { severity: 'warning' } as Finding],
     )
@@ -26,6 +28,7 @@ describe('navCounts', () => {
       stories: 1,
       reflexions: 1,
       settled: 1,
+      questions: 1,
       ressources: 1,
       errors: 1,
     })

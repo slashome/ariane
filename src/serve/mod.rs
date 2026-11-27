@@ -167,6 +167,7 @@ pub fn router(state: Arc<State>) -> Router {
                 .delete(api::remove_calendar_entry),
         )
         .route("/api/estimates", patch(api::change_estimates))
+        .route("/api/questions", get(api::questions))
         .route("/api/roadmap", get(api::roadmap))
         .route("/api/commit", post(api::commit))
         .route("/api/sync/monday", post(api::sync_monday))
@@ -1131,6 +1132,31 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::OK);
+    }
+
+    /// A repository where question `p#Q001` offers one option and blocks a task.
+    fn with_question(repo: &Repo) {
+        repo.write(
+            "p/questions/Q001-which-id.md",
+            "---\nariane: 2\nnode: p\nid: Q001\ntitle: Which id?\nstatus: open\nasked_to: [slashome]\noptions:\n- id: uuid\n  label: UUID\nrecommended: uuid\ncreated: 2026-11-01\n---\n",
+        )
+        .write(
+            "p/tasks/T002-b.md",
+            "---\nariane: 2\nnode: p\nid: T002\ntitle: B\nstatus: a-faire\ndepends_on: [Q001]\n---\n",
+        );
+    }
+
+    #[tokio::test]
+    async fn questions_lists_the_same_rows_as_the_questions_command() {
+        let repo = sample();
+        with_question(&repo);
+        let (status, body, _) = get(&repo, "/api/questions").await;
+        assert_eq!(status, StatusCode::OK);
+        let tree = Tree::load(repo.root()).unwrap();
+        let expected =
+            serde_json::to_value(crate::question::rows(&tree, None, None, None)).unwrap();
+        assert_eq!(json(&body), expected);
+        assert_eq!(json(&body)[0]["blocks"], serde_json::json!(["p#T002"]));
     }
 
     #[tokio::test]

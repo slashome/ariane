@@ -10,6 +10,7 @@ export interface NavCounts {
   stories: number
   reflexions: number
   settled: number
+  questions: number
   ressources: number
   errors: number
 }
@@ -29,6 +30,7 @@ export function navCounts(items: Item[], findings: Finding[]): NavCounts {
     stories: items.filter((item) => item.kind === 'story').length,
     reflexions: reflexions.filter((item) => item.status !== 'settled').length,
     settled: reflexions.filter((item) => item.status === 'settled').length,
+    questions: items.filter((item) => item.kind === 'question' && item.status === 'open').length,
     ressources: items.filter((item) => item.kind === 'ressource').length,
     errors: findings.filter((finding) => finding.severity === 'error').length,
   }

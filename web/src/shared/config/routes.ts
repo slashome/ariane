@@ -15,6 +15,7 @@ export const routes = {
   stories: '/stories',
   reflexions: '/reflexions',
   journal: '/reflexions/journal',
+  questions: '/questions',
   ressources: '/ressources',
   health: '/health',
   repo: '/repo',
@@ -28,6 +29,7 @@ const sections: Record<Kind, string> = {
   epic: routes.epics,
   story: routes.stories,
   reflexion: routes.reflexions,
+  question: routes.questions,
   ressource: routes.ressources,
   unknown: routes.tasks,
 }
