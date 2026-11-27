@@ -11,6 +11,7 @@ import { Button, NativeSelect } from '@/shared/ui'
 import { cardStats } from '../model/card-stats'
 import { NodeCard } from './node-card'
 import { SortableCard } from './sortable-card'
+import { WaitingForYouPanel } from './waiting-for-you-panel'
 
 const noCandidate = 'none'
 
@@ -55,6 +56,7 @@ export function DashboardPage() {
 
   return (
     <div className="flex flex-col gap-4 p-6">
+      <WaitingForYouPanel />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold">Dashboard</h1>
