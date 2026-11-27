@@ -39,6 +39,7 @@ function answer(url: string): unknown {
   if (url.startsWith('/api/nodes')) return [{ path: 'p', items: 5, workflow: [], tracker: null }]
   if (url.startsWith('/api/items')) return items
   if (url.startsWith('/api/doctor')) return []
+  if (url.startsWith('/api/questions')) return []
   if (url.startsWith('/api/dashboard')) return { pinned: ['p'] }
   if (url.startsWith('/api/proxy')) return proxy
   if (url.startsWith('/api/repo')) return { root: '/r', branch: 'main', ahead: 0, uncommitted: [{ code: 'M', path: 'tree/p/tasks/T1.md' }] }
