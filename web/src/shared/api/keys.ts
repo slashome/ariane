@@ -5,6 +5,7 @@ export const queryKeys = {
   itemDetails: ['item'],
   search: (q: string, archived: boolean) => ['search', q, archived] as const,
   doctor: ['doctor'],
+  questions: ['questions'],
   nodes: ['nodes'],
   schema: ['schema'],
   repo: ['repo'],

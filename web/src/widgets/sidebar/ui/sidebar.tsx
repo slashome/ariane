@@ -2,6 +2,7 @@ import {
   BookOpen,
   ChartGantt,
   ChevronDown,
+  CircleHelp,
   Columns3,
   FolderGit2,
   Grid2x2,
@@ -232,6 +233,7 @@ export function Sidebar() {
           <Entry to={routes.reflexions} end label="Board" icon={Columns3} count={counts.reflexions} search={scope} nested />
           <Entry to={routes.journal} label="Journal" icon={NotebookPen} count={counts.settled} search={scope} nested />
         </Section>
+        <Entry to={routes.questions} label="Questions" icon={CircleHelp} count={counts.questions} search={scope} />
         <Entry to={routes.ressources} label="Ressources" icon={Library} count={counts.ressources} search={scope} />
       </nav>
       <nav aria-label="System" className="flex shrink-0 flex-col gap-2 border-t border-border p-2">

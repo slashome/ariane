@@ -13,6 +13,7 @@ export const views: { path: string; title: string; keywords: string[] }[] = [
   { path: routes.stories, title: 'Stories', keywords: [] },
   { path: routes.reflexions, title: 'Reflexions', keywords: ['board'] },
   { path: routes.journal, title: 'Journal', keywords: ['reflexions', 'settled'] },
+  { path: routes.questions, title: 'Questions', keywords: ['decisions', 'answers', 'waiting'] },
   { path: routes.ressources, title: 'Ressources', keywords: ['library', 'links'] },
   { path: routes.people, title: 'People', keywords: ['directory', 'waiting'] },
   { path: routes.health, title: 'Health', keywords: ['doctor', 'findings'] },

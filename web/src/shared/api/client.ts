@@ -25,6 +25,7 @@ import type {
   PersonaChange,
   PersonaDirectory,
   ProxyReport,
+  Question,
   RouteChange,
   RouteRemoval,
   RouteTable,
@@ -92,6 +93,7 @@ export const fetchItem = (reference: string) =>
 export const fetchSearch = (q: string, archived: boolean) =>
   request<SearchHit[]>('GET', `/api/search?${new URLSearchParams(archived ? { q, archived: '1' } : { q }).toString()}`)
 export const fetchDoctor = () => request<Finding[]>('GET', '/api/doctor')
+export const fetchQuestions = () => request<Question[]>('GET', '/api/questions')
 export const fetchNodes = () => request<NodeSummary[]>('GET', '/api/nodes')
 export const fetchSchema = () => request<Schema>('GET', '/api/schema')
 export const fetchRepo = () => request<Repo>('GET', '/api/repo')

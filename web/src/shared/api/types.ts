@@ -2,7 +2,7 @@ export type Category = 'backlog' | 'todo' | 'in_progress' | 'waiting' | 'blocked
 
 export type WaitingReason = 'review' | 'validation' | 'answer' | 'other'
 
-export type Kind = 'task' | 'epic' | 'story' | 'reflexion' | 'ressource' | 'unknown'
+export type Kind = 'task' | 'epic' | 'story' | 'reflexion' | 'ressource' | 'question' | 'unknown'
 
 export type ReleaseSource = 'own' | 'story' | 'epic'
 
@@ -92,6 +92,35 @@ export interface Relations {
   depends_on: Item[]
   dependents: Item[]
   unresolved: string[]
+}
+
+// One choice offered by a question (ADR-0031).
+export interface QuestionOption {
+  id: string
+  label: string
+  summary: string | null
+}
+
+// One question, as listed by `GET /api/questions` (`ariane questions --json`, ADR-0031).
+export interface Question {
+  node: string
+  id: string | null
+  reference: string | null
+  title: string | null
+  status: string | null
+  asked_to: string[]
+  asked_by: string | null
+  created: string | null
+  options: QuestionOption[]
+  recommended: string | null
+  answer: string | null
+  answered: string | null
+  outcome: string[]
+  parent: string | null
+  // The items that depend on this question: what it blocks.
+  blocks: string[]
+  refs: string[]
+  path: string
 }
 
 export interface ItemDetail extends Item {
