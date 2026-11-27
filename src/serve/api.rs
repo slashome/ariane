@@ -18,6 +18,7 @@
 //! `POST`, `PATCH` and `DELETE /api/releases` (`ariane release`),
 //! `PATCH` and `DELETE /api/calendar` (`ariane calendar set|unset`),
 //! `PATCH /api/estimates` (`ariane estimates set|unset`),
+//! `POST /api/questions/answer` (`ariane answer`),
 //! `POST /api/commit`, `POST /api/push`, `POST /api/pull`, `POST /api/discard` — run on the
 //! blocking pool under the state's `busy` lock, one at a time, and never commit
 //! unless asked.
@@ -1706,6 +1707,68 @@ pub async fn questions(Shared(state): Shared<Arc<State>>) -> Response {
     with_tree(&state, |tree| {
         serde_json::to_value(question::rows(tree, None, None, None)).unwrap_or(Value::Null)
     })
+}
+
+/// The body of `POST /api/questions/answer`: the question, and the same
+/// shape `ariane answer` resolves into before calling
+/// [`question::answer::apply`].
+#[derive(Debug, Deserialize)]
+pub struct AnswerBody {
+    pub reference: String,
+    #[serde(flatten)]
+    pub request: question::answer::Request,
+}
+
+/// The response to a refused answer: its message, with the status the
+/// refusal carries (ADR-0031).
+fn refused_question(refusal: question::answer::Refusal) -> Response {
+    use question::answer::Refusal;
+    match refusal {
+        Refusal::NotFound(message) => error(StatusCode::NOT_FOUND, &message),
+        Refusal::Invalid(message) => error(StatusCode::UNPROCESSABLE_ENTITY, &message),
+        Refusal::Failed(message) => error(StatusCode::INTERNAL_SERVER_ERROR, &message),
+    }
+}
+
+/// `POST /api/questions/answer`: answers, or drops, a question through
+/// [`question::answer::apply`] — the code `ariane answer` runs for the same
+/// gesture (ADR-0031, SPEC.md §1.3) — and plans the tasks it leads to.
+/// Answers with the updated question and what was created.
+pub async fn answer_question(
+    Shared(state): Shared<Arc<State>>,
+    Json(body): Json<AnswerBody>,
+) -> Response {
+    exclusive(state, move |state| {
+        let answered = match state.tree.read() {
+            Ok(tree) => question::answer::apply(&tree, &body.reference, &body.request, None),
+            Err(_) => {
+                return error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "the tree lock is poisoned",
+                );
+            }
+        };
+        let answered = match answered {
+            Ok(answered) => answered,
+            Err(refusal) => return refused_question(refusal),
+        };
+        if let Err(failure) = state.reload() {
+            return error(StatusCode::INTERNAL_SERVER_ERROR, &format!("{failure:#}"));
+        }
+        with_tree(state, |tree| {
+            let question = tree
+                .items
+                .iter()
+                .find(|item| item.file == answered.file)
+                .map(|item| serde_json::to_value(question::row(tree, item)).unwrap_or(Value::Null))
+                .unwrap_or(Value::Null);
+            json!({
+                "question": question,
+                "created": answered.created,
+            })
+        })
+    })
+    .await
 }
 
 /// Any `/api/…` path that is not an endpoint: a JSON `404`.

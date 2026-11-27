@@ -15,8 +15,9 @@
 //! `node.toml` ([`crate::proxy::declare`]), its releases
 //! ([`crate::release::declare`]) and its `[estimates]`
 //! ([`crate::estimate::declare`]), the personal `calendar.toml`
-//! ([`crate::calendar::write`]), and commits or pushes only when the owner
-//! asks ([`git`]). Writes and git actions
+//! ([`crate::calendar::write`]), answers or drops a question
+//! ([`crate::question::answer::apply`], ADR-0031), and commits or pushes
+//! only when the owner asks ([`git`]). Writes and git actions
 //! are serialized, one at a time.
 //!
 //! As it starts, the server pulls the content once, fast-forward only, in the
@@ -168,6 +169,7 @@ pub fn router(state: Arc<State>) -> Router {
         )
         .route("/api/estimates", patch(api::change_estimates))
         .route("/api/questions", get(api::questions))
+        .route("/api/questions/answer", post(api::answer_question))
         .route("/api/roadmap", get(api::roadmap))
         .route("/api/commit", post(api::commit))
         .route("/api/sync/monday", post(api::sync_monday))
@@ -1157,6 +1159,70 @@ mod tests {
             serde_json::to_value(crate::question::rows(&tree, None, None, None)).unwrap();
         assert_eq!(json(&body), expected);
         assert_eq!(json(&body)[0]["blocks"], serde_json::json!(["p#T002"]));
+    }
+
+    #[tokio::test]
+    async fn answering_a_question_writes_the_file_ariane_answer_would_and_plans_tasks() {
+        let repo = sample();
+        with_question(&repo);
+        let (status, body) = send(
+            &repo,
+            "POST",
+            "/api/questions/answer",
+            serde_json::json!({
+                "reference": "p#Q001",
+                "given": { "kind": "option", "id": "uuid" },
+                "reason": "Sortable in time.",
+                "tasks": ["Implement it"],
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["question"]["status"], "answered");
+        assert_eq!(body["question"]["answer"], "uuid");
+        assert_eq!(body["created"][0]["title"], "Implement it");
+        let question =
+            std::fs::read_to_string(repo.root().join("tree/p/questions/Q001-which-id.md")).unwrap();
+        assert!(question.contains("status: answered\n"));
+        assert!(question.contains("## Réponse\n\nSortable in time.\n"));
+        assert!(question.contains("outcome:\n- T3\n"), "{question}");
+        assert!(repo.root().join("tree/p/tasks/T3-implement-it.md").exists());
+
+        let (status, body) = send(
+            &repo,
+            "POST",
+            "/api/questions/answer",
+            serde_json::json!({ "reference": "p#Q001", "given": { "kind": "drop" } }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(body["error"].as_str().unwrap().contains("not open"));
+
+        let (status, body) = send(
+            &repo,
+            "POST",
+            "/api/questions/answer",
+            serde_json::json!({ "reference": "p#Q999", "given": { "kind": "drop" } }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert!(body["error"].is_string());
+
+        let repo = sample();
+        with_question(&repo);
+        let (status, body) = send(
+            &repo,
+            "POST",
+            "/api/questions/answer",
+            serde_json::json!({
+                "reference": "p#Q001",
+                "given": { "kind": "option", "id": "bogus" },
+                "tasks": [],
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(body["error"].as_str().unwrap().contains("names no option"));
     }
 
     #[tokio::test]

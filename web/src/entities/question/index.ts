@@ -1,3 +1,4 @@
+export { useAnswerQuestion } from './api/use-answer-question'
 export { useQuestions } from './api/use-questions'
 export { isMine } from './model/mine'
 export { answerLabel, optionOf, recommendedOption } from './model/options'

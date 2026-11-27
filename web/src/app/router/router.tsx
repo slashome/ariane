@@ -9,8 +9,9 @@ import { KanbanPage } from '@/pages/kanban'
 import { MatrixPage } from '@/pages/matrix'
 import { JournalPage, ReflexionsPage } from '@/pages/reflexions'
 import { PeoplePage } from '@/pages/people'
-import { ProxyPage } from '@/pages/proxy'
+import { QuestionPage } from '@/pages/question'
 import { QuestionsPage } from '@/pages/questions'
+import { ProxyPage } from '@/pages/proxy'
 import { RepoPage } from '@/pages/repo'
 import { GanttPage, ReleasesPage, RoadmapSettingsPage } from '@/pages/roadmap'
 import { RessourcesPage } from '@/pages/ressources'
@@ -53,6 +54,7 @@ export const routeTree: RouteObject[] = [
       { path: 'reflexions/journal', element: <JournalPage /> },
       { path: 'reflexions/*', element: <ItemPage sectionLabel="Reflexions" /> },
       { path: 'questions', element: <QuestionsPage /> },
+      { path: 'questions/*', element: <QuestionPage /> },
       { path: 'ressources', element: <RessourcesPage /> },
       { path: 'ressources/*', element: <ItemPage sectionLabel="Ressources" /> },
       { path: 'health', element: <HealthPage /> },

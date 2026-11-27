@@ -1,10 +1,20 @@
-//! `ariane answer`: records the answer to a question, then offers to plan
-//! the tasks it leads to (SPEC.md §1.3 "Asking and answering", ADR-0031).
+//! Answers, or drops, a question, then offers to plan the tasks it leads to
+//! (SPEC.md §1.3 "Asking and answering", ADR-0031).
+//!
+//! [`apply`] is the one piece of code that writes an answer: `ariane answer`
+//! ([`run`]) builds its [`Request`] from [`AnswerArgs`], asking a terminal
+//! for task titles when neither `--task` nor `--no-tasks` was given
+//! ([`plan_tasks`]); `POST /api/questions/answer` builds the same `Request`
+//! from its JSON body, where the titles are always named up front. Neither
+//! caller duplicates the resolution of the answer, the write of the header
+//! and body, or the planning of tasks.
 
 use std::io::{BufRead, IsTerminal};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Result, anyhow, bail};
+use serde::{Deserialize, Serialize};
 use yaml_serde::{Mapping, Value};
 
 use crate::cli::AnswerArgs;
@@ -16,6 +26,79 @@ use crate::schema;
 use crate::show;
 use crate::tree::{self, NodePath, Tree};
 
+/// The answer given to a question, however it was given: an existing
+/// option's id, free text, a new option added then chosen, or none at all.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Given {
+    /// The id of an option already offered.
+    Option { id: String },
+    /// Free text, for a question without options.
+    Text { text: String },
+    /// A new option, added to `options` then chosen.
+    Other { id: String, label: String },
+    /// No answer: the question is dropped.
+    Drop,
+}
+
+/// What [`apply`] needs to answer a question, besides the question itself:
+/// the body of `POST /api/questions/answer`, and what [`run`] builds from
+/// [`AnswerArgs`].
+#[derive(Debug, Clone, Deserialize)]
+pub struct Request {
+    pub given: Given,
+    #[serde(default)]
+    pub reason: Option<String>,
+    /// Items the answer produced besides the tasks planned here, as
+    /// `<node>#<id>` or a bare id.
+    #[serde(default)]
+    pub outcome: Vec<String>,
+    /// Titles of the tasks to plan from the answer; empty plans none.
+    #[serde(default)]
+    pub tasks: Vec<String>,
+}
+
+/// One task [`apply`] created from the answer.
+#[derive(Debug, Clone, Serialize)]
+pub struct Created {
+    pub id: String,
+    pub title: String,
+}
+
+/// What answering, or dropping, a question produced.
+#[derive(Debug)]
+pub struct Answered {
+    /// The question's reference, as shown.
+    pub reference: String,
+    /// The file written, to find the question again once the tree reloads.
+    pub file: PathBuf,
+    pub status: &'static str,
+    pub created: Vec<Created>,
+}
+
+/// Why [`apply`] refused to answer, each variant mapping to one HTTP status
+/// of `POST /api/questions/answer`.
+#[derive(Debug)]
+pub enum Refusal {
+    /// The reference names no item, or several: `404`.
+    NotFound(String),
+    /// The reference is not a question, it is not `open`, or the answer
+    /// given does not fit its options: `422`.
+    Invalid(String),
+    /// The file could not be read or written: `500`.
+    Failed(String),
+}
+
+impl std::fmt::Display for Refusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Refusal::NotFound(message) | Refusal::Invalid(message) | Refusal::Failed(message) => {
+                f.write_str(message)
+            }
+        }
+    }
+}
+
 /// The id chosen and, when it names a new option, the entry to add to
 /// `options` first.
 struct Answer {
@@ -23,93 +106,112 @@ struct Answer {
     added_option: Option<Mapping>,
 }
 
-/// Resolves what `args` names as the answer against `options`, the
-/// question's current ones: an existing option's id, free text without
-/// options, or a new option added by `--other`.
+/// Resolves `given` against `options`, the question's current ones.
 ///
 /// # Errors
 ///
-/// Fails when the option id is unknown, `--text` is used although the
-/// question has options, `--other` is malformed, or its id is already one
-/// of `options`, or none or more than one of `option`, `text`, `other` and
-/// `drop` was given.
-fn resolve(args: &AnswerArgs, reference: &str, options: &[(String, String)]) -> Result<Answer> {
-    match (&args.option, &args.text, &args.other) {
-        (Some(option), None, None) => {
-            if !options.iter().any(|(id, _)| id == option) {
-                bail!("`{option}` names no option of {reference}");
+/// Returns [`Refusal::Invalid`] when an option id is unknown, free text is
+/// given although the question has options, or a new option's id is
+/// malformed or already one of `options`.
+fn resolve(
+    given: &Given,
+    reference: &str,
+    options: &[(String, String)],
+) -> Result<Answer, Refusal> {
+    match given {
+        Given::Option { id } => {
+            if !options.iter().any(|(existing, _)| existing == id) {
+                return Err(Refusal::Invalid(format!(
+                    "`{id}` names no option of {reference}"
+                )));
             }
             Ok(Answer {
-                id_or_text: option.clone(),
+                id_or_text: id.clone(),
                 added_option: None,
             })
         }
-        (None, Some(text), None) => {
+        Given::Text { text } => {
             if !options.is_empty() {
-                bail!("{reference} has options: give one, or --other, instead of --text");
+                return Err(Refusal::Invalid(format!(
+                    "{reference} has options: give one, or a new one, instead of free text"
+                )));
             }
             Ok(Answer {
                 id_or_text: text.clone(),
                 added_option: None,
             })
         }
-        (None, None, Some(other)) => {
-            let Some((id, label)) = other.split_once('=') else {
-                bail!("`--other {other}` must be `id=label`");
-            };
+        Given::Other { id, label } => {
             if id.is_empty() || label.is_empty() {
-                bail!("`--other {other}` must be `id=label`");
+                return Err(Refusal::Invalid(
+                    "an added option needs an id and a label".to_owned(),
+                ));
             }
             if !schema::is_option_id(id) {
-                bail!("`--other {other}`: `{id}` does not match ^[a-z][a-z0-9-]*$");
+                return Err(Refusal::Invalid(format!(
+                    "`{id}` does not match ^[a-z][a-z0-9-]*$"
+                )));
             }
             if options.iter().any(|(existing, _)| existing == id) {
-                bail!("`--other {other}`: id `{id}` is already an option of {reference}");
+                return Err(Refusal::Invalid(format!(
+                    "`{id}` is already an option of {reference}"
+                )));
             }
             let mut entry = Mapping::new();
-            entry.insert(Value::String("id".to_owned()), Value::String(id.to_owned()));
+            entry.insert(Value::String("id".to_owned()), Value::String(id.clone()));
             entry.insert(
                 Value::String("label".to_owned()),
-                Value::String(label.to_owned()),
+                Value::String(label.clone()),
             );
             Ok(Answer {
-                id_or_text: id.to_owned(),
+                id_or_text: id.clone(),
                 added_option: Some(entry),
             })
         }
-        _ => bail!("give an option id, --text, --other or --drop, exactly one"),
+        Given::Drop => unreachable!("apply handles Given::Drop before resolving an answer"),
     }
 }
 
-/// Runs `ariane answer`: writes the answer (or drops the question), then
-/// offers to plan the tasks it leads to.
+/// Answers, or drops, the question `reference` names, then plans one task
+/// per title of `request.tasks`: the core of `ariane answer` and
+/// `POST /api/questions/answer` (ADR-0031).
 ///
 /// # Errors
 ///
-/// Fails when the reference is not a question, the question is not `open`,
-/// the answer given is refused (see [`resolve`]), or a file cannot be read
-/// or written.
-pub fn run(tree: &Tree, args: &AnswerArgs, here: Option<&NodePath>) -> Result<ExitCode> {
-    let item = show::find(tree, &args.reference, here)?;
+/// Returns a [`Refusal`] and writes nothing when the reference names no
+/// question, the question is not `open`, the answer given is refused (see
+/// [`resolve`]), or a file cannot be read or written.
+pub fn apply(
+    tree: &Tree,
+    reference: &str,
+    request: &Request,
+    here: Option<&NodePath>,
+) -> Result<Answered, Refusal> {
+    let item = show::find(tree, reference, here)
+        .map_err(|failure| Refusal::NotFound(format!("{failure:#}")))?;
     if item.kind != Kind::Question {
-        bail!(
+        return Err(Refusal::Invalid(format!(
             "{} is not a question",
-            item.reference().unwrap_or_else(|| args.reference.clone())
-        );
+            item.reference().unwrap_or_else(|| reference.to_owned())
+        )));
     }
-    let reference = item.reference().unwrap_or_else(|| args.reference.clone());
+    let shown = item.reference().unwrap_or_else(|| reference.to_owned());
     let status = item.document.text("status");
     if status != Some("open") {
-        bail!(
-            "{reference} is `{}`, not open: it was already answered or dropped",
+        return Err(Refusal::Invalid(format!(
+            "{shown} is `{}`, not open: it was already answered or dropped",
             status.unwrap_or("?")
-        );
+        )));
     }
-    let text = std::fs::read_to_string(&item.file)
-        .with_context(|| format!("reading {}", item.file.display()))?;
+    let text = std::fs::read_to_string(&item.file).map_err(|failure| {
+        Refusal::Failed(format!("reading {}: {failure}", item.file.display()))
+    })?;
     let document = Document::parse(&text);
     let Header::Present(mut header) = document.header else {
-        bail!("{} has no readable front-matter", item.file.display());
+        return Err(Refusal::Invalid(format!(
+            "{} has no readable front-matter",
+            item.file.display()
+        )));
     };
     let options: Vec<(String, String)> = header
         .get("options")
@@ -128,15 +230,16 @@ pub fn run(tree: &Tree, args: &AnswerArgs, here: Option<&NodePath>) -> Result<Ex
         })
         .unwrap_or_default();
 
+    let dropped = matches!(request.given, Given::Drop);
     let mut outcome: Vec<String> = Vec::new();
-    if args.drop {
+    if dropped {
         item::set_key(
             &mut header,
             "status",
             Some(Value::String("dropped".to_owned())),
         );
     } else {
-        let answer = resolve(args, &reference, &options)?;
+        let answer = resolve(&request.given, &shown, &options)?;
         if let Some(added) = answer.added_option {
             let mut sequence = header
                 .get("options")
@@ -161,11 +264,13 @@ pub fn run(tree: &Tree, args: &AnswerArgs, here: Option<&NodePath>) -> Result<Ex
             "answered",
             Some(Value::String(closed::today())),
         );
-        outcome.extend(args.outcome.iter().cloned());
+        outcome.extend(request.outcome.iter().cloned());
     }
 
     let mut body = document.body.clone();
-    if let Some(reason) = &args.reason {
+    if let Some(reason) = &request.reason
+        && !reason.trim().is_empty()
+    {
         if !body.is_empty() && !body.ends_with('\n') {
             body.push('\n');
         }
@@ -177,24 +282,26 @@ pub fn run(tree: &Tree, args: &AnswerArgs, here: Option<&NodePath>) -> Result<Ex
         body.push('\n');
     }
 
-    let planned = if args.drop {
-        Vec::new()
+    let planned = if dropped {
+        &[][..]
     } else {
-        plan_tasks(args)?
+        request.tasks.as_slice()
     };
+    let mut created = Vec::new();
     if !planned.is_empty() {
         let effective = tree.configs.effective(&item.node);
         let parent = parent_story(tree, item, &header);
         let question_id = item.id().unwrap_or_default();
-        let created = create_tasks(
+        created = create_tasks(
             tree,
             item,
             question_id,
             &effective,
             parent.as_deref(),
-            &planned,
-        )?;
-        outcome.extend(created);
+            planned,
+        )
+        .map_err(|failure| Refusal::Failed(format!("{failure:#}")))?;
+        outcome.extend(created.iter().map(|task| task.id.clone()));
     }
     if !outcome.is_empty() {
         item::set_key(
@@ -206,21 +313,84 @@ pub fn run(tree: &Tree, args: &AnswerArgs, here: Option<&NodePath>) -> Result<Ex
         );
     }
 
-    std::fs::write(&item.file, item::render(&header, &body)?)
-        .with_context(|| format!("writing {}", item.file.display()))?;
+    let rendered =
+        item::render(&header, &body).map_err(|failure| Refusal::Failed(format!("{failure:#}")))?;
+    std::fs::write(&item.file, rendered).map_err(|failure| {
+        Refusal::Failed(format!("writing {}: {failure}", item.file.display()))
+    })?;
+
+    Ok(Answered {
+        reference: shown,
+        file: item.file.clone(),
+        status: if dropped { "dropped" } else { "answered" },
+        created,
+    })
+}
+
+/// Builds the [`Given`] of `args`: clap's `given` argument group guarantees
+/// exactly one of `option`, `text`, `other` and `drop` is set.
+///
+/// # Errors
+///
+/// Fails when `--other` is not `id=label`.
+fn given_from_args(args: &AnswerArgs) -> Result<Given> {
+    if args.drop {
+        return Ok(Given::Drop);
+    }
+    if let Some(option) = &args.option {
+        return Ok(Given::Option { id: option.clone() });
+    }
+    if let Some(text) = &args.text {
+        return Ok(Given::Text { text: text.clone() });
+    }
+    if let Some(other) = &args.other {
+        let Some((id, label)) = other.split_once('=') else {
+            bail!("`--other {other}` must be `id=label`");
+        };
+        if id.is_empty() || label.is_empty() {
+            bail!("`--other {other}` must be `id=label`");
+        }
+        return Ok(Given::Other {
+            id: id.to_owned(),
+            label: label.to_owned(),
+        });
+    }
+    bail!("give an option id, --text, --other or --drop, exactly one");
+}
+
+/// Runs `ariane answer`: builds a [`Request`] from `args`, asking a terminal
+/// for task titles when neither `--task` nor `--no-tasks` was given, then
+/// calls [`apply`].
+///
+/// # Errors
+///
+/// Fails when the reference is not a question, the question is not `open`,
+/// the answer given is refused (see [`resolve`]), standard input cannot be
+/// read, or a file cannot be read or written.
+pub fn run(tree: &Tree, args: &AnswerArgs, here: Option<&NodePath>) -> Result<ExitCode> {
+    let given = given_from_args(args)?;
+    let tasks = plan_tasks(args)?;
+    let request = Request {
+        given,
+        reason: args.reason.clone(),
+        outcome: args.outcome.clone(),
+        tasks,
+    };
+    let answered =
+        apply(tree, &args.reference, &request, here).map_err(|refusal| anyhow!("{refusal}"))?;
 
     if args.json {
         println!(
             "{}",
             serde_json::to_string_pretty(&serde_json::json!({
-                "reference": reference,
-                "status": if args.drop { "dropped" } else { "answered" },
+                "reference": answered.reference,
+                "status": answered.status,
             }))?
         );
-    } else if args.drop {
-        println!("{reference} dropped");
+    } else if answered.status == "dropped" {
+        println!("{} dropped", answered.reference);
     } else {
-        println!("{reference} answered");
+        println!("{} answered", answered.reference);
     }
     Ok(ExitCode::SUCCESS)
 }
@@ -299,8 +469,8 @@ fn initial_status(effective: &Effective) -> String {
 
 /// Creates one task per title of `titles`, in `item`'s node, under `parent`
 /// when given, each naming the question's bare `question_id` in its `refs`
-/// (both always share `item`'s node); returns their bare ids, to list in the
-/// question's `outcome` (ADR-0031).
+/// (both always share `item`'s node); returns what was created, to list in
+/// the question's `outcome` and to show in the interface (ADR-0031).
 ///
 /// # Errors
 ///
@@ -312,7 +482,7 @@ fn create_tasks(
     effective: &Effective,
     parent: Option<&str>,
     titles: &[String],
-) -> Result<Vec<String>> {
+) -> Result<Vec<Created>> {
     let ids = super::next_ids(tree, &item.node, Kind::Task, titles.len());
     let status = initial_status(effective);
     let mut created = Vec::new();
@@ -335,7 +505,10 @@ fn create_tasks(
         ];
         let header = super::header(entries);
         super::write_new_item(tree, &item.node, Kind::Task, id, title, header)?;
-        created.push(id.clone());
+        created.push(Created {
+            id: id.clone(),
+            title: title.clone(),
+        });
     }
     Ok(created)
 }
