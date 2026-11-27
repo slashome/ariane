@@ -123,6 +123,31 @@ export interface Question {
   path: string
 }
 
+// The answer given to a question, however it was given (ADR-0031).
+export type QuestionGiven =
+  | { kind: 'option'; id: string }
+  | { kind: 'text'; text: string }
+  | { kind: 'other'; id: string; label: string }
+  | { kind: 'drop' }
+
+export interface QuestionAnswerRequest {
+  reference: string
+  given: QuestionGiven
+  reason?: string | null
+  outcome?: string[]
+  tasks?: string[]
+}
+
+export interface CreatedTask {
+  id: string
+  title: string
+}
+
+export interface QuestionAnswerResult {
+  question: Question
+  created: CreatedTask[]
+}
+
 export interface ItemDetail extends Item {
   header: Record<string, unknown> | null
   body: string
