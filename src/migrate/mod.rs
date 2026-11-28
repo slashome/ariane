@@ -382,12 +382,12 @@ mod tests {
     fn applying_writes_and_a_second_run_changes_nothing() {
         let repo = sample();
         let path = repo.root().join("tree/game/tasks/T001-forge.md");
-        run(&Tree::load(repo.root()).unwrap(), &args(true), None).unwrap();
+        let _ = run(&Tree::load(repo.root()).unwrap(), &args(true), None).unwrap();
         let migrated = std::fs::read_to_string(&path).unwrap();
         assert!(migrated.starts_with("---\nariane: 2\nnode: game\nid: T001\ntitle: Forger\nstatus: todo\nmod: Smithing\n---\n"));
         let entries = plan(&Tree::load(repo.root()).unwrap(), None).unwrap();
         assert_eq!(entries[0].outcome, Outcome::Unchanged);
-        run(&Tree::load(repo.root()).unwrap(), &args(true), None).unwrap();
+        let _ = run(&Tree::load(repo.root()).unwrap(), &args(true), None).unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), migrated);
     }
 
