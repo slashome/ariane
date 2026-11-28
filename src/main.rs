@@ -32,6 +32,8 @@ mod cli;
 mod closed;
 /// `config.toml` and `ariane config`.
 mod config;
+/// `ariane demo`: the demo content repository embedded in the binary.
+mod demo;
 /// `ariane doctor`: validation of items and nodes.
 mod doctor;
 /// Estimates in hours of focused work: what sizes cost, and what an item weighs.
@@ -118,9 +120,10 @@ fn main() -> ExitCode {
 
 /// Parses the arguments and dispatches to the requested command.
 ///
-/// `ariane schema`, `ariane config` and `ariane service` are answered before
-/// looking for a repository: the schema is built into the binary, and the other
-/// two work on the configuration and the machine, not on content. `ariane pull`
+/// `ariane schema`, `ariane config`, `ariane service` and `ariane demo` are
+/// answered before looking for a repository: the schema and the demo are built
+/// into the binary, and the other two work on the configuration and the
+/// machine, not on content. `ariane pull`
 /// needs the repository but not the tree, which it is about to change. Every
 /// other command first discovers the content repository and loads the whole tree once.
 ///
@@ -132,6 +135,7 @@ fn run() -> Result<ExitCode> {
     let cli = parse();
     match &cli.command {
         cli::Command::Schema(args) => return schema_command(args),
+        cli::Command::Demo(args) => return demo::run(args),
         cli::Command::Config(args) => return config::command::run(args, cli.repo.as_deref()),
         cli::Command::Service(args) => return service::run(args),
         cli::Command::Pull => return pull_command(&repo::discover(cli.repo.as_deref())?.root),
@@ -196,7 +200,10 @@ fn run() -> Result<ExitCode> {
             let scope = scope(args.node.as_deref(), args.all, here);
             links::run(&tree, &args, scope.as_ref())
         }
-        cli::Command::Hook(_) | cli::Command::Connect(_) | cli::Command::Pull => {
+        cli::Command::Hook(_)
+        | cli::Command::Connect(_)
+        | cli::Command::Pull
+        | cli::Command::Demo(_) => {
             unreachable!("answered before loading the tree")
         }
         cli::Command::People(args) => {

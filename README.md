@@ -111,6 +111,7 @@ Each command describes itself with `ariane <command> --help`; `ariane --help` li
 
 | Command | What it does |
 |---|---|
+| `demo` | Try Ariane on a fictional content repository, in a temporary directory removed on exit |
 | `tasks`, `search`, `show` | List, find and read items |
 | `questions`, `ask`, `answer` | List the questions waiting for an answer, ask one, record its answer and plan the tasks it leads to |
 | `rank` | Place an item in the manual order of its node and kind |
@@ -155,6 +156,8 @@ flowchart LR
 ## Develop
 
 `make check` runs every check the CI runs: format, clippy and tests on the Rust side; typecheck, lint, Feature-Sliced Design and tests on the front. `make release VERSION=x.y.z` tags a release, which the CI builds and publishes to the Homebrew tap.
+
+The screenshots in `docs/images/` are taken on the demo, in dark and light: `pnpm -C docs/screenshots install`, then `pnpm -C docs/screenshots capture` after `cargo build`.
 
 ## License
 
