@@ -1,7 +1,6 @@
 import { makeItem, type NodeSummary, type Schema } from '@/shared/api'
 import { buildVocabulary } from './vocabulary'
 
-// A schema, two nodes and the vocabulary they give, for the tests of the search field.
 export const schema = {
   version: 1,
   categories: [

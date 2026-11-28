@@ -6,8 +6,6 @@ export function usePeople() {
   return useQuery({ queryKey: queryKeys.people, queryFn: fetchPeople })
 }
 
-// One change of the directory; on success the directory is replaced, and the nodes and items, whose
-// people and `waiting_for` may have changed, are read again.
 function useChange<T>(send: (input: T) => Promise<Directory[]>, done: string) {
   const queryClient = useQueryClient()
   return useMutation({

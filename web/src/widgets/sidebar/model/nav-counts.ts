@@ -15,8 +15,6 @@ export interface NavCounts {
   errors: number
 }
 
-// The number shown beside each menu entry, from the items already scoped to the node and the archive
-// toggle, and the doctor findings of that node.
 export function navCounts(items: Item[], findings: Finding[]): NavCounts {
   const tasks = items.filter((item) => item.kind === 'task')
   const open = tasks.filter((item) => !isClosed(item.category))

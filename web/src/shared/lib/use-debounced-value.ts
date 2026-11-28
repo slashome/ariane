@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 
-// A value that follows `value` once it has stopped changing for `delay` milliseconds.
 export function useDebouncedValue<T>(value: T, delay: number): T {
   const [settled, setSettled] = useState(value)
   useEffect(() => {

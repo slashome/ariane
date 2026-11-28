@@ -8,8 +8,6 @@ export function compareNatural(left: string, right: string): number {
   return left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' })
 }
 
-// Groups items by the key `keyOf` gives, groups in natural order (`0.9` before `0.10`), the items
-// without a key in one last group labelled `none`.
 export function groupBy<T>(items: T[], keyOf: (item: T) => string | null, none: string, label = (key: string) => key): Group<T>[] {
   const groups = new Map<string, T[]>()
   const missing: T[] = []

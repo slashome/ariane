@@ -62,7 +62,6 @@ export interface Item {
   release: string | null
   effective_release: EffectiveRelease | null
   parent: string | null
-  // The epic of a story, or of a task's story, as `<node>#<id>`.
   epic: string | null
   depends_on: string[]
   external: string[]
@@ -78,8 +77,6 @@ export interface Item {
   body?: string
 }
 
-// One item found by `ariane search`: its row, where it matched, an excerpt and the ranges of the excerpt
-// to highlight, in code points.
 export interface SearchHit extends Item {
   field: 'reference' | 'title' | 'body'
   excerpt: string
@@ -94,14 +91,12 @@ export interface Relations {
   unresolved: string[]
 }
 
-// One choice offered by a question (ADR-0031).
 export interface QuestionOption {
   id: string
   label: string
   summary: string | null
 }
 
-// One question, as listed by `GET /api/questions` (`ariane questions --json`, ADR-0031).
 export interface Question {
   node: string
   id: string | null
@@ -117,13 +112,11 @@ export interface Question {
   answered: string | null
   outcome: string[]
   parent: string | null
-  // The items that depend on this question: what it blocks.
   blocks: string[]
   refs: string[]
   path: string
 }
 
-// The answer given to a question, however it was given (ADR-0031).
 export type QuestionGiven =
   | { kind: 'option'; id: string }
   | { kind: 'text'; text: string }
@@ -183,7 +176,6 @@ export interface Tracker {
   [key: string]: unknown
 }
 
-// One person of a node's directory, `[people.<handle>]`: a name, and ids in trackers such as `monday`.
 export interface Person {
   name: string
   [tracker: string]: unknown
@@ -471,7 +463,6 @@ export interface PersonEntry {
   awaited_by: string[]
 }
 
-// A node that declares a tracker or people, with its people.
 export interface Directory {
   node: string
   tracker: string | null
@@ -485,7 +476,6 @@ export interface PersonaEntry {
   used_by: string[]
 }
 
-// A node that declares a tracker or personas, with its personas.
 export interface PersonaDirectory {
   node: string
   personas: PersonaEntry[]

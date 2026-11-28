@@ -1,6 +1,6 @@
 import { Eye, Pin, RotateCcw, Save, TriangleAlert } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { defaultColor, previewTheme, readableOnLight, useSaveTheme, useSettings } from '@/entities/theme'
+import { defaultColor, previewTheme, readableOnLightBackground, useSaveTheme, useSettings } from '@/entities/theme'
 import type { Theme } from '@/shared/api'
 import { cn } from '@/shared/lib'
 import { Brand, Button, ErrorState, LoadingState, PageHeader } from '@/shared/ui'
@@ -74,7 +74,7 @@ export function SettingsPage() {
               value={theme.primary}
               onChange={(primary) => update({ primary })}
             />
-            {!readableOnLight(theme.primary) && (
+            {!readableOnLightBackground(theme.primary) && (
               <p className="flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-300">
                 <TriangleAlert className="mt-px size-3.5 shrink-0" aria-hidden />
                 Too light to stand out from the light background (contrast under 3:1): links and focus rings will be hard to see.

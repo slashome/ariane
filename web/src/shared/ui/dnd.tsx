@@ -20,15 +20,12 @@ import { cn } from '@/shared/lib'
 
 export type { DragEndEvent }
 
-// Space picks a card up, so Enter stays free to open it.
 const keyboardCodes = {
   start: [KeyboardCode.Space],
   cancel: [KeyboardCode.Esc],
   end: [KeyboardCode.Space, KeyboardCode.Enter],
 }
 
-// The dragged element is drawn by the overlay, portalled to the body, so it floats above
-// every column instead of being clipped by the scrolling container it comes from.
 export function DragArea({
   onDragEnd,
   renderOverlay,
@@ -42,7 +39,6 @@ export function DragArea({
 }) {
   const collisionDetection: CollisionDetection | undefined = sortable ? closestCorners : undefined
   const sensors = useSensors(
-    // Below 8 px the press is a click, which opens the card; a shaky click on a trackpad stays one.
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
     useSensor(KeyboardSensor, { keyboardCodes }),
   )
@@ -70,8 +66,6 @@ export function DragArea({
   )
 }
 
-// The element stays in place while dragged, dimmed: the overlay of DragArea moves instead.
-// With onOpen, a click or Enter opens it; the click that ends a drag never reaches it.
 export function Draggable({
   id,
   children,
@@ -100,7 +94,6 @@ export function Draggable({
       aria-label={label}
       onClick={onOpen}
       onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
-        // Enter also drops a card carried with the keyboard: only a resting card opens.
         if (onOpen && event.key === 'Enter' && !isDragging) {
           event.preventDefault()
           onOpen()

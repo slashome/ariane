@@ -2,8 +2,6 @@ import { ChevronDown } from 'lucide-react'
 import type { SelectHTMLAttributes } from 'react'
 import { cn } from '@/shared/lib'
 
-// A native select drawn without the browser's arrow, so the chevron keeps the same padding as the text
-// on every platform; the keyboard and the option list stay the browser's.
 export function NativeSelect({ className, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
     <span className="relative inline-flex">

@@ -76,8 +76,6 @@ function CodeLinks({ title, icon: Icon, links }: { title: string; icon: LucideIc
   )
 }
 
-// The page of one item: its body to read on the left, its header and relations on the right. `children`
-// adds what a kind shows on top of the common view, such as the progress of a story.
 export function ItemView({
   reference,
   sectionLabel,

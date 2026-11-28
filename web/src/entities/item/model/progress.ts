@@ -3,8 +3,6 @@ import { isClosed } from './categories'
 
 export interface Progress {
   counts: Record<Category, number>
-  // Items that count toward completion: every categorized item but the dropped ones, as Linear leaves
-  // canceled issues out of a milestone's scope.
   total: number
   done: number
   ratio: number
@@ -40,9 +38,7 @@ export function childrenOf(items: Item[], reference: string | null): Item[] {
 }
 
 export interface Blockers {
-  // Dependencies not done nor dropped yet.
   open: Item[]
-  // References that point to no known item.
   missing: string[]
 }
 
@@ -60,8 +56,6 @@ export function blockersOf(item: Item, byReference: Map<string, Item>): Blockers
   return { open, missing }
 }
 
-// Orders items so that each one comes after the items it depends on, keeping the given order among
-// independent ones; a dependency cycle is broken where it is met.
 export function dependencyOrder(items: Item[]): Item[] {
   const byReference = indexByReference(items)
   const placed = new Set<string>()

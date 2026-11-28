@@ -1,4 +1,3 @@
-// The first paragraph of prose of a body: headings, quotes, lists, tables and code are skipped.
 export function excerpt(body: string | undefined, length = 220): string {
   if (!body) {
     return ''

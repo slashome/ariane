@@ -6,7 +6,6 @@ export interface Link {
   host: string
 }
 
-// The external links a ressource points to: those of its title, then of its body.
 export function linksOf(item: Item): Link[] {
   const urls = linksIn(`${item.title ?? ''}\n${item.body ?? ''}`)
   return urls.flatMap((url) => {
@@ -15,8 +14,6 @@ export function linksOf(item: Item): Link[] {
   })
 }
 
-// The text around the first match of the search words in the body, to show why a ressource matched;
-// `null` without words or when they match elsewhere.
 export function snippet(body: string | undefined, terms: readonly string[], radius = 70): string | null {
   if (!body) {
     return null

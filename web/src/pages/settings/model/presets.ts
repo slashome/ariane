@@ -1,6 +1,5 @@
 import type { Theme } from '@/shared/api'
 
-// A few pairs that read well in both modes; the first is Ariane's own.
 export const presets: { name: string; theme: Theme }[] = [
   { name: 'Ariane', theme: { primary: '#3760c9', secondary: '#3760c9' } },
   { name: 'Indigo & amber', theme: { primary: '#4f46e5', secondary: '#d97706' } },

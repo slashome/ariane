@@ -5,8 +5,6 @@ import { isHandle, suggestHandle } from '../model/handle'
 import { findMondayUsers, type MondayUser, type PersonEntry } from '@/shared/api'
 import { Button, Dialog, Input } from '@/shared/ui'
 
-// Adds a person to a node's directory, or edits one: name, handle (renamed in every item that waits
-// for them) and monday id, typed or found by name in the account.
 export function PersonDialog({
   node,
   account,
@@ -15,7 +13,6 @@ export function PersonDialog({
 }: {
   node: string
   account: string | null
-  // The person to edit; `null` to add one.
   person: PersonEntry | null
   onClose: () => void
 }) {

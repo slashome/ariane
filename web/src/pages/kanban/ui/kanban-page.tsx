@@ -21,9 +21,7 @@ export function KanbanPage() {
   const update = useUpdateItem()
   const rank = useRankItem()
   const ranking = useRankConfirmation(items)
-  // Columns folded or unfolded against their default, remembered by the browser.
   const [toggled, toggle] = useStoredSet('ariane.kanban.toggled')
-  // The previewed item lives in the URL, so Back from its page brings the preview back.
   const [opened, setOpened] = useSearchParam('item')
   const [moving, setMoving] = useState<{ item: Item; status: string } | null>(null)
 
@@ -91,7 +89,6 @@ export function KanbanPage() {
   const waitingOf = (item: Item) =>
     item.waiting_for.length > 0 ? waitingSummary(item, peopleOf(nodes, item.node)) : undefined
 
-  // The order the preview steps through: the cards of the open columns, left to right, top to bottom.
   const visible = columns.filter((column) => !isCollapsed(column.id, column.category)).flatMap((column) => column.items)
   const around = opened === null ? null : neighbours(visible, (item) => item.path === opened)
 
@@ -127,7 +124,7 @@ export function KanbanPage() {
               scope={filters.node}
               onToggle={() => toggle(column.id)}
               onOpen={(item) => setOpened(item.path)}
-              selected={opened}
+              previewedPath={opened}
               waitingOf={waitingOf}
             />
           ))}

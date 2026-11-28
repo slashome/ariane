@@ -3,16 +3,13 @@ import { filterKeys, isFilterKey, isRankedKey, tokenize, type FilterKey } from '
 import { valuesOf, type QueryVocabulary, type Term } from './vocabulary'
 
 export interface Suggestion {
-  // The token that replaces the one under the cursor.
   value: string
   label: string
   description?: string
-  // A whole clause, followed by a space once chosen; a key waits for its value.
   complete: boolean
 }
 
 export interface Suggestions {
-  // The span of the token under the cursor, which a suggestion replaces.
   start: number
   end: number
   options: Suggestion[]
@@ -34,13 +31,10 @@ function startsWith(term: string, prefix: string): boolean {
   return foldText(term).startsWith(foldText(prefix))
 }
 
-// The terms whose value, or a word of whose label, starts with what is typed.
 function matching(terms: Term[], prefix: string): Term[] {
   return terms.filter((term) => startsWith(term.value, prefix) || (term.label ?? '').split(/\s+/).some((word) => startsWith(word, prefix)))
 }
 
-// What the field proposes for the token under the cursor: the keys first, then, once a key is typed,
-// its known values; `@` proposes the people. Free text proposes nothing.
 export function suggest(text: string, cursor: number, vocabulary: QueryVocabulary): Suggestions {
   const span = tokenize(text).find((token) => token.start <= cursor && cursor <= token.end) ?? { start: cursor, end: cursor }
   const typed = text.slice(span.start, cursor)
@@ -93,7 +87,6 @@ export function suggest(text: string, cursor: number, vocabulary: QueryVocabular
   return found([...values, ...comparisons])
 }
 
-// The text once a suggestion replaces the token under the cursor, and where the cursor goes.
 export function applySuggestion(text: string, suggestions: Suggestions, option: Suggestion): { text: string; cursor: number } {
   const after = text.slice(suggestions.end)
   const space = option.complete && !after.startsWith(' ') ? ' ' : ''

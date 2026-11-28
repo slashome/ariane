@@ -2,7 +2,6 @@ import { foldText, highlightRanges, type Command, type Range } from '@/shared/li
 
 export interface Entry {
   command: Command
-  // The ranges of the title to highlight.
   ranges: readonly Range[]
 }
 
@@ -11,31 +10,31 @@ export interface Section {
   entries: Entry[]
 }
 
-// How well a command answers the words, lower first; `null` when a word is in neither its title nor its
-// keywords. An id or reference equal to the whole text comes first, then a title that starts with it,
-// then titles whose words start with the words typed, then any other match.
-function score(command: Command, words: string[], whole: string): number | null {
+const matchesKeyword = 0
+const titleStartsWithWholeText = 1
+const everyWordStartsATitleWord = 2
+const everyWordIsContainedInTitle = 3
+const someWordsAreContainedInTitle = 4
+
+function matchScore(command: Command, words: string[], whole: string): number | null {
   const title = foldText(command.title)
   const keywords = (command.keywords ?? []).map(foldText)
   if (!words.every((word) => title.includes(word) || keywords.some((keyword) => keyword.includes(word)))) {
     return null
   }
   if (keywords.includes(whole)) {
-    return 0
+    return matchesKeyword
   }
   if (title.startsWith(whole)) {
-    return 1
+    return titleStartsWithWholeText
   }
-  const starts = title.split(/[\s\-_/:.,—–'’()]+/)
-  if (words.every((word) => starts.some((start) => start.startsWith(word)))) {
-    return 2
+  const titleWords = title.split(/[\s\-_/:.,—–'’()]+/)
+  if (words.every((word) => titleWords.some((titleWord) => titleWord.startsWith(word)))) {
+    return everyWordStartsATitleWord
   }
-  return words.every((word) => title.includes(word)) ? 3 : 4
+  return words.every((word) => title.includes(word)) ? everyWordIsContainedInTitle : someWordsAreContainedInTitle
 }
 
-// The commands to list for a text, in sections in the order their groups first appear: without text,
-// those not kept for searching; with text, those that match, best first within a section, at most
-// `limit` per section. Commands found by their provider keep their order and their place.
 export function rankCommands(commands: Command[], text: string, limit = Infinity): Section[] {
   const whole = foldText(text.trim())
   const words = whole.split(/\s+/).filter((word) => word !== '')
@@ -51,7 +50,7 @@ export function rankCommands(commands: Command[], text: string, limit = Infinity
       }
       return
     }
-    const found = score(command, words, whole)
+    const found = matchScore(command, words, whole)
     if (found !== null) {
       ranked.push({ command, ranges: highlightRanges(command.title, words), score: found, index })
     }

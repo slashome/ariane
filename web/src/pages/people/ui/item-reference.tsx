@@ -1,7 +1,6 @@
 import { ItemLink, useItems } from '@/entities/item'
 import { Highlight } from '@/shared/ui'
 
-// A `<node>#<id>` reference, linked to its item when the tree knows it.
 export function ItemReference({ reference }: { reference: string }) {
   const { data: items = [] } = useItems()
   const item = items.find((entry) => entry.reference === reference)

@@ -9,7 +9,6 @@ export function useItem(reference: string | null) {
   })
 }
 
-// The items of one kind with their Markdown body, for the views that read or search it.
 export function useItemsWithBody(kind: Kind) {
   return useQuery({ queryKey: queryKeys.itemsWithBody(kind), queryFn: () => fetchItemsWithBody(kind) })
 }

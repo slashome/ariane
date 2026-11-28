@@ -6,7 +6,6 @@ export const appearances: Appearance[] = ['system', 'light', 'dark']
 
 const storageKey = 'ariane.appearance'
 const listeners = new Set<() => void>()
-// Kept in memory too, for a browser that refuses storage: the choice then lasts until the page reloads.
 let current = readAppearance()
 
 export function readAppearance(): Appearance {
@@ -22,9 +21,7 @@ export function setAppearance(appearance: Appearance) {
   current = appearance
   try {
     localStorage.setItem(storageKey, appearance)
-  } catch {
-    // Remembered for this page only.
-  }
+  } catch {}
   listeners.forEach((listener) => listener())
 }
 
@@ -35,7 +32,6 @@ function subscribe(listener: () => void) {
   }
 }
 
-// Light or dark, as chosen in this browser, or as the system says; the system by default.
 export function useAppearance(): Appearance {
   return useSyncExternalStore(subscribe, () => current, () => 'system' as const)
 }

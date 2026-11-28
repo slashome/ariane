@@ -2,9 +2,6 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { answerQuestion, queryKeys, type Question, type QuestionAnswerRequest } from '@/shared/api'
 import { toast } from '@/shared/ui'
 
-// Answers, or drops, a question through the same code `ariane answer` runs (ADR-0031). Merges the
-// updated question into the cached list and refreshes the items the created tasks and the answer
-// may have changed.
 export function useAnswerQuestion() {
   const queryClient = useQueryClient()
   return useMutation({

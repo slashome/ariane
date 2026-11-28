@@ -1,15 +1,13 @@
 import { enumValues } from '@/entities/schema'
 import type { Item, NodeSummary, Schema } from '@/shared/api'
 import { foldText } from '@/shared/lib'
-import { filterKeys, isRankedKey, isValues, rankedKeys, type Clause, type FilterKey, type ItemQuery, type RankedKey, type Span } from './query'
+import { filterKeys, isRankedKey, isValues, rankedKeys, type Clause, type FilterKey, type ItemQuery, type RankedKey, type InputSelectionSpan } from './query'
 
 export interface Term {
   value: string
   label?: string
 }
 
-// The values the field knows: statuses of every workflow, categories and ordered values of the schema,
-// handles of every directory, epics by id and by reference.
 export interface QueryVocabulary {
   status: Term[]
   category: Term[]
@@ -52,7 +50,6 @@ export function buildVocabulary(nodes: NodeSummary[], schema: Schema | undefined
   }
 }
 
-// The ordered values of the ranked keys, which `size:<=M` compares along.
 export type RankOrders = Partial<Record<RankedKey, string[]>>
 
 export function rankOrders(vocabulary: QueryVocabulary): RankOrders {
@@ -63,7 +60,7 @@ export function valuesOf(vocabulary: QueryVocabulary, key: FilterKey): Term[] {
   return key === 'is' ? isValues.map((value) => ({ value })) : vocabulary[key]
 }
 
-export interface Issue extends Span {
+export interface Issue extends InputSelectionSpan {
   severity: 'error' | 'warning'
   message: string
 }
@@ -110,8 +107,6 @@ function issuesOf(clause: Clause, vocabulary: QueryVocabulary): Omit<Issue, 'sta
   }
 }
 
-// What the field reports about a query: keys it does not know, values no workflow, schema or directory
-// has, filters left without a value. Never silently dropped.
 export function checkQuery(query: ItemQuery, vocabulary: QueryVocabulary): Issue[] {
   return query.clauses.flatMap((clause) =>
     issuesOf(clause, vocabulary).map((issue) => ({ ...issue, start: clause.start, end: clause.end })),

@@ -4,7 +4,6 @@ import { Button } from '@/shared/ui'
 import { useSyncItem } from '../api/use-sync-item'
 import { mondayLinks } from '../model/bound'
 
-// Sends the item's status to its monday ticket now; nothing for an item bound to none.
 export function SyncItemButton({ item }: { item: Item }) {
   const sync = useSyncItem()
   if (mondayLinks(item).length === 0) {

@@ -4,8 +4,6 @@ import { useQuestions, waitingForYou } from '@/entities/question'
 import { ownerHandle } from '@/shared/config'
 import { Badge } from '@/shared/ui'
 
-// "En attente de ta réponse" (T155): the open questions asked to the owner, the most blocking first,
-// the oldest first among ties, each leading to its question. Nothing is shown when there is none.
 export function WaitingForYouPanel() {
   const { data: questions = [] } = useQuestions()
   const waiting = waitingForYou(questions, ownerHandle)

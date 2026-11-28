@@ -6,8 +6,6 @@ import { usePaletteCommands } from '../model/use-palette-commands'
 import { usePaletteList } from '../model/use-palette'
 import { PaletteOption } from './palette-option'
 
-// The open palette: a combobox over a listbox of sections, run from the keyboard. Mounted only while
-// open, so it starts afresh every time.
 export function PaletteContent({ close }: { close: () => void }) {
   const [text, setText] = useState('')
   const { commands, searching } = usePaletteCommands(text)

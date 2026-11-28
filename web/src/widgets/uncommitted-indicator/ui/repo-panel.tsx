@@ -7,8 +7,6 @@ import { CommitForm } from './commit-form'
 import { DiffDialog } from './diff-dialog'
 import { UncommittedList } from './uncommitted-indicator'
 
-// The whole state of the content repository, for the Repository page: what the header's indicator
-// shows on hover, with room to read it.
 export function RepoPanel() {
   const { data: repo, isPending, error } = useRepo()
   const push = usePush()

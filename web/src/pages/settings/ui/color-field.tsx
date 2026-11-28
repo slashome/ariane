@@ -15,12 +15,11 @@ export function ColorField({
   value: string
   onChange: (color: string) => void
 }) {
-  // The text field may hold an unfinished color; the theme only takes complete ones.
-  const [text, setText] = useState(value)
-  const [last, setLast] = useState(value)
-  if (value !== last) {
-    setLast(value)
-    setText(value)
+  const [draft, setDraft] = useState(value)
+  const [syncedValue, setSyncedValue] = useState(value)
+  if (value !== syncedValue) {
+    setSyncedValue(value)
+    setDraft(value)
   }
   return (
     <div className="space-y-1.5">
@@ -38,18 +37,18 @@ export function ColorField({
         />
         <Input
           id={`${id}-hex`}
-          value={text}
+          value={draft}
           spellCheck={false}
-          aria-invalid={!isColor(text)}
+          aria-invalid={!isColor(draft)}
           className="w-28 font-mono"
           onChange={(event) => {
-            setText(event.target.value)
+            setDraft(event.target.value)
             if (isColor(event.target.value)) {
               onChange(event.target.value.toLowerCase())
             }
           }}
         />
-        {!isColor(text) && <span className="text-xs text-red-700 dark:text-red-300">#rrggbb</span>}
+        {!isColor(draft) && <span className="text-xs text-red-700 dark:text-red-300">#rrggbb</span>}
       </div>
     </div>
   )

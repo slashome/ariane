@@ -5,9 +5,6 @@ import { useItemFilters } from './use-item-filters'
 import { useQueryVocabulary } from './use-query-vocabulary'
 import { checkQuery } from './vocabulary'
 
-// The state of the search field: the `?q=` it edits, what it reports, and the suggestions it shows for
-// the token under the cursor, chosen with the arrows and Enter or Tab. `input` is the field, whose
-// cursor the suggestions follow.
 export function useQueryField(input: RefObject<HTMLInputElement | null>) {
   const { filters, setQuery } = useItemFilters()
   const vocabulary = useQueryVocabulary()

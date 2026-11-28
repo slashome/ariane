@@ -9,7 +9,6 @@ export interface AnswerDraft {
   text: string
 }
 
-// One task title per line, blank lines dropped (T156, "Tâches à créer").
 export function parseTaskTitles(raw: string): string[] {
   return raw
     .split('\n')
@@ -17,8 +16,6 @@ export function parseTaskTitles(raw: string): string[] {
     .filter((line) => line !== '')
 }
 
-// The answer a draft gives, `null` while it names none yet: an existing option, a new one added
-// through "Other", or free text for a question without options.
 export function givenFrom(draft: AnswerDraft): QuestionGiven | null {
   if (!draft.hasOptions) {
     const text = draft.text.trim()

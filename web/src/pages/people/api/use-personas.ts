@@ -6,8 +6,6 @@ export function usePersonas() {
   return useQuery({ queryKey: queryKeys.personas, queryFn: fetchPersonas })
 }
 
-// One change of the personas; on success the directory is replaced, and the nodes and items, whose
-// personas may have changed, are read again.
 function useChange<T>(send: (input: T) => Promise<PersonaDirectory[]>, done: string) {
   const queryClient = useQueryClient()
   return useMutation({

@@ -1,6 +1,5 @@
 import { routes } from './routes'
 
-// Every view of the interface, with the words that find it besides its title.
 export const views: { path: string; title: string; keywords: string[] }[] = [
   { path: routes.home, title: 'Dashboard', keywords: ['home'] },
   { path: routes.taskList, title: 'Tasks', keywords: ['list', 'table'] },

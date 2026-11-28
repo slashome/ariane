@@ -3,7 +3,6 @@ import { useLocation, useNavigate } from 'react-router'
 import { scopeSearch, views } from '@/shared/config'
 import type { Command } from '@/shared/lib'
 
-// The views of `shared/config`, opened with the node scope, the archive toggle and the search field kept.
 export function useViewCommands(): Command[] {
   const navigate = useNavigate()
   const { pathname, search } = useLocation()

@@ -1,4 +1,3 @@
-// Where `current` stands in `list` and what comes before and after it; `null` when it is not there.
 export function neighbours<T>(list: T[], isCurrent: (entry: T) => boolean): { position: number; previous?: T; next?: T } | null {
   const index = list.findIndex(isCurrent)
   if (index < 0) {

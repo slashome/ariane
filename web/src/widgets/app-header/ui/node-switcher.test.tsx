@@ -20,8 +20,7 @@ const items = [
   makeItem({ node: 'slashome/ariane', id: 'T5' }),
 ]
 
-// Opens the node select and reads its options, then closes it.
-async function options(): Promise<string[]> {
+async function readNodeSelectOptions(): Promise<string[]> {
   await userEvent.click(screen.getByRole('combobox', { name: 'Node' }))
   const labels = (await screen.findAllByRole('option')).map((option) => option.textContent ?? '')
   await userEvent.keyboard('{Escape}')
@@ -58,7 +57,7 @@ describe('NodeSwitcher', () => {
   it('lists the nodes as a tree and shows the full path of the one in scope', async () => {
     renderAt('/?node=hermes/courier')
     await screen.findByText('(2)')
-    expect(await options()).toEqual([
+    expect(await readNodeSelectOptions()).toEqual([
       'All nodes',
       '(home) (0)',
       'hermes (1)',
@@ -78,7 +77,7 @@ describe('NodeSwitcher', () => {
     expect(screen.getByLabelText('scope')).toHaveTextContent('hermes without sub-nodes')
     await userEvent.click(toggle)
     expect(screen.getByLabelText('scope')).toHaveTextContent('hermes with sub-nodes')
-    const withSubNodes = await options()
+    const withSubNodes = await readNodeSelectOptions()
     expect(withSubNodes).toContain('hermes (3)')
     expect(withSubNodes).toContain('(home) (4)')
     expect(localStorage.getItem('ariane.scope.descendants')).toBe('1')
@@ -92,7 +91,7 @@ describe('NodeSwitcher counts', () => {
   it('count the archived items when the archive toggle is on', async () => {
     renderAt('/?node=hermes/agora&archived=1')
     await screen.findByText('(1)')
-    expect(await options()).toContain('├─ agora (1)')
+    expect(await readNodeSelectOptions()).toContain('├─ agora (1)')
     expect(screen.getByText('hermes/agora')).toBeInTheDocument()
   })
 })

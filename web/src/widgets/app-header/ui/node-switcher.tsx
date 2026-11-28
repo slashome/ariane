@@ -9,15 +9,11 @@ import { Select, SelectItem, Switch } from '@/shared/ui'
 import { nodeCounts } from '../model/node-counts'
 
 const allNodes = '*'
-// Radix refuses an empty value, which is the home node's path.
 const homeValue = '~'
 
-// A select whose options draw the node tree in monospace, so the tree lines align; its closed face
-// shows the full path of the node in scope, which a tree line alone (`└─ courier`) would not tell.
 export function NodeSwitcher() {
   const { data: everyNode = [] } = useNodes()
   const { pathname } = useLocation()
-  // On the People page, only the nodes that bind a tracker, where people are declared.
   const trackersOnly = pathname === routes.people
   const nodes = useMemo(
     () => (trackersOnly ? everyNode.filter((node) => node.tracker_from === node.path) : everyNode),

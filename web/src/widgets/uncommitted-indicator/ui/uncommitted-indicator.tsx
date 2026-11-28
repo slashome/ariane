@@ -48,8 +48,6 @@ export function UncommittedList({
   )
 }
 
-// The hover card's content unmounts as soon as the pointer leaves it, so the dialogs it opens keep
-// their state here and are rendered next to the hover card, not inside it.
 export function UncommittedIndicator() {
   const { data: repo } = useRepo()
   const push = usePush()

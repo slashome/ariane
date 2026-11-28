@@ -9,7 +9,6 @@ import { PersonaDialog } from './persona-dialog'
 
 type Editing = { node: string; persona: PersonaEntry | null }
 
-// The personas of each node, the stories written for each, and their add, edit and remove dialogs.
 export function PersonasList({ directories, searching }: { directories: PersonaDirectory[]; searching: boolean }) {
   const remove = useRemovePersona()
   const [editing, setEditing] = useState<Editing | null>(null)

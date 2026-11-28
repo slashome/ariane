@@ -5,7 +5,6 @@ import { scopeSearch } from '@/shared/config'
 import { cn } from '@/shared/lib'
 import { itemHref } from '../lib/item-href'
 
-// A link to an item's page, keeping the node scope and the archive toggle of the URL.
 export function ItemLink({
   item,
   children,

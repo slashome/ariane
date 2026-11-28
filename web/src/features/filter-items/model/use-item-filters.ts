@@ -46,7 +46,6 @@ export function useItemFilters() {
   return {
     filters,
     setQuery: (query: string) => update(searchParamKeys.query, query),
-    // `null` for the whole tree; the home node is the empty path, kept in the URL as `?node=`.
     setNode: (node: string | null) =>
       setParams(
         (current) => {

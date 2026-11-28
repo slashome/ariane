@@ -4,7 +4,6 @@ import type { Command } from '@/shared/lib'
 import { useSyncItem } from '../api/use-sync-item'
 import { mondayLinks } from '../model/bound'
 
-// “Send an item's status to monday…”, which lists the live items bound to a monday ticket.
 export function useSyncCommands(): Command[] {
   const { data: items = [] } = useItems()
   const sync = useSyncItem()

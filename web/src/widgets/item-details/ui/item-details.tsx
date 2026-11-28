@@ -40,7 +40,6 @@ function ExternalLinks({ entries, tracker }: { entries: string[]; tracker: Track
   )
 }
 
-// Where the previewed item stands in the list it was opened from, to step through it.
 export interface Stepper {
   position: number
   count: number

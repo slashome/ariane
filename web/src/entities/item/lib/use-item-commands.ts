@@ -7,8 +7,6 @@ import { useItems } from '../api/use-items'
 import { useSearch } from '../api/use-search'
 import { itemHref } from './item-href'
 
-// Opens an item: its page, or the preview over the current view with `preview` (and for an item without
-// an id, which has no page).
 function useOpenItem() {
   const navigate = useNavigate()
   const { pathname, search } = useLocation()
@@ -38,16 +36,12 @@ function itemCommand(item: Item, open: (item: Item, preview: boolean) => void, g
   }
 }
 
-// Every item of the tree, archived ones with the toggle: found by id, reference or title; Enter opens its
-// page, Shift+Enter its preview.
 export function useItemCommands(includeArchived: boolean): Command[] {
   const { data: items = [] } = useItems()
   const open = useOpenItem()
   return items.filter((item) => includeArchived || !item.archived).map((item) => itemCommand(item, open, 'Items'))
 }
 
-// The items whose body holds the text, from `ariane search`, each with the excerpt that matched; those
-// found by their header are already among the items.
 export function useFullTextCommands(text: string, includeArchived: boolean): { commands: Command[]; pending: boolean } {
   const { data: hits = [], isFetching } = useSearch(text, includeArchived)
   const open = useOpenItem()
