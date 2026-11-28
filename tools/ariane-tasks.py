@@ -13,6 +13,8 @@ Item files are not normalized yet (SPEC.md and templates/ are roadmap steps 3-4)
 so status, priority and creation date are recovered by best-effort heuristics. An
 empty cell means the file does not say it in a recognizable form — not that the
 item has no status.
+
+`DIR_NAME` must match the `dir_name` key of `config.toml`.
 """
 
 from __future__ import annotations
@@ -28,15 +30,11 @@ import urllib.parse
 import webbrowser
 from pathlib import Path
 
-# ---------------------------------------------------------------- configuration
-
-DIR_NAME = "_ariane"  # config.toml: dir_name
+DIR_NAME = "_ariane"
 LIFECYCLE = ("reflexions", "backlog", "tasks", "stories")
 ARCHIVES = "archives"
 MAX_DEPTH = 7
 
-# Never traversed while scanning $HOME: either they cannot hold a node, or they
-# cost hundreds of thousands of inodes to walk.
 SKIP_DIRS = {
     ".git", ".hg", ".svn", "node_modules", "__pycache__", ".venv", "venv",
     "vendor", "target", "dist", "build", ".next", ".nuxt", ".output", ".cache",
@@ -44,12 +42,18 @@ SKIP_DIRS = {
     ".npm", ".pnpm-store", ".yarn", ".nvm", ".cargo", ".rustup", ".gradle",
     ".m2", ".docker", ".android", ".local", "go", ".bun", ".deno", "Photos Library",
 }
+"""Never traversed while scanning $HOME: either they cannot hold a node, or they
+cost hundreds of thousands of inodes to walk."""
 
-
-# ------------------------------------------------------------------- discovery
 
 def scan_home(home: Path) -> list[Path]:
-    """Every path named `_ariane` under $HOME, directory or symlink alike."""
+    """Every path named `_ariane` under $HOME, directory or symlink alike.
+
+    A found node is never descended into, since a node never holds another node
+    under that same name. Symlinks are checked with `follow_symlinks=False` so
+    the walk cannot loop, nor reach the central clone again through a
+    materialization.
+    """
     found: list[Path] = []
     stack: list[tuple[Path, int]] = [(home, 0)]
     while stack:
@@ -62,11 +66,9 @@ def scan_home(home: Path) -> list[Path]:
             name = entry.name
             if name == DIR_NAME:
                 found.append(Path(entry.path))
-                continue  # a node never holds another node under that name
+                continue
             if depth >= MAX_DEPTH or name in SKIP_DIRS:
                 continue
-            # follow_symlinks=False: links are not traversed, so the walk cannot
-            # loop, nor reach the central clone again through a materialization.
             try:
                 if entry.is_dir(follow_symlinks=False):
                     stack.append((Path(entry.path), depth + 1))
@@ -97,7 +99,10 @@ def materializations(paths: list[Path],
 
     Also returns the suspect links: an `_ariane` path must resolve inside `tree/`
     onto a directory carrying an `INDEX.md`. Anything else is deployment drift —
-    `ariane doctor`'s territory, reported here only in passing.
+    `ariane doctor`'s territory, reported here only in passing. The central clone
+    itself is never a materialization — it carries that name because it *is* the
+    repository — but a *link* to it exposes the repository root (`.git`, `tree/`)
+    where a node is expected, which is reported too.
     """
     tree = central / "tree"
     result: dict[str, list[str]] = {}
@@ -109,9 +114,6 @@ def materializations(paths: list[Path],
             warnings.append(f"{path} — broken link")
             continue
         if real == central:
-            # The central clone itself is not a materialization: it carries that
-            # name because it *is* the repository. A *link* to it, however, exposes
-            # the repository root (`.git`, `tree/`) where a node is expected.
             if path.is_symlink():
                 warnings.append(
                     f"{path} → the root of the central clone, not a node: "
@@ -127,8 +129,6 @@ def materializations(paths: list[Path],
         result.setdefault(key, []).append(str(path))
     return result, warnings
 
-
-# --------------------------------------------------------------------- reading
 
 FRONTMATTER_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---\r?\n", re.DOTALL)
 H1_RE = re.compile(r"^#\s+(.+?)\s*$", re.MULTILINE)
@@ -165,11 +165,14 @@ def parse_frontmatter(raw: str) -> dict[str, str]:
 
 def read_item(path: Path, central: Path, kind: str, archived: bool,
               node: str, last_commit: dict[str, str]) -> dict:
+    """One table row for `path`, read with best-effort heuristics (see module
+    docstring). Only the first 40 lines are scanned for status, priority and
+    creation date, since item metadata lives at the top of the file."""
     try:
         raw = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         raw = ""
-    head = "\n".join(raw.splitlines()[:40])  # metadata lives at the top of a file
+    head = "\n".join(raw.splitlines()[:40])
     front = parse_frontmatter(raw)
 
     title_match = H1_RE.search(raw)
@@ -208,7 +211,11 @@ def read_item(path: Path, central: Path, kind: str, archived: bool,
 
 
 def git_last_commit_dates(central: Path) -> dict[str, str]:
-    """Last commit date per file — in a clone, mtimes are the checkout's and lie."""
+    """Last commit date per file — in a clone, mtimes are the checkout's and lie.
+
+    `git log` lists commits newest first, so the first date seen for a file,
+    kept by `setdefault`, is its last commit date.
+    """
     try:
         out = subprocess.run(
             ["git", "-C", str(central), "log", "--no-merges",
@@ -222,12 +229,17 @@ def git_last_commit_dates(central: Path) -> dict[str, str]:
         if line.startswith("@"):
             current = line[1:]
         elif line and current:
-            dates.setdefault(line, current)  # log is reverse-chronological
+            dates.setdefault(line, current)
     return dates
 
 
 def collect(central: Path, links: dict[str, list[str]]) -> tuple[list[dict], list[dict]]:
-    """Inventory the items and the nodes of the central clone."""
+    """Inventory the items and the nodes of the central clone.
+
+    A node is a directory carrying an `INDEX.md`; the lifecycle and archive
+    directories are its content, never nodes themselves. A flat `archives/`
+    directory with no kind subdirectory, observed in practice, is read too.
+    """
     tree = central / "tree"
     last_commit = git_last_commit_dates(central)
     items: list[dict] = []
@@ -235,8 +247,6 @@ def collect(central: Path, links: dict[str, list[str]]) -> tuple[list[dict], lis
 
     candidates = [tree, *(p for p in tree.rglob("*") if p.is_dir())]
     for directory in sorted(candidates):
-        # A node is a directory carrying an INDEX.md; the lifecycle and archive
-        # directories are its content, never nodes themselves.
         parts = directory.relative_to(tree).parts
         if any(part in (*LIFECYCLE, ARCHIVES) for part in parts):
             continue
@@ -253,7 +263,6 @@ def collect(central: Path, links: dict[str, list[str]]) -> tuple[list[dict], lis
                 for md in sorted(base.glob("*.md")):
                     items.append(read_item(md, central, kind, archived, node, last_commit))
                     node_items += 1
-        # Flat `archives/`: observed in practice, sometimes with no kind subdirectory
         flat = directory / ARCHIVES
         if flat.is_dir():
             for md in sorted(flat.glob("*.md")):
@@ -325,9 +334,6 @@ def read_source(home: Path, rel: str) -> tuple[str, str] | None:
         if target.is_file():
             return target.read_text(encoding="utf-8", errors="replace"), str(target)
     return None
-
-
-# --------------------------------------------------------------------------- web
 
 PAGE = r"""<!doctype html>
 <meta charset="utf-8">
@@ -421,7 +427,6 @@ PAGE = r"""<!doctype html>
   .warn ul { margin: 5px 0 0; padding-left: 18px; }
   .warn li { font-family: ui-monospace, monospace; font-size: 11.5px; }
 
-  /* ------------------------------------------------------------- item viewer */
   dialog#view {
     width: 100vw; max-width: 100vw; height: 100vh; max-height: 100vh;
     margin: 0; padding: 0; border: 0; background: var(--bg); color: var(--fg);
@@ -530,7 +535,6 @@ const el = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-/* ----------------------------------------------------------------- inventory */
 
 async function load() {
   el("meta").textContent = "scanning…";
@@ -560,6 +564,10 @@ function fill(id, values) {
   sel.value = values.includes(keep) ? keep : "";
 }
 
+function sortBlanksLast(x, y) {
+  return !x === !y ? null : !x ? 1 : -1;
+}
+
 function render() {
   const q = el("q").value.toLowerCase().trim();
   const kind = el("kind").value, node = el("node").value, arch = el("arch").checked;
@@ -572,8 +580,8 @@ function render() {
   VISIBLE.sort((a, b) => {
     const [x, y] = [a[k], b[k]];
     if (typeof x === "number") return (x - y) * mul;
-    // Empty cells always sink to the bottom, whichever way the column is sorted.
-    if (!x !== !y) return !x ? 1 : -1;
+    const blankOrder = sortBlanksLast(x, y);
+    if (blankOrder !== null) return blankOrder;
     return String(x).localeCompare(String(y), "fr") * mul;
   });
 
@@ -599,7 +607,10 @@ function render() {
     th.dataset.k === k ? (th.dataset.dir = dir) : delete th.dataset.dir;
 }
 
-/* -------------------------------------------------------------- item viewer */
+
+function openedAnotherItemMeanwhile(n) {
+  return CURSOR !== n;
+}
 
 async function openItem(n) {
   if (n < 0 || n >= VISIBLE.length) return;
@@ -614,7 +625,7 @@ async function openItem(n) {
   document.querySelector(".vbody").scrollTop = 0;
 
   const res = await fetch("/api/source?path=" + encodeURIComponent(item.path));
-  if (CURSOR !== n) return;  // a faster click already moved on
+  if (openedAnotherItemMeanwhile(n)) return;
   el("vbody").innerHTML = res.ok
     ? md(await res.text())
     : `<p class="loading">unreadable: ${esc(item.path)}</p>`;
@@ -630,23 +641,16 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "ArrowRight") openItem(CURSOR + 1);
 });
 
-/* ------------------------------------------------------------------ markdown
-   Just enough of it for item files: front-matter, headings, fenced code,
-   tables, quotes, lists with checkboxes, rules, and inline spans. Everything is
-   HTML-escaped first, so file content can never inject markup. */
-
 function md(src) {
   const fences = [];
   let out = esc(src.replace(/\r\n/g, "\n"));
 
-  // Front-matter, shown as the metadata block it is rather than as a rule.
   let fm = "";
   out = out.replace(/^---\n([\s\S]*?)\n---\n/, (_, body) => {
     fm = `<div class="fm">${body.trim()}</div>`;
     return "";
   });
 
-  // Fenced code is parked before anything else can touch its content.
   out = out.replace(/```[^\n]*\n([\s\S]*?)```/g, (_, code) =>
     `\ue000${fences.push(`<pre><code>${code.replace(/\n$/, "")}</code></pre>`) - 1}\ue001`);
 
@@ -681,7 +685,6 @@ function md(src) {
       i++; continue;
     }
 
-    // Table: a row, a delimiter row, then rows until something else.
     if (isRow(line) && i + 1 < lines.length && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1])) {
       const header = cells(line);
       i += 2;
@@ -694,7 +697,6 @@ function md(src) {
       continue;
     }
 
-    // `>` is already `&gt;` here: escaping happens before parsing, on purpose.
     if (/^\s*&gt;/.test(line)) {
       const buf = [];
       while (i < lines.length && /^\s*&gt;/.test(lines[i]))
@@ -709,7 +711,6 @@ function md(src) {
       const buf = [];
       while (i < lines.length && bullet.test(lines[i])) {
         let text = lines[i++].replace(bullet, "");
-        // Continuation lines: indented, and not the start of another item.
         while (i < lines.length && /^\s{2,}\S/.test(lines[i]) && !bullet.test(lines[i]))
           text += " " + lines[i++].trim();
         const box = text.match(/^\[([ xX])\]\s*(.*)$/);
@@ -740,7 +741,6 @@ function mdParagraphs(lines, inline) {
     .map((p) => `<p>${inline(p.replace(/\n/g, " "))}</p>`).join("");
 }
 
-/* ------------------------------------------------------------------- wiring */
 
 for (const th of document.querySelectorAll("thead th"))
   th.onclick = () => {
@@ -785,7 +785,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def log_message(self, *_args) -> None:
-        pass  # the server is ephemeral; nobody wants its access log
+        """Silences the access log: the server is ephemeral, and nobody wants it."""
 
 
 class Server(socketserver.ThreadingTCPServer):

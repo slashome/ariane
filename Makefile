@@ -3,11 +3,8 @@
 .DEFAULT_GOAL := help
 FILE_LIST = Makefile
 
-# The toolchains Homebrew and rustup install outside the default PATH, when present
-# (Node 26 is the version the CI and steiger need).
 EXTRA_PATH = $(wildcard /opt/homebrew/opt/node@26/bin $(HOME)/.rustup/toolchains/stable-aarch64-apple-darwin/bin)
 export PATH := $(subst $() ,:,$(strip $(EXTRA_PATH) $(PATH)))
-# macOS' make 3.81 runs simple commands without a shell, ignoring the exported PATH.
 SHELL := env PATH=$(PATH) /bin/bash
 
 VERSION ?=
@@ -44,18 +41,21 @@ uninstall: ## Remove the binary installed by `make install`
 ## ------
 ##
 
-check: check-rust check-web ## Run every check the CI runs
+check: check-rust check-web check-no-comments-outside-exceptions ## Run every check the CI runs
 
 check-rust: ## Format, clippy and tests on the Rust side
 	cargo fmt --check
 	RUSTFLAGS="-D warnings" cargo clippy --all-targets
 	cargo test
 
-check-web: web-install ## Typecheck, lint, Feature-Sliced Design and tests on the front
+check-web: web-install ## Typecheck, lint (incl. no-comments-outside-exceptions), Feature-Sliced Design and tests on the front
 	pnpm -C web typecheck
 	pnpm -C web lint
 	pnpm -C web lint:fsd
 	pnpm -C web test --run
+
+check-no-comments-outside-exceptions: ## Fail on a Rust/Makefile/shell/tools comment outside the license, external-bug, tool-directive or rustdoc exceptions
+	./tools/check-no-comments.sh
 
 ##
 ## Release (Homebrew: brew install slashome/tap/ariane)
@@ -78,4 +78,4 @@ release: ## Bump to VERSION, commit, tag and push: the CI builds and publishes t
 	git tag "v$(VERSION)"
 	git push origin develop "v$(VERSION)"
 
-.PHONY: help web-install web-build build install uninstall check check-rust check-web release-plan release-generate release
+.PHONY: help web-install web-build build install uninstall check check-rust check-web check-no-comments-outside-exceptions release-plan release-generate release
