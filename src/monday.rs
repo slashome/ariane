@@ -227,7 +227,6 @@ pub fn plan(
             } else if let Some(label) = current.clone().filter(|_| in_step) {
                 Action::InStep { label }
             } else if let Some(to) = wanted {
-                // A ticket never synced and without a label holds nothing to overwrite.
                 let monday_moved = match &last {
                     Some(last) => Some(last) != current.as_ref(),
                     None => current.is_some(),
@@ -544,13 +543,14 @@ pub fn find_users(account: &str, name: &str, as_json: bool) -> Result<ExitCode> 
 }
 
 impl Api for Http {
+    /// Reads each board's column label names only once, caching them for tickets
+    /// left on the default label, and asks `items` for 100 at a time since it
+    /// otherwise answers only 25.
     fn labels(&self, tickets: &[u64], column: &str) -> Result<BTreeMap<u64, Option<String>>> {
         let mut labels = BTreeMap::new();
-        // The label names of each board's column, read once, for tickets left on the default label.
         let mut names: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
         for chunk in tickets.chunks(100) {
             let ids: Vec<String> = chunk.iter().map(u64::to_string).collect();
-            // `items` answers 25 items unless asked for more.
             let body = self.query(
                 "query($ids:[ID!],$column:[String!]){items(ids:$ids,limit:100){id board{id} column_values(ids:$column){value text}}}",
                 json!({ "ids": ids, "column": [column] }),

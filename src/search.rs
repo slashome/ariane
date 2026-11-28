@@ -65,8 +65,9 @@ pub struct Options<'a> {
     pub dates: Option<&'a History>,
 }
 
-/// The items of `scope` that `text` finds, best first. The command and
-/// `GET /api/search` both search through it; a text without words finds nothing.
+/// The items of `scope` that `text` finds, best first; the stable sort keeps
+/// tree order within a rank. The command and `GET /api/search` both search
+/// through it; a text without words finds nothing.
 pub fn search<'a>(
     tree: &'a Tree,
     scope: Option<&'a NodePath>,
@@ -90,7 +91,6 @@ pub fn search<'a>(
             Some(hit)
         })
         .collect();
-    // A stable sort keeps tree order within a rank.
     hits.sort_by_key(|hit| hit.field);
     hits
 }
@@ -265,7 +265,6 @@ fn excerpt(body: &str, word: &[char]) -> String {
     let mut from = start.saturating_sub(BEFORE);
     let mut to = (start + AFTER).min(characters.len());
     if from > 0 {
-        // Start after the first whitespace, so the excerpt opens on a whole word.
         from = (from..start)
             .find(|&index| characters[index].is_whitespace())
             .map_or(from, |index| index + 1);

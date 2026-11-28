@@ -230,8 +230,9 @@ fn run() -> Result<ExitCode> {
 }
 
 /// Parses the command line. When it asks for the help, or names no command,
-/// the help opens on the logo in the content's theme color; the repository
-/// is looked for only then.
+/// the help opens on the logo in the content's theme color, carrying the
+/// tagline so that `about` does not repeat it; the repository is looked for
+/// only then.
 fn parse() -> cli::Cli {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let helps = arguments.is_empty()
@@ -241,7 +242,6 @@ fn parse() -> cli::Cli {
             .any(|argument| argument == "-h" || argument == "--help");
     let mut command = cli::Cli::command();
     if helps {
-        // The banner carries the tagline: `about` would repeat it.
         command = command
             .before_help(logo::banner(&logo::theme_color()))
             .help_template("{before-help}{usage-heading} {usage}\n\n{all-args}");
