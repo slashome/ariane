@@ -30,6 +30,9 @@ jobs:
       - name: Tests
         run: cargo test
 
+      - name: No comments outside exceptions
+        run: ./tools/check-no-comments.sh
+
   web:
     runs-on: ubuntu-latest
     defaults:

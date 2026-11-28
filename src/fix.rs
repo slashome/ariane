@@ -844,7 +844,7 @@ mod tests {
     fn a_dry_run_writes_nothing() {
         let repo = sample();
         let tree = Tree::load(repo.root()).unwrap();
-        run(&tree, &args(false), None).unwrap();
+        let _ = run(&tree, &args(false), None).unwrap();
         assert!(repo.root().join("tree/p/tasks/a.md").exists());
         assert!(!repo.root().join("tree/p/tasks/T1-a.md").exists());
     }

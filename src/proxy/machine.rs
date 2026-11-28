@@ -635,7 +635,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let fake = Arc::new(Fake::default());
         let machine = machine(dir.path(), "127.0.0.1 localhost\n", fake.clone());
-        setup(&machine, &table(), 27380).unwrap();
+        let _ = setup(&machine, &table(), 27380).unwrap();
         let staging = dir.path().join("staging");
         assert_eq!(
             fake.commands(),
@@ -678,7 +678,7 @@ mod tests {
             &["ariane.local", "forge.local"],
         );
         let machine = machine(dir.path(), &hosts, fake.clone());
-        setup(&machine, &table(), 27380).unwrap();
+        let _ = setup(&machine, &table(), 27380).unwrap();
         assert!(
             !fake
                 .commands()
@@ -693,7 +693,7 @@ mod tests {
         let fake = Arc::new(Fake::default());
         let hosts = with_block("127.0.0.1 localhost\n", &["ariane.local"]);
         let machine = machine(dir.path(), &hosts, fake.clone());
-        teardown(&machine).unwrap();
+        let _ = teardown(&machine).unwrap();
         let commands = fake.commands();
         assert_eq!(commands[0], "sudo pfctl -a com.apple/ariane -F all");
         assert_eq!(commands[1], "sudo ifconfig lo0 -alias 127.0.0.2");
