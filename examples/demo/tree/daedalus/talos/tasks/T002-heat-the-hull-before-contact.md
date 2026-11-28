@@ -1,0 +1,14 @@
+---
+ariane: 2
+node: daedalus/talos
+id: T002
+title: Heat the hull before contact
+status: heat-test
+type: code
+size: M
+impact: medium
+created: 2026-09-22
+alloy: bronze
+---
+
+# T002 — Heat the hull before contact

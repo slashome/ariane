@@ -1,0 +1,18 @@
+---
+ariane: 2
+node: hermes/express
+id: T014
+title: Tracking page in dark mode
+status: waiting
+type: design
+parent: S001
+size: S
+impact: medium
+created: 2026-10-14
+waiting_for:
+- hermes
+waiting_on: validation
+waiting_since: 2026-11-24
+---
+
+# T014 — Tracking page in dark mode

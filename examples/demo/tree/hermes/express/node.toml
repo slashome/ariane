@@ -1,0 +1,65 @@
+description = """
+Same-day delivery for gods and mortals: tracking, couriers, proof of delivery. Monorepo `hermes/express`; the courier app is its sub-node.
+
+- Stack: TypeScript, Node, React.
+- Tracker: the monday board of Hermes Express, which the statuses are sent to.
+"""
+
+[personas."hermes:courier"]
+name = "Courier"
+
+[personas."hermes:sender"]
+name = "Sender"
+
+[people.hermes]
+name = "Hermes"
+monday = 81234567
+
+[tracker]
+kind = "monday"
+account = "hermes-express"
+board = 7300000001
+status_column = "status"
+owner = 81234567
+
+[tracker.status]
+"0" = "todo"
+"1" = "in_progress"
+"2" = "waiting"
+"3" = "blocked"
+"4" = "done"
+"5" = "backlog"
+
+[tracker.push]
+backlog = "5"
+todo = "0"
+in_progress = "1"
+blocked = "3"
+done = "4"
+
+[tracker.waiting]
+review = "2"
+validation = "2"
+answer = "3"
+other = "3"
+
+[[release]]
+name = "2.3"
+closed = 2026-11-06
+
+[[release]]
+name = "2.4"
+target = 2026-12-18
+
+[[release]]
+name = "3.0"
+target = 2027-02-26
+depends_on = ["hermes/express/courier-app@1.4"]
+
+[[proxy]]
+host = "express.local"
+port = 3000
+
+[[proxy]]
+host = "admin.express.local"
+port = 3001
