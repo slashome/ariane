@@ -1,0 +1,41 @@
+# Operations reference
+
+The step-by-step procedures behind two of the operating rules, and the typical operations. Read the matching section before carrying out the procedure.
+
+## Decision as a question
+
+The full procedure behind "A decision is a question" in `SKILL.md`:
+
+1. Check it is not already asked (`ariane search <words> --all`), then create it with `ariane ask <node> <title> --to <handle> --by agent [--option <id>=<label>[:<summary>] …] [--recommend <id>] [--parent <ref>]`, in the node whose work it decides, one decision per question.
+2. Name it in the `depends_on` of whatever it holds back with `ariane ask --blocks <ref>` (repeatable), or afterwards by hand: work that depends on an open question is not scheduled by the forecast.
+3. Ask it through the interactive questionnaire, offering exactly its options, the recommended one first with why; a question the user did not understand is rephrased with a concrete example. Once answered, offer, through the questionnaire again, to plan the tasks the answer leads to.
+4. Record both in one `ariane answer <ref> <option-id>` (or `--other <id>=<label>` for a choice outside the options, `--text` without options), `--reason` for the `## Réponse` section, and `--task "<title>"` (repeatable) for each task the user confirmed, or `--no-tasks` when none was wanted — never create one `ariane answer` was not told to.
+5. A question the user discards is dropped with `ariane answer <ref> --drop --reason "<why>"`. `ariane doctor`.
+
+## Waiting on someone
+
+The full procedure behind "Waiting on someone" in `SKILL.md`:
+
+1. Set its status to the node's status of the `waiting` category (the default workflow's is `waiting`), `waiting_for` to the handles of the people awaited, `waiting_on` to `review` (code review), `validation` (a product manager or a client checks the result, in preprod for instance), `answer` or `other`, and `waiting_since` to today.
+2. A person not in the directory (`ariane people --node <node>`) is added with `ariane people add <node with the [tracker]> <handle> --name "<Name>" --monday <id>`, the id found with `ariane people find --account <account> <name>` (or the monday connector of your harness without a token). Ask when the name is ambiguous; never invent an id. Rename or remove people only with `ariane people rename|remove`, never by editing `node.toml`: a rename rewrites the items that wait for the person, and a removal is refused while items still do.
+3. If the item has `external: monday:<id>` and its node's `[tracker]` is monday, run `ariane sync monday --item <node>#<id> --apply`: it moves the ticket to the label `[tracker.waiting]` gives for `waiting_on` and posts an update that @mentions each person. If it answers that no token is stored, do the same through the monday connector of your harness (status column `status_column`, the same label, an update mentioning each person by monday id) and suggest `ariane connect monday --account <account>`. A conflict or a refusal is reported to the user, never forced. Say what changed in monday.
+4. When the wait ends ("Keyvan a répondu", "la review est faite"), ask where the item goes — one status of the workflow — set it and remove the three `waiting_*` keys; for a monday-bound item, run `ariane sync monday --item <node>#<id> --apply` (it sets the label `[tracker.push]` names), or the connector of your harness without a token.
+5. `ariane doctor`.
+
+## Typical operations
+
+- **"Where are we?" / "What's next?"** — live state from `ariane tasks --json`, judgment from the items (their bodies, the node's ressources); flag stale dates and what contradicts.
+- **Capture an idea** — a reflexion with a versioned header (`R` id, `status: open`) at the right node; `ariane doctor`.
+- **Promote an item** — move it to `tasks/`, `stories/` or `epics/`, change the id prefix if the kind changes, set a status of the workflow; `ariane doctor`.
+- **Finish an item** — a `done` status of the workflow; in a node with releases it stays in `tasks/` until `ariane release close` archives its release; otherwise move it under `archives/`, fix the links to it; `ariane doctor`.
+- **Hand the work over** — *when the user asks*, and only then ("I'm switching machines", "write a handoff"): write the node's `HANDOFF.md` — situation, background *with pointers rather than copies*, what is blocked and on whose decision, the next action. Distinguish what you verified (carry the command that proves it) from what you were told. Commit it with the work it describes.
+- **Bootstrap a node** — create the node's directory under `tree/` in the content repository with its `node.toml`, holding a `description` and whatever workflow, fields, people, personas or tracker it needs of its own, then materialize it (symlink `<host>/_ariane` → `tree/<node>`). The description is Markdown, multi-line, never inherited:
+
+  ```toml
+  description = """
+  Shared front-end library of the `cmc` apps, hosted in `choosemycompany/cmc-lib`.
+
+  - Stack: Vue 3, TypeScript, Vite.
+  - Sources of truth: the design system named **flow** by ChooseMyCompany; CI aligned on cmc-lib.
+  """
+  ```
