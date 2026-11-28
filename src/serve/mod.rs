@@ -235,8 +235,35 @@ pub fn run(root: PathBuf, tree: Tree, args: &ServeArgs) -> Result<ExitCode> {
     if let Some(port) = args.port {
         config.server.port = port;
     }
-    runtime.block_on(serve(root, tree, &config, args.open))?;
+    runtime.block_on(serve(root, tree, &config, args.open, Neighbours::Join))?;
     Ok(ExitCode::SUCCESS)
+}
+
+/// Serves the demo of `ariane demo` (ADR-0032) on `port`: no front door, since
+/// its names belong to the user's own server, and no pull, since the demo has
+/// no upstream.
+///
+/// # Errors
+///
+/// Fails as [`run`] does.
+pub fn run_demo(root: PathBuf, tree: Tree, port: u16, open: bool) -> Result<()> {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .context("starting the async runtime")?;
+    let mut config = crate::config::load(&crate::config::file())?.config;
+    config.server.port = port;
+    runtime.block_on(serve(root, tree, &config, open, Neighbours::Ignore))
+}
+
+/// Whether the server joins the machine around it: the front door of
+/// `ariane proxy` and the upstream of the content.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Neighbours {
+    /// Opens the front door and pulls the content once, as `ariane serve` does.
+    Join,
+    /// Does neither, as the demo does.
+    Ignore,
 }
 
 /// Binds the port, starts the watcher and the first pull, opens the front door
@@ -247,19 +274,33 @@ pub fn run(root: PathBuf, tree: Tree, args: &ServeArgs) -> Result<ExitCode> {
 /// Fails when the port cannot be bound or the watcher cannot be installed. A
 /// front door that cannot open is reported, not an error: the interface stays
 /// reachable on its port.
-async fn serve(root: PathBuf, tree: Tree, config: &Config, open: bool) -> Result<()> {
+async fn serve(
+    root: PathBuf,
+    tree: Tree,
+    config: &Config,
+    open: bool,
+    neighbours: Neighbours,
+) -> Result<()> {
     let state = State::new(root.clone(), tree, config.clone(), Machine::current());
     let _watcher = watch::start(state.clone()).context("watching the content repository")?;
-    pull_at_start(state.clone());
+    if neighbours == Neighbours::Join {
+        pull_at_start(state.clone());
+    }
     let address = SocketAddr::from((Ipv4Addr::LOCALHOST, config.server.port));
     let listener = tokio::net::TcpListener::bind(address)
         .await
         .with_context(|| format!("listening on {address}"))?;
     let url = format!("http://{address}");
     eprintln!("ariane serve: {} on {url} (Ctrl-C to stop)", root.display());
-    open_front_door(&state, config).await;
+    if neighbours == Neighbours::Join {
+        open_front_door(&state, config).await;
+    }
     if open {
-        open_browser(&url_to_open(&state, config, url.clone()).await);
+        let url = match neighbours {
+            Neighbours::Join => url_to_open(&state, config, url.clone()).await,
+            Neighbours::Ignore => url.clone(),
+        };
+        open_browser(&url);
     }
     let stopping = state.stopping.clone();
     axum::serve(listener, router(state))

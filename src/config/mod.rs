@@ -185,9 +185,29 @@ pub struct Loaded {
     pub unknown: Vec<String>,
 }
 
-/// Path of `config.toml`: `$XDG_CONFIG_HOME/ariane/config.toml`, falling back
-/// to `~/.config/ariane/config.toml` (PLAN §9).
+/// The configuration file this process uses instead of the machine's, set
+/// once by `ariane demo` (ADR-0032).
+static OVERRIDE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Makes every later [`file`] of this process return `path`, so that nothing
+/// of the machine's configuration is read or written (ADR-0032).
+///
+/// # Errors
+///
+/// Fails when the configuration file was already overridden.
+pub fn override_file(path: PathBuf) -> Result<()> {
+    OVERRIDE
+        .set(path)
+        .map_err(|_| anyhow::anyhow!("the configuration file is already overridden"))
+}
+
+/// Path of `config.toml`: the one [`override_file`] set, else
+/// `$XDG_CONFIG_HOME/ariane/config.toml`, falling back to
+/// `~/.config/ariane/config.toml` (PLAN §9).
 pub fn file() -> PathBuf {
+    if let Some(path) = OVERRIDE.get() {
+        return path.clone();
+    }
     let base = std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))

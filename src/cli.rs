@@ -98,6 +98,10 @@ pub enum Command {
     )]
     Serve(ServeArgs),
     #[command(
+        about = "Try Ariane on a fictional content repository, served from a temporary directory removed on exit"
+    )]
+    Demo(DemoArgs),
+    #[command(
         about = "Fast-forward the content repository to its upstream, never creating a commit"
     )]
     Pull,
@@ -920,6 +924,20 @@ pub struct ServeArgs {
         long,
         help = "Open the interface in the browser once listening: by its name, http://<server.host>, when `ariane proxy setup` made it reach the front door, else on 127.0.0.1"
     )]
+    pub open: bool,
+}
+
+/// Arguments of `ariane demo` (ADR-0032).
+#[derive(Debug, Args)]
+pub struct DemoArgs {
+    #[arg(
+        long,
+        default_value_t = 27318,
+        help = "Port to listen on, on 127.0.0.1, beside the port of `ariane serve`"
+    )]
+    pub port: u16,
+
+    #[arg(long, help = "Open the interface in the browser once listening")]
     pub open: bool,
 }
 

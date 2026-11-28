@@ -19,6 +19,7 @@ rust-embed = "8.13.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 similar = "3.2.0"
+tempfile = "3.27.0"
 tokio = { version = "1.54.0", features = ["rt-multi-thread", "macros", "net", "io-util", "signal", "sync", "time"] }
 tokio-stream = { version = "0.1.19", features = ["sync"] }
 toml = "1.1.8"
@@ -28,7 +29,6 @@ yaml_serde = "0.10.7"
 
 [dev-dependencies]
 http-body-util = "0.1.5"
-tempfile = "3.27.0"
 tower = { version = "0.5.3", features = ["util"] }
 
 # The profile that cargo-dist builds release artifacts with.
