@@ -4,9 +4,6 @@ import { cn } from '@/shared/lib'
 import { Input, Tooltip } from '@/shared/ui'
 import { useQueryField } from '../model/use-query-field'
 
-// The search field of every item view, bound to `?q=`: typed filters, free words, suggestions for the
-// token under the cursor, and what it does not understand reported beside it. With `count`, it tells
-// how many items the view shows.
 export function QueryField({ count, total, className }: { count?: number; total?: number; className?: string }) {
   const input = useRef<HTMLInputElement>(null)
   const field = useQueryField(input)

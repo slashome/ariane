@@ -1,7 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { Theme } from '@/shared/api'
 
-// A theme being tried in Settings and not saved yet: shown everywhere while it lasts.
 let current: Theme | null = null
 const listeners = new Set<() => void>()
 

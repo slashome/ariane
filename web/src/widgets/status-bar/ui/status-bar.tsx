@@ -22,8 +22,6 @@ function Cell({ children, to, label, className }: { children: ReactNode; to?: st
   )
 }
 
-// The bottom line of every screen: where the content stands in git, which node every view is scoped
-// to, what doctor thinks of it, and the toggle that brings archived items into every view.
 export function StatusBar() {
   const { data: repo } = useRepo()
   const { data: findings = [] } = useDoctor()

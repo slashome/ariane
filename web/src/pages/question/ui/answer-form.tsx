@@ -7,9 +7,6 @@ import { givenFrom, parseTaskTitles, type AnswerDraft } from '../model/answer-fo
 
 const otherChoice = '__other__'
 
-// The options with their summary, the recommended one first and marked, "Other" to add a new one,
-// a field for the reasoning and an optional "Tasks to create", one title per line (T156). Submitting
-// runs the same code `ariane answer` does (ADR-0031).
 export function AnswerForm({ question }: { question: Question }) {
   const answer = useAnswerQuestion()
   const hasOptions = question.options.length > 0

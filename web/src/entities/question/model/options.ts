@@ -8,7 +8,6 @@ export function recommendedOption(question: Pick<Question, 'options' | 'recommen
   return optionOf(question, question.recommended)
 }
 
-// The label of the answer given: an option's label when it named one, else the free text itself.
 export function answerLabel(question: Pick<Question, 'options' | 'answer'>): string | null {
   return question.answer === null ? null : optionOf(question, question.answer)?.label ?? question.answer
 }

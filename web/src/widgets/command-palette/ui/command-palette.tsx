@@ -4,8 +4,6 @@ import { Kbd } from '@/shared/ui'
 import { usePaletteToggle } from '../model/use-palette'
 import { PaletteContent } from './palette-content'
 
-// The command palette, opened with ⌘K (Ctrl+K outside Apple systems) or its button: items, views,
-// nodes, actions and the full text, all from the keyboard.
 export function CommandPalette() {
   const { open, setOpen, shortcut } = usePaletteToggle()
   return (

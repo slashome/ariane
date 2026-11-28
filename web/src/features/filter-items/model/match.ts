@@ -30,8 +30,7 @@ function compare(index: number, target: number, comparator: Comparator): boolean
   }
 }
 
-// Whether `value` names the epic `reference`, by its `<node>#<id>` or its bare id.
-function names(reference: string | null, value: string): boolean {
+function matchesEpicReference(reference: string | null, value: string): boolean {
   return reference !== null && (same(reference, value) || same(reference.slice(reference.indexOf('#') + 1), value))
 }
 
@@ -39,13 +38,11 @@ function rankOf(order: string[], value: string | null): number {
   return value === null ? -1 : order.findIndex((entry) => same(entry, value))
 }
 
-// An item is closed once done, dropped or archived; open otherwise.
-function closed(item: Item): boolean {
+function isItemClosed(item: Item): boolean {
   return item.archived || (item.category !== null && isClosed(item.category))
 }
 
-// A clause still being typed — `status:`, `@`, `""` — filters nothing, negated or not.
-function incomplete(clause: Clause): boolean {
+function isStillBeingTyped(clause: Clause): boolean {
   return (
     (clause.type === 'filter' && clause.values.length === 0) ||
     (clause.type === 'person' && clause.handle === '') ||
@@ -67,9 +64,9 @@ function holds(clause: Clause, item: Item, orders: RankOrders, text: () => strin
         case 'category':
           return clause.values.some((value) => same(item.category, value))
         case 'epic':
-          return clause.values.some((value) => names(item.epic, value))
+          return clause.values.some((value) => matchesEpicReference(item.epic, value))
         case 'is':
-          return clause.values.some((value) => (same('closed', value) ? closed(item) : same('open', value) && !closed(item)))
+          return clause.values.some((value) => (same('closed', value) ? isItemClosed(item) : same('open', value) && !isItemClosed(item)))
         case 'size':
         case 'impact':
         case 'priority': {
@@ -88,10 +85,8 @@ function holds(clause: Clause, item: Item, orders: RankOrders, text: () => strin
   }
 }
 
-// Whether an item answers every clause of a query, a negated clause by failing it. Free words are looked
-// for in the title, id, reference, node, path and loaded body, case and accents ignored.
 export function matchesQuery(item: Item, query: ItemQuery, orders: RankOrders): boolean {
   let folded: string | null = null
   const text = () => (folded ??= haystack(item))
-  return query.clauses.every((clause) => incomplete(clause) || holds(clause, item, orders, text) !== clause.negated)
+  return query.clauses.every((clause) => isStillBeingTyped(clause) || holds(clause, item, orders, text) !== clause.negated)
 }

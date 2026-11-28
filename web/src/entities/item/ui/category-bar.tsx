@@ -3,8 +3,6 @@ import { cn } from '@/shared/lib'
 import { categoryOrder } from '../model/categories'
 import { categoryFill } from '../model/category-tone'
 
-// One stacked bar of items by status category, segments separated by a 2px gap, with a legend that
-// names each category so identity never rests on color alone.
 export function CategoryBar({
   counts,
   labels,

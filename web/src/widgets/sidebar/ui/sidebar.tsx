@@ -178,9 +178,7 @@ export function Sidebar() {
       }
       try {
         localStorage.setItem(collapsedKey, JSON.stringify([...next]))
-      } catch {
-        // A browser that refuses storage only forgets the folding.
-      }
+      } catch {}
       return next
     })
 

@@ -3,7 +3,6 @@ import { syncMessage } from '@/entities/item'
 import { syncMonday, type Item } from '@/shared/api'
 import { toast } from '@/shared/ui'
 
-// Sends one item's status to its monday ticket and tells what happened: moved, already in step, or why not.
 export function useSyncItem() {
   return useMutation({
     mutationFn: (item: Item) => syncMonday(item.path),

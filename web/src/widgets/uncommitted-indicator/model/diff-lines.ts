@@ -5,8 +5,6 @@ export interface DiffLine {
   text: string
 }
 
-// Headers (`diff`, `index`, `---`, `+++`…) precede the first `@@`; inside a hunk, `+` and `-` are content,
-// even a removed line that itself starts with `--`.
 export function diffLines(diff: string): DiffLine[] {
   if (diff === '') {
     return []

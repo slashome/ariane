@@ -1,6 +1,5 @@
 import type { Item, Question } from './types'
 
-// An item with every field set, for tests: a live task of node `p` unless `overrides` say otherwise.
 export function makeItem(overrides: Partial<Item> = {}): Item {
   const id = overrides.id ?? 'T001'
   const node = overrides.node ?? 'p'
@@ -39,7 +38,6 @@ export function makeItem(overrides: Partial<Item> = {}): Item {
   }
 }
 
-// A question with every field set, for tests: an open one asking `slashome` in node `p`.
 export function makeQuestion(overrides: Partial<Question> = {}): Question {
   const id = overrides.id ?? 'Q1'
   const node = overrides.node ?? 'p'

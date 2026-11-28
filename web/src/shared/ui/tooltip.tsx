@@ -1,7 +1,6 @@
 import { Tooltip as TooltipPrimitive } from 'radix-ui'
 import type { ReactNode } from 'react'
 
-// A short text shown on hover or keyboard focus of `children`, which must be focusable.
 export function Tooltip({ content, children }: { content: ReactNode; children: ReactNode }) {
   return (
     <TooltipPrimitive.Provider delayDuration={200}>

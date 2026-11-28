@@ -1,6 +1,6 @@
 import { faviconHref, faviconSvg } from '../lib/favicon'
 import { applyTheme } from '../lib/apply-theme'
-import { contrast, isColor, readableOnLight } from './color'
+import { wcagContrastRatio, isColor, readableOnLightBackground } from './color'
 
 describe('theme colors', () => {
   it('accepts only #rrggbb', () => {
@@ -11,9 +11,9 @@ describe('theme colors', () => {
   })
 
   it('measures the contrast of a primary against the light background', () => {
-    expect(contrast('#000000', '#ffffff')).toBeCloseTo(21)
-    expect(readableOnLight('#3760c9')).toBe(true)
-    expect(readableOnLight('#f5e663')).toBe(false)
+    expect(wcagContrastRatio('#000000', '#ffffff')).toBeCloseTo(21)
+    expect(readableOnLightBackground('#3760c9')).toBe(true)
+    expect(readableOnLightBackground('#f5e663')).toBe(false)
   })
 })
 

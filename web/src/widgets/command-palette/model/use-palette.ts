@@ -5,7 +5,6 @@ import { currentPlatform, isApple, isPaletteShortcut } from './shortcut'
 
 const perSection = 8
 
-// Whether the palette is open; ⌘K on an Apple system, Ctrl+K elsewhere, toggles it from anywhere.
 export function usePaletteToggle() {
   const [open, setOpen] = useState(false)
   const apple = useMemo(() => isApple(currentPlatform()), [])
@@ -22,9 +21,6 @@ export function usePaletteToggle() {
   return { open, setOpen, shortcut: apple ? '⌘K' : 'Ctrl+K' }
 }
 
-// The list of an open palette: the sections found for the text, the stack of lists opened by a command
-// with children, and the entry under the keyboard. Arrows (or Ctrl+N, Ctrl+P) move, Enter runs or
-// opens, Shift+Enter runs the other way, Backspace on an empty text goes back up.
 export function usePaletteList(all: Command[], text: string, setText: (text: string) => void, close: () => void) {
   const [stack, setStack] = useState<Command[]>([])
   const [active, setActive] = useState(0)

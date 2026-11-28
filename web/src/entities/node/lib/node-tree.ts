@@ -3,14 +3,12 @@ import { isWithinNode } from '@/shared/lib'
 
 export interface TreeRow {
   node: NodeSummary
-  // `├─ `, `└─ ` and `│  ` drawn before the node's name, as `tree` does in a terminal.
   prefix: string
   name: string
   depth: number
   hasChildren: boolean
 }
 
-// The nearest node of `nodes` that `path` sits in, the home node aside; `null` for a top-level node.
 function parentOf(path: string, paths: Set<string>): string | null {
   const segments = path.split('/')
   for (let length = segments.length - 1; length > 0; length -= 1) {
@@ -22,9 +20,6 @@ function parentOf(path: string, paths: Set<string>): string | null {
   return null
 }
 
-// The nodes as a tree, depth first in path order. The home node, which every node descends from, is
-// left out: it stands for the whole tree and is listed apart. A child shows the part of its path below
-// its parent.
 export function nodeTree(nodes: NodeSummary[]): TreeRow[] {
   const listed = nodes.filter((node) => node.path !== '').sort((left, right) => left.path.localeCompare(right.path))
   const paths = new Set(listed.map((node) => node.path))

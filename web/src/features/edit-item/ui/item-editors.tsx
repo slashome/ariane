@@ -15,8 +15,6 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-// The fields of an item's header the interface edits — status, priority, size, impact — each saved
-// when changed. A status of the waiting category first asks for whom; a ressource has no status.
 export function ItemEditors({ item }: { item: Item }) {
   const { data: nodes = [] } = useNodes()
   const { data: schema } = useSchema()

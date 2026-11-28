@@ -3,8 +3,6 @@ import { cn } from '@/shared/lib'
 import type { Progress } from '../model/progress'
 import { CategoryBar } from './category-bar'
 
-// The progress of a story or an epic: its children by category, and the share done as a number beside
-// it; `empty` says what is missing when there are none.
 export function ProgressMeter({
   progress,
   labels,

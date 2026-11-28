@@ -5,7 +5,6 @@ import type { Item } from '@/shared/api'
 import { isExternalLink, resolveLink } from '@/shared/lib'
 import { Markdown } from '@/shared/ui'
 
-// The Markdown body of an item, its relative links to other items turned into routes of the interface.
 export function ItemBody({ item, body, items }: { item: Item; body: string; items: Item[] }) {
   const renderLink = (href: string, children: ReactNode) => {
     if (isExternalLink(href)) {

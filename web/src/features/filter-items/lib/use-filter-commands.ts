@@ -3,7 +3,6 @@ import { sortNodes, useNodes } from '@/entities/node'
 import { displayNode, type Command } from '@/shared/lib'
 import { useItemFilters } from '../model/use-item-filters'
 
-// The toggles every view shares, Archived and Sub-nodes, and the scope: the whole tree, or one node.
 export function useFilterCommands(): Command[] {
   const { filters, setIncludeArchived, setIncludeDescendants, setNode } = useItemFilters()
   const { data: nodes = [] } = useNodes()

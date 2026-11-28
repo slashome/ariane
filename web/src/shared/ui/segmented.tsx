@@ -1,6 +1,5 @@
 import { cn } from '@/shared/lib'
 
-// A row of toggle buttons for one header field; pressing the current value again unsets it.
 export function Segmented({
   label,
   values,
@@ -12,7 +11,6 @@ export function Segmented({
   values: string[]
   value: string | null
   onChange: (value: string | null) => void
-  // False where the keyboard is handled around it, as in the backlog's rows.
   focusable?: boolean
 }) {
   return (

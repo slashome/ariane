@@ -4,14 +4,12 @@ import { isPersonaId } from '../model/handle'
 import type { PersonaEntry } from '@/shared/api'
 import { Button, Dialog, Input } from '@/shared/ui'
 
-// Adds a persona to a node, or edits one: name, and id (renamed in every story written for it).
 export function PersonaDialog({
   node,
   persona,
   onClose,
 }: {
   node: string
-  // The persona to edit; `null` to add one.
   persona: PersonaEntry | null
   onClose: () => void
 }) {

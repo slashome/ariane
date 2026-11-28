@@ -9,8 +9,6 @@ function read(key: string): Set<string> {
   }
 }
 
-// A set of strings the browser remembers under `key`, such as the folded columns of a board. Storage
-// that is refused or corrupt only forgets: the set starts empty.
 export function useStoredSet(key: string): [Set<string>, (value: string) => void] {
   const [values, setValues] = useState(() => read(key))
   const toggle = useCallback(
@@ -24,9 +22,7 @@ export function useStoredSet(key: string): [Set<string>, (value: string) => void
         }
         try {
           localStorage.setItem(key, JSON.stringify([...next]))
-        } catch {
-          // Remembered for this page only.
-        }
+        } catch {}
         return next
       }),
     [key],

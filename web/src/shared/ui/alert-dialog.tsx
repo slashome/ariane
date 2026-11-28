@@ -13,7 +13,6 @@ interface ConfirmDialogProps {
   onConfirm: () => void
 }
 
-// The action button does not close the dialog by itself: the caller closes it once the work is done.
 export function ConfirmDialog({ open, onOpenChange, title, description, confirmLabel, pending, tone = 'destructive', onConfirm }: ConfirmDialogProps) {
   return (
     <AlertDialog.Root open={open} onOpenChange={onOpenChange}>

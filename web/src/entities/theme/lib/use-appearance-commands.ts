@@ -8,7 +8,6 @@ const labels: Record<Appearance, { title: string; icon: LucideIcon }> = {
   dark: { title: 'Appearance: dark', icon: Moon },
 }
 
-// Light, dark or the system's choice, remembered by this browser.
 export function useAppearanceCommands(): Command[] {
   const current = useAppearance()
   return appearances.map((appearance) => ({

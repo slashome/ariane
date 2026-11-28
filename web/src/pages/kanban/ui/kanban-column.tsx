@@ -11,7 +11,7 @@ export function KanbanColumn({
   scope,
   onToggle,
   onOpen,
-  selected,
+  previewedPath,
   waitingOf,
 }: {
   column: Column
@@ -19,8 +19,7 @@ export function KanbanColumn({
   scope: string | null
   onToggle: () => void
   onOpen: (item: Item) => void
-  // Path of the item in the preview panel.
-  selected: string | null
+  previewedPath: string | null
   waitingOf: (item: Item) => string | undefined
 }) {
   return (
@@ -60,7 +59,7 @@ export function KanbanColumn({
                 <ItemCard
                   item={item}
                   showNode={item.node !== scope}
-                  selected={item.path === selected}
+                  selected={item.path === previewedPath}
                   waiting={waitingOf(item)}
                 />
               </Sortable>

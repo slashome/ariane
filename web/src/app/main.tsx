@@ -11,8 +11,10 @@ if (!root) {
   throw new Error('missing #root element')
 }
 
-// Before the first paint, so a dark page never flashes light.
-applyAppearance(resolveAppearance(readAppearance(), systemDark.matches()))
+function applyAppearanceBeforeFirstPaint() {
+  applyAppearance(resolveAppearance(readAppearance(), systemDark.matches()))
+}
+applyAppearanceBeforeFirstPaint()
 
 createRoot(root).render(
   <StrictMode>

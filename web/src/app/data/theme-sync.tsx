@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 import { applyTheme, defaultColor, useSettings, useThemePreview } from '@/entities/theme'
 
-// Keeps the document in the saved theme, or in the one being tried in Settings.
 export function ThemeSync() {
   const { data: settings } = useSettings()
   const preview = useThemePreview()

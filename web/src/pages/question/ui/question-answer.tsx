@@ -4,8 +4,6 @@ import { answerLabel } from '@/entities/question'
 import type { Question } from '@/shared/api'
 import { AnswerForm } from './answer-form'
 
-// What a question's page shows besides its body: who must answer and since when, what it blocks,
-// then the answer form while it is open, or the answer given and what it created (T156).
 export function QuestionAnswer({ question }: { question: Question }) {
   const { data: nodes = [] } = useNodes()
   const { data: items = [] } = useItems()

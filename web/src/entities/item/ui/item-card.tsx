@@ -23,9 +23,7 @@ export function ItemCard({
   showNode?: boolean
   aside?: ReactNode
   action?: ReactNode
-  // Who the item waits for and since when, already put into words.
   waiting?: string
-  // The card shown in the preview panel: outlined in the accent color.
   selected?: boolean
 } & HTMLAttributes<HTMLDivElement>) {
   const chips = [

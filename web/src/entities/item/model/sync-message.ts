@@ -5,7 +5,6 @@ export interface SyncMessage {
   text: string
 }
 
-// What to tell after sending one item to monday; `null` when there was nothing to send.
 export function syncMessage(report: SyncReport): SyncMessage | null {
   const step = report.steps[0]
   if (step === undefined || step.action === 'in_step') {

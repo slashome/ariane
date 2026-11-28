@@ -5,8 +5,6 @@ import { useViewCommands } from './use-view-commands'
 import { useSyncCommands } from '@/features/sync-item'
 import { useDebouncedValue, type Command } from '@/shared/lib'
 
-// Every command the palette offers for a text, each list from the slice that owns it: the items, the
-// views, the nodes and the actions, then the items whose body holds the text, from `ariane search`.
 export function usePaletteCommands(text: string): { commands: Command[]; searching: boolean } {
   const { filters } = useItemFilters()
   const settled = useDebouncedValue(text, 200)

@@ -3,9 +3,6 @@ import { Select as SelectPrimitive } from 'radix-ui'
 import type { ReactNode } from 'react'
 import { cn } from '@/shared/lib'
 
-// A select whose list the page draws, unlike NativeSelect, whose list the operating system draws in
-// its own font: use it when the options need their own layout, such as a tree. Keyboard, typeahead
-// and screen-reader roles are Radix's. A value may not be the empty string.
 export function Select({
   label,
   value,
@@ -17,7 +14,6 @@ export function Select({
   label: string
   value: string
   onValueChange: (value: string) => void
-  // What the closed select shows; the selected option's own text otherwise.
   display?: ReactNode
   children: ReactNode
   className?: string
@@ -58,7 +54,6 @@ export function SelectItem({
   className,
 }: {
   value: string
-  // The text typeahead matches and the closed select shows, when `children` is more than text.
   textValue?: string
   children: ReactNode
   className?: string

@@ -1,5 +1,4 @@
-// Header keys the item view already shows in its own fields; any other key is a custom key of the node.
-const shown = new Set([
+const keysShownByItemView = new Set([
   'ariane',
   'node',
   'id',
@@ -26,7 +25,7 @@ const shown = new Set([
 
 export function customEntries(header: Record<string, unknown> | null): [string, string][] {
   return Object.entries(header ?? {})
-    .filter(([key]) => !shown.has(key))
+    .filter(([key]) => !keysShownByItemView.has(key))
     .map(([key, value]) => [key, Array.isArray(value) ? value.join(', ') : typeof value === 'object' ? JSON.stringify(value) : String(value)])
 }
 

@@ -12,7 +12,6 @@ export function isWorkItem(item: Item): boolean {
   return workKinds.includes(item.kind)
 }
 
-// An empty list is no value: the server writes neither.
 function normalized(value: FieldValue | undefined): FieldValue {
   return value === undefined || (Array.isArray(value) && value.length === 0) ? null : value
 }

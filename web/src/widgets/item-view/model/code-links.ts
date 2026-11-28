@@ -3,7 +3,6 @@ export interface CodeLink {
   url: string | null
 }
 
-// `owner/repo:branch` as a link to the branch on GitHub; a repository named `local/…` has no remote.
 export function branchLink(entry: string): CodeLink {
   const separator = entry.indexOf(':')
   if (separator < 0) {
@@ -15,7 +14,6 @@ export function branchLink(entry: string): CodeLink {
   return { label: entry, url }
 }
 
-// A pull request URL shown as `owner/repo#12`, the way GitHub cites it.
 export function pullRequestLink(url: string): CodeLink {
   const match = /^https:\/\/[^/]+\/([^/]+\/[^/]+)\/pull\/(\d+)/.exec(url)
   return { label: match ? `${match[1]}#${match[2]}` : url, url }

@@ -11,13 +11,10 @@ export interface QuestionFilters {
   handle: string
 }
 
-// The questions in scope: by status when asked, and to `handle` only when `mine` is set (T154).
 export function filterQuestions(questions: Question[], { status, mine, handle }: QuestionFilters): Question[] {
   return questions.filter((question) => (status === null || question.status === status) && (!mine || isMine(question, handle)))
 }
 
-// The questions grouped by node, each group in the order `/api/questions` already gives them:
-// open first, then answered, then dropped, by id within (T154).
 export function groupByNode(questions: Question[]): Group<Question>[] {
   return groupBy(questions, (question) => question.node, 'Home', displayNode)
 }

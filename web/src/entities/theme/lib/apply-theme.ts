@@ -1,8 +1,6 @@
 import type { Theme } from '@/shared/api'
 import { faviconHref } from './favicon'
 
-// Puts the theme on the document: the two `--theme-*` variables every color derives from, and the
-// favicon in the primary color.
 export function applyTheme(theme: Theme, document: Document = window.document) {
   const root = document.documentElement
   root.style.setProperty('--theme-primary', theme.primary)

@@ -5,8 +5,6 @@ import type { Item } from '@/shared/api'
 import { Button, Markdown } from '@/shared/ui'
 import { ItemBody } from './item-body'
 
-// The body of an item, read, or edited as Markdown with its rendering beside it. Saving sends the text
-// last read with the new one: a file changed meanwhile is refused, never merged (ADR-0012).
 export function BodyEditor({ item, body, items }: { item: Item; body: string; items: Item[] }) {
   const update = useUpdateItem()
   const [draft, setDraft] = useState<string | null>(null)

@@ -3,8 +3,7 @@ import { ApiError, patchItem, queryKeys, type Item, type ItemChanges, type ItemD
 import { toast } from '@/shared/ui'
 import { followMonday } from './follow-monday'
 
-// The changes a monday ticket follows: the status, and whom it waits for.
-const synced = ['status', 'waiting_for', 'waiting_on']
+const fieldsMondayFollows = ['status', 'waiting_for', 'waiting_on']
 
 export interface ItemUpdate {
   item: Item
@@ -52,7 +51,7 @@ export function useUpdateItem() {
       )
       void queryClient.invalidateQueries({ queryKey: queryKeys.repo })
       void queryClient.invalidateQueries({ queryKey: queryKeys.itemDetails })
-      if (!Object.keys(changes).some((key) => synced.includes(key))) {
+      if (!Object.keys(changes).some((key) => fieldsMondayFollows.includes(key))) {
         return
       }
       followMonday(queryClient, updated)

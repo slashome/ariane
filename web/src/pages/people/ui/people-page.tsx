@@ -14,7 +14,6 @@ import { PersonDialog } from './person-dialog'
 
 type Editing = { directory: Directory; person: PersonEntry | null }
 
-// The two directories the page edits, the current one kept in the URL.
 const tabs = [
   { value: 'people', label: 'People', description: 'Whom items may wait for, declared where a node binds its tracker and shared by everything below it.' },
   { value: 'personas', label: 'Personas', description: 'Whom stories are written for, declared on a node and shared by everything below it.' },
@@ -35,7 +34,6 @@ export function PeoplePage() {
   const { data: items = [] } = useItems()
   const { items: matching } = useFilteredItems(items, { anyNode: true })
   const searching = filters.query.trim() !== ''
-  // With a search, each person keeps only the awaiting items it finds, and people left with none are hidden.
   const shown = useMemo(() => {
     const found = new Set(matching.map((item) => item.reference))
     return directories
@@ -51,7 +49,6 @@ export function PeoplePage() {
   }, [directories, matching, scope, searching])
   const awaited = (list: Directory[]) => list.reduce((sum, directory) => sum + directory.people.reduce((count, person) => count + person.awaited_by.length, 0), 0)
   const total = awaited(directories.filter((directory) => shown.some((entry) => entry.node === directory.node)))
-  // The same scope and search for the personas: with a search, each keeps only the stories it finds.
   const personaDirectories = useMemo(() => {
     const found = new Set(matching.map((item) => item.reference))
     return (personas.data ?? [])

@@ -19,7 +19,6 @@ export function firstStatusOf(workflow: WorkflowStatus[], category: Category): W
   return workflow.find((entry) => entry.category === category) ?? null
 }
 
-// The people an item of `path` may wait for: its node's `[people]`, inherited ones included.
 export function peopleOf(nodes: NodeSummary[], path: string): Record<string, Person> {
   return findNode(nodes, path)?.people ?? {}
 }

@@ -5,8 +5,6 @@ import { cn } from '@/shared/lib'
 
 const plugins = [remarkGfm]
 
-// Renders an item body. `renderLink` decides what a link becomes: a route to another item, an external
-// link, or plain text; without it, links are left to the browser.
 export function Markdown({
   source,
   renderLink,

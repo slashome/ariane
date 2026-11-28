@@ -15,8 +15,6 @@ const reasons: { value: WaitingReason; label: string; hint: string }[] = [
   { value: 'other', label: 'Something else', hint: '' },
 ]
 
-// Asks who an item waits for, and why, before it moves to a waiting status. The people come from its
-// node's directory (`[people]` in node.toml).
 export function WaitingDialog({
   item,
   people,

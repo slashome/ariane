@@ -4,7 +4,6 @@ import { cn } from '@/shared/lib'
 import { Highlight } from '@/shared/ui'
 import type { Entry } from '../model/rank'
 
-// One command of the list: its icon, its title with the words found, an excerpt under it, a hint at the right.
 export function PaletteOption({
   id,
   entry,

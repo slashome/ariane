@@ -22,8 +22,7 @@ import { TasksPage } from '@/pages/tasks'
 import { routes } from '@/shared/config'
 import { AppLayout } from '../layout/app-layout'
 
-// The addresses of the first interface, kept working: they land on their new place with their filters.
-function Moved({ to }: { to: string }) {
+function MovedKeepingSearch({ to }: { to: string }) {
   const { search } = useLocation()
   return <Navigate to={{ pathname: to, search }} replace />
 }
@@ -33,16 +32,16 @@ export const routeTree: RouteObject[] = [
     element: <AppLayout />,
     children: [
       { index: true, element: <DashboardPage /> },
-      { path: 'dashboard', element: <Moved to={routes.home} /> },
-      { path: 'kanban', element: <Moved to={routes.kanban} /> },
-      { path: 'matrix', element: <Moved to={routes.matrix} /> },
-      { path: 'tasks', element: <Moved to={routes.taskList} /> },
+      { path: 'dashboard', element: <MovedKeepingSearch to={routes.home} /> },
+      { path: 'kanban', element: <MovedKeepingSearch to={routes.kanban} /> },
+      { path: 'matrix', element: <MovedKeepingSearch to={routes.matrix} /> },
+      { path: 'tasks', element: <MovedKeepingSearch to={routes.taskList} /> },
       { path: 'tasks/list', element: <TasksPage /> },
       { path: 'tasks/kanban', element: <KanbanPage /> },
       { path: 'tasks/matrix', element: <MatrixPage /> },
       { path: 'tasks/backlog', element: <BacklogPage /> },
       { path: 'tasks/*', element: <ItemPage sectionLabel="Tasks" /> },
-      { path: 'roadmap', element: <Moved to={routes.gantt} /> },
+      { path: 'roadmap', element: <MovedKeepingSearch to={routes.gantt} /> },
       { path: 'roadmap/gantt', element: <GanttPage /> },
       { path: 'roadmap/releases', element: <ReleasesPage /> },
       { path: 'roadmap/settings', element: <RoadmapSettingsPage /> },

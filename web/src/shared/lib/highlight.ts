@@ -1,6 +1,5 @@
 import { fold, foldText } from './fold'
 
-// A range of a text to highlight, `[start, end)` in code points, as `ariane search` gives them.
 export type Range = readonly [number, number]
 
 export interface Segment {
@@ -8,7 +7,6 @@ export interface Segment {
   match: boolean
 }
 
-// Where the terms occur in a text, case and accents ignored: sorted ranges, overlapping ones merged.
 export function highlightRanges(text: string, terms: readonly string[]): Range[] {
   const { text: folded, origin } = fold(text)
   const found: [number, number][] = []
@@ -34,7 +32,6 @@ function merge(ranges: [number, number][]): Range[] {
   return merged
 }
 
-// Cuts a text into the parts to highlight and the parts between them; ranges past the end are clipped.
 export function splitByRanges(text: string, ranges: readonly Range[]): Segment[] {
   const characters = Array.from(text)
   const segments: Segment[] = []

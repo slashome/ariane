@@ -47,8 +47,6 @@ const noneLabels: Record<StoryGrouping, string> = {
   status: 'No status',
 }
 
-// Each story with its tasks — the items whose `parent` is the story — and their progress, grouped.
-// Within a group, stories follow the manual order of their node, tasks too: live stories first, closed ones after.
 export function groupStories(stories: Item[], tasks: Item[], grouping: StoryGrouping, label = (key: string) => key): StoryGroup[] {
   const ordered = sortByManualOrder(
     stories.map((story) => {
