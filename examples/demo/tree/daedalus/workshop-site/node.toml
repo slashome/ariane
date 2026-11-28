@@ -1,0 +1,5 @@
+description = "The portfolio of the workshop, with its commissions and a contact form. Hosted in `daedalus/workshop-site`."
+
+[proxy]
+host = "workshop.local"
+port = 4321

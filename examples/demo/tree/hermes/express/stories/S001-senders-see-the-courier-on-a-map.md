@@ -1,0 +1,13 @@
+---
+ariane: 2
+node: hermes/express
+id: S001
+title: Senders see the courier on a map
+status: in_progress
+personas:
+- 'hermes:sender'
+parent: E001
+created: 2026-10-03
+---
+
+# S001 — Senders see the courier on a map

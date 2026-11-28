@@ -1,0 +1,6 @@
+# Ariane settings, versioned with the content (ADR-0013).
+
+version = 1
+
+[dashboard]
+pinned = ["hermes/express", "daedalus/icarus-wings", "minos/labyrinth", "delphi/oracle-api", "daedalus/talos"]

@@ -1,0 +1,25 @@
+version = 1
+timezone = "Europe/Athens"
+days_off = ["2026-12-24..2027-01-02"]
+
+[node."hermes"]
+focus = 0.7
+blocks = [{ days = "mon-wed", from = "09:00", to = "17:00" }]
+
+[node."minos"]
+focus = 0.8
+blocks = [{ days = "thu", from = "09:00", to = "17:00" }]
+
+[node."delphi"]
+focus = 0.8
+blocks = [{ days = "fri", from = "09:00", to = "13:00" }]
+
+[node."daedalus"]
+focus = 0.9
+blocks = [
+  { days = "tue,thu", from = "20:00", to = "23:00" },
+  { days = "sat", from = "09:00", to = "13:00" },
+]
+
+[node."slashome"]
+blocks = [{ days = "sun", from = "10:00", to = "12:00" }]

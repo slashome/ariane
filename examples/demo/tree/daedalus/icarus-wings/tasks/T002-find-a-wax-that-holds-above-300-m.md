@@ -1,0 +1,19 @@
+---
+ariane: 2
+node: daedalus/icarus-wings
+id: T002
+title: Find a wax that holds above 300 m
+status: blocked
+type: design
+parent: S001
+size: L
+impact: high
+priority: high
+created: 2026-10-09
+refs:
+- R001
+---
+
+# T002 — Find a wax that holds above 300 m
+
+Beeswax softens at 300 m in summer. Nothing moves until a supplier sends a harder blend.
