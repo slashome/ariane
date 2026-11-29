@@ -82,6 +82,7 @@ pub fn get(file: &Path, name: &str) -> Result<String> {
     Ok(match schema_key.name {
         "version" => config.version.to_string(),
         "repo" => config.repo.unwrap_or_default(),
+        "owner" => config.owner.unwrap_or_default(),
         "server.port" => config.server.port.to_string(),
         "server.host" => config.server.host,
         "proxy.port" => config.proxy.port.to_string(),
@@ -307,6 +308,17 @@ mod tests {
         assert_eq!(get(&file, "server.port").unwrap(), "27317");
         assert_eq!(get(&file, "server.host").unwrap(), "ariane.local");
         assert!(get(&file, "server.address").is_err());
+    }
+
+    #[test]
+    fn every_key_of_the_schema_can_be_read_and_the_owner_set() {
+        let (_dir, file) = temp();
+        for key in KEYS {
+            get(&file, key.name).unwrap();
+        }
+        set(&file, "owner", "daedalus").unwrap();
+        assert_eq!(get(&file, "owner").unwrap(), "daedalus");
+        assert!(set(&file, "owner", "Daedalus").is_err());
     }
 
     #[test]
