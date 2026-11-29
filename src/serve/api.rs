@@ -476,6 +476,16 @@ pub async fn settings(Shared(state): Shared<Arc<State>>) -> Response {
     }
 }
 
+/// `GET /api/me`: who uses the interface, the `owner` of the machine's
+/// configuration, read at each request so that `ariane config set owner`
+/// shows without a restart; `null` when it is not declared.
+pub async fn me() -> Response {
+    match crate::config::load(&crate::config::file()) {
+        Ok(loaded) => Json(serde_json::json!({ "owner": loaded.config.owner })).into_response(),
+        Err(failure) => error(StatusCode::INTERNAL_SERVER_ERROR, &format!("{failure:#}")),
+    }
+}
+
 /// `GET /api/calendar`: the personal work calendar, as `ariane calendar
 /// --json`: the file read, whether it exists, its valid part and its problems.
 pub async fn calendar(Shared(state): Shared<Arc<State>>) -> Response {

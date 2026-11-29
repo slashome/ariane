@@ -8,7 +8,7 @@ export type StatusFilter = 'open' | 'answered' | 'dropped'
 export interface QuestionFilters {
   status: StatusFilter | null
   mine: boolean
-  handle: string
+  handle: string | null
 }
 
 export function filterQuestions(questions: Question[], { status, mine, handle }: QuestionFilters): Question[] {

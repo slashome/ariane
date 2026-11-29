@@ -160,6 +160,7 @@ pub fn router(state: Arc<State>) -> Router {
         .route("/api/show", get(api::show))
         .route("/api/dashboard", get(api::dashboard).put(api::pin))
         .route("/api/settings", get(api::settings))
+        .route("/api/me", get(api::me))
         .route("/api/settings/theme", put(api::theme))
         .route(
             "/api/calendar",
@@ -782,6 +783,14 @@ mod tests {
         let (status, body) = send(&repo, "PUT", "/api/settings/theme", bad).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
         assert!(body["error"].as_str().unwrap().contains("red"));
+    }
+
+    #[tokio::test]
+    async fn who_uses_the_interface_is_served_even_when_undeclared() {
+        let repo = sample();
+        let (status, body, _) = get(&repo, "/api/me").await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(json(&body).as_object().unwrap().contains_key("owner"));
     }
 
     #[tokio::test]

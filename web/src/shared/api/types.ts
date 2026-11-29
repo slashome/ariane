@@ -524,6 +524,10 @@ export interface Theme {
   secondary: string
 }
 
+export interface Me {
+  owner: string | null
+}
+
 export interface Settings {
   version: number
   theme: Theme

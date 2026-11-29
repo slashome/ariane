@@ -37,11 +37,11 @@ const pages = [
 
 function binary() {
   if (process.env.ARIANE_BIN) return process.env.ARIANE_BIN
-  for (const profile of ['release', 'debug']) {
-    const built = join(repository, 'target', profile, 'ariane')
-    if (existsSync(built)) return built
-  }
-  return 'ariane'
+  const built = ['release', 'debug']
+    .map((profile) => join(repository, 'target', profile, 'ariane'))
+    .filter((path) => existsSync(path))
+    .sort((left, right) => statSync(right).mtimeMs - statSync(left).mtimeMs)
+  return built[0] ?? 'ariane'
 }
 
 function shiftDates(directory, days) {
@@ -85,7 +85,7 @@ function prepare(workspace) {
   git('-c', 'commit.gpgsign=false', 'commit', '--quiet', '--no-verify', '--message', 'The workshop of Daedalus')
   const config = join(workspace, 'config')
   mkdirSync(join(config, 'ariane'), { recursive: true })
-  writeFileSync(join(config, 'ariane/config.toml'), `[proxy]\nport = ${proxyPort}\n`)
+  writeFileSync(join(config, 'ariane/config.toml'), `owner = "daedalus"\n\n[proxy]\nport = ${proxyPort}\n`)
   return { content, config }
 }
 
@@ -127,8 +127,8 @@ async function capture(browser, theme) {
   const page = await context.newPage()
   const shots = {}
   for (const [name, path] of pages) {
-    await page.goto(`http://127.0.0.1:${port}${path}`, { waitUntil: 'load' })
-    await page.waitForTimeout(1200)
+    await page.goto(`http://127.0.0.1:${port}${path}`, { waitUntil: 'networkidle' })
+    await page.waitForTimeout(800)
     shots[name] = await page.screenshot()
     await toWebp(browser, shots[name], join(output, `${name}-${theme}.webp`))
   }

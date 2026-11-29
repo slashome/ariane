@@ -42,6 +42,8 @@ pub enum Kind {
     Port,
     /// A host name, such as `ariane.local`: lowercase labels separated by dots.
     Host,
+    /// A person's handle, as declared under `[people]`: `^[a-z][a-z0-9-]*$`.
+    Handle,
 }
 
 /// One key of the configuration file.
@@ -64,7 +66,7 @@ pub struct Key {
 }
 
 /// Every key the configuration knows, in the order of the example file.
-pub const KEYS: [Key; 5] = [
+pub const KEYS: [Key; 6] = [
     Key {
         name: "version",
         kind: Kind::Version,
@@ -79,6 +81,14 @@ pub const KEYS: [Key; 5] = [
         default: None,
         example: Some("\"~/path/to/_ariane\""),
         doc: "The content repository, used when the current directory leads to none.",
+        settable: true,
+    },
+    Key {
+        name: "owner",
+        kind: Kind::Handle,
+        default: None,
+        example: Some("\"slashome\""),
+        doc: "Who uses the interface on this machine, a handle declared under `[people]`: the questions asked to them are theirs.",
         settable: true,
     },
     Key {
@@ -116,6 +126,8 @@ pub struct Config {
     pub version: i64,
     /// See [`KEYS`]: `repo`, exactly as written in the file.
     pub repo: Option<String>,
+    /// See [`KEYS`]: `owner`.
+    pub owner: Option<String>,
     /// The `[server]` table.
     pub server: Server,
     /// The `[proxy]` table.
@@ -145,6 +157,7 @@ impl Default for Config {
         Config {
             version: VERSION,
             repo: None,
+            owner: None,
             server: Server::default(),
             proxy: Proxy::default(),
         }
@@ -245,6 +258,11 @@ pub fn parse(text: &str) -> Result<Loaded> {
     }
     if config.proxy.port == 0 {
         bail!("`proxy.port` must be between 1 and 65535");
+    }
+    if let Some(owner) = &config.owner
+        && !crate::people::is_handle(owner)
+    {
+        bail!("`owner` must be a handle such as `slashome`, not `{owner}`");
     }
     if !is_host(&config.server.host) {
         bail!(
@@ -417,6 +435,21 @@ mod tests {
         assert!(parse("[server]\nport = 0\n").is_err());
         assert!(parse("[server]\nhost = \"Ariane Local\"\n").is_err());
         assert!(parse("[proxy]\nport = 0\n").is_err());
+    }
+
+    #[test]
+    fn the_owner_is_a_handle() {
+        assert_eq!(
+            parse("owner = \"daedalus\"\n")
+                .unwrap()
+                .config
+                .owner
+                .as_deref(),
+            Some("daedalus")
+        );
+        assert_eq!(parse("").unwrap().config.owner, None);
+        assert!(parse("owner = \"Daedalus\"\n").is_err());
+        assert!(parse("owner = \"\"\n").is_err());
     }
 
     #[test]

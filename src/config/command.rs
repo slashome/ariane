@@ -216,6 +216,13 @@ fn parse_value(kind: Kind, raw: &str) -> Result<Value> {
             }
             Ok(Value::from(i64::from(port)))
         }
+        Kind::Handle => {
+            let handle = raw.trim();
+            if !crate::people::is_handle(handle) {
+                bail!("`{raw}` is not a handle such as `slashome`");
+            }
+            Ok(Value::from(handle))
+        }
         Kind::Host => {
             let host = raw.trim();
             if !is_host(host) {

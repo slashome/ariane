@@ -19,6 +19,9 @@ use crate::cli::DemoArgs;
 #[folder = "examples/demo"]
 struct Demo;
 
+/// The person the demo is the workshop of, who uses its interface.
+const OWNER: &str = "daedalus";
+
 /// The author and committer of the demo's single commit.
 const IDENTITY: [(&str, &str); 4] = [
     ("GIT_AUTHOR_NAME", "Ariane demo"),
@@ -38,7 +41,10 @@ pub fn run(args: &DemoArgs) -> Result<ExitCode> {
         .prefix("ariane-demo-")
         .tempdir()
         .context("creating the demo's temporary directory")?;
-    crate::config::override_file(directory.path().join("config.toml"))?;
+    let config = directory.path().join("config.toml");
+    std::fs::write(&config, format!("owner = \"{OWNER}\"\n"))
+        .with_context(|| format!("writing {}", config.display()))?;
+    crate::config::override_file(config)?;
     let root = directory.path().join("content");
     write(&root)?;
     let tree = crate::tree::Tree::load(&root)?;

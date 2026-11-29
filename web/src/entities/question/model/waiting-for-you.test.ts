@@ -9,6 +9,11 @@ describe('waitingForYou', () => {
     expect(waitingForYou([mine, other, answered], 'slashome').map((question) => question.id)).toEqual(['Q1'])
   })
 
+  it('keeps nothing when nobody declared who uses the interface', () => {
+    const question = makeQuestion({ id: 'Q1', asked_to: ['slashome'] })
+    expect(waitingForYou([question], null)).toEqual([])
+  })
+
   it('puts the question blocking the most items first, the oldest first among ties', () => {
     const fewBlocked = makeQuestion({ id: 'Q1', created: '2026-11-20', blocks: ['p#T1'] })
     const manyBlocked = makeQuestion({ id: 'Q2', created: '2026-11-25', blocks: ['p#T2', 'p#T3'] })

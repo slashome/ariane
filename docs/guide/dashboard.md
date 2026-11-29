@@ -9,7 +9,7 @@ The home screen: the nodes you pinned, each with its progress, quick wins and bl
 
 ## What it shows
 
-- **Waiting for your answer**, above the cards, when at least one open question is asked to you: its title, how many items it blocks, and its age in days. It does not show when there is none.
+- **Waiting for your answer**, above the cards, when at least one open question is asked to you: its title, how many items it blocks, and its age in days. It does not show when there is none. *You* are the `owner` of the machine's configuration (`ariane config set owner <handle>`); until it is declared, the panel says how to declare it. The demo declares `daedalus`.
 - One card per pinned node: its path (`daedalus/talos`), its live item count and the date of its last movement, a collapsible **About** with the node's description, a bar of its items by status category, and two short lists — **Quick wins** (size XS or S, impact high, not closed) and **Blockers** (category blocked) — three each.
 - A placeholder, instead of cards, when nothing is pinned yet.
 
@@ -31,7 +31,7 @@ ariane settings --repo <path>
 ariane settings --repo <path> set dashboard.pinned hermes/express,daedalus/talos
 ```
 
-The questions behind "Waiting for your answer" are `ariane questions --all --asked-to <handle> --status open`. On the demo, asked to `slashome`, there are none — which is why the panel is absent from the screenshot above.
+The questions behind "Waiting for your answer" are `ariane questions --all --asked-to <handle> --status open`. On the demo, `ariane questions --all --asked-to daedalus --status open` gives the question Minos asks about the labyrinth's floor.
 
 ## See also
 
