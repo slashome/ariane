@@ -1,0 +1,42 @@
+# Dashboard
+
+The home screen: the nodes you pinned, each with its progress, quick wins and blockers, and the questions waiting for your answer.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../images/dashboard-dark.webp">
+  <img alt="The dashboard: pinned nodes with their progress, quick wins and blockers" src="../images/dashboard-light.webp">
+</picture>
+
+## What it shows
+
+- **Waiting for your answer**, above the cards, when at least one open question is asked to you: its title, how many items it blocks, and its age in days. It does not show when there is none.
+- One card per pinned node: its path (`daedalus/talos`), its live item count and the date of its last movement, a collapsible **About** with the node's description, a bar of its items by status category, and two short lists — **Quick wins** (size XS or S, impact high, not closed) and **Blockers** (category blocked) — three each.
+- A placeholder, instead of cards, when nothing is pinned yet.
+
+## What you can do
+
+- Click a card's node path to open that node's task list.
+- Open **About** to read the node's description.
+- Click **Edit** to drag cards into a new order, pick a node from "Pin a node…" and **Pin** it, remove a pinned card from its toolbar, then **Save** or **Cancel**.
+
+## From the command line
+
+The pinned nodes live in the content's own settings:
+
+```sh
+ariane demo
+# ariane demo: the workshop of Daedalus, written to <path>; it is removed when the demo stops
+ariane settings --repo <path>
+#   dashboard.pinned  hermes/express, daedalus/icarus-wings, minos/labyrinth, delphi/oracle-api, daedalus/talos
+ariane settings --repo <path> set dashboard.pinned hermes/express,daedalus/talos
+```
+
+The questions behind "Waiting for your answer" are `ariane questions --all --asked-to <handle> --status open`. On the demo, asked to `slashome`, there are none — which is why the panel is absent from the screenshot above.
+
+## See also
+
+- [Task list](task-list.md), [Kanban](kanban.md), [Size × impact](size-impact.md), [Backlog](backlog.md) — the screens a card's node path opens.
+- [Questions](questions.md) — the full list the "Waiting for your answer" panel summarises.
+- [Settings](settings.md) — pin and unpin nodes, change the theme.
+- [SPEC.md §1.3](../../SPEC.md) — `size`, `impact` and the quick-win rule.
+- [ADR-0031](../adr/0031-record-pending-decisions-as-questions.md) — why a pending decision is a question, not a task.
