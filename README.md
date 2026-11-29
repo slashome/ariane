@@ -13,6 +13,11 @@
 
 **Ariane** is a file-based, hierarchical project management method, built to be read and operated by AI agents as much as by humans.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.webp">
+  <img alt="The Kanban of a node in front of its Gantt, in the Ariane interface" src="docs/images/hero-light.webp">
+</picture>
+
 Your plans, stories, tasks and decisions are Markdown files in **one private git repository** — your content repository — organized as a tree that mirrors your projects: home, then projects, then repositories, as deep as you need. Each item carries a small versioned header (status, size, impact, parent…) that tools can read. The `ariane` binary validates that tree, serves an interface over it, and keeps it in step with an external tracker.
 
 ## Getting started
@@ -32,7 +37,15 @@ ariane --version
 
 `make` alone lists every target.
 
-### 2. Create your content repository
+### 2. Try the demo
+
+```sh
+ariane demo --open    # http://127.0.0.1:27318
+```
+
+It serves a fictional content repository — the workshop of Daedalus, an independent developer, with his own projects, three clients and contributions to public tools — from a temporary directory that is removed when you stop it with Ctrl-C. Click around, drag cards, answer questions: nothing you change survives, and nothing of your machine is touched. The [guide](docs/guide/README.md) walks through every screen on it.
+
+### 3. Create your content repository
 
 A content repository is a git repository with a `tree/` directory at its root. `tree/` is your home node; every directory below it is a node.
 
@@ -47,7 +60,7 @@ Tell Ariane where it lives, so that every command finds it from any directory:
 ariane config init --repo ~/_ariane
 ```
 
-### 3. Write a first item
+### 4. Write a first item
 
 An item is a Markdown file whose name starts with its id. Its kind comes from its directory (`tasks/`, `stories/`, `epics/`, `reflexions/`, `ressources/`):
 
@@ -72,7 +85,7 @@ cd ~/_ariane && git add -A && git commit -m "First item"
 
 `ariane schema` prints every header key; [SPEC.md](SPEC.md) defines them, and what a `node.toml` adds to a node (a description, a status workflow, people, personas).
 
-### 4. Open the interface
+### 5. Open the interface
 
 ```sh
 ariane serve --open   # http://127.0.0.1:27317
@@ -80,7 +93,7 @@ ariane serve --open   # http://127.0.0.1:27317
 
 To keep it running in the background, at login and after a crash: `ariane service install`.
 
-### 5. Work from your repositories (optional)
+### 6. Work from your repositories (optional)
 
 A node is **materialized** in the repository it describes by a symlink named `_ariane`. Ignore that name once, in your global git excludes, so that it never shows up in a team's repository:
 
@@ -104,6 +117,60 @@ From `~/code/my-app`, every command is then scoped to that node.
 - **Branches and pull requests on their item.** With the Claude Code hook, the branches and pull requests created while working on an item are recorded in it.
 - **Local names for your dev servers.** `ariane proxy` serves the interface at `http://ariane.local`, and each node's dev server at its own name — several names when a node runs several servers (`[[proxy]]`).
 - **An agent.** [Ariane](agents/ariane/AGENT.md), the guide, answers "where are we, what's next" from the tree and operates the lifecycle. Its Claude Code adapter is in [`adapters/claude/`](adapters/claude/).
+
+<details>
+<summary><strong>See the interface</strong></summary>
+
+<table>
+<tr>
+<td width="50%">
+
+**[Dashboard](docs/guide/dashboard.md)**
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.webp">
+  <img alt="The dashboard: pinned nodes with their progress, quick wins and blockers" src="docs/images/dashboard-light.webp">
+</picture>
+
+</td>
+<td width="50%">
+
+**[Gantt](docs/guide/gantt.md)**
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/gantt-dark.webp">
+  <img alt="The Gantt of a node: releases, epics, stories and tasks on the dates of the forecast" src="docs/images/gantt-light.webp">
+</picture>
+
+</td>
+</tr>
+<tr>
+<td width="50%">
+
+**[Questions](docs/guide/questions.md)**
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/questions-dark.webp">
+  <img alt="The questions waiting for an answer, with their options and what they block" src="docs/images/questions-light.webp">
+</picture>
+
+</td>
+<td width="50%">
+
+**[Size × impact](docs/guide/size-impact.md)**
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/size-impact-dark.webp">
+  <img alt="The size × impact matrix of a node" src="docs/images/size-impact-light.webp">
+</picture>
+
+</td>
+</tr>
+</table>
+
+Every screen, with what it shows and what you can do on it: [the guide](docs/guide/README.md).
+
+</details>
 
 ## Commands
 
@@ -149,6 +216,7 @@ flowchart LR
 
 ## Learn more
 
+- [docs/guide/](docs/guide/README.md) — every screen of the interface, on the demo.
 - [SPEC.md](SPEC.md) — the item header and `node.toml`, normatively.
 - [docs/adr/](docs/adr/) — every design decision, with the alternatives rejected and why.
 - [PLAN.md](PLAN.md) — the founding plan; the ADRs supersede parts of it.
