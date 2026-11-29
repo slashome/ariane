@@ -13,6 +13,7 @@ export const queryKeys = {
   diffs: ['diff'],
   dashboard: ['dashboard'],
   settings: ['settings'],
+  me: ['me'],
   people: ['people'],
   personas: ['personas'],
   proxy: ['proxy'],

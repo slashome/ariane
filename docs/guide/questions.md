@@ -10,7 +10,7 @@ A question is a decision put to someone — whom it's asked to, its options and 
 ## What it shows
 
 - Questions grouped by node, open ones first within each group; a header line "N open, M in scope".
-- A segmented filter — **open / answered / dropped** — and a **Mine** switch that keeps only the questions asked to you.
+- A segmented filter — **open / answered / dropped** — and a **Mine** switch that keeps only the questions asked to you — the `owner` of the machine's configuration, `ariane config set owner <handle>`; the switch is disabled until it is declared.
 - Per row: the title (linking to its detail page), a status badge, the node (when out of scope), "Part of <story/epic>" when it names one in `parent`, "Asked to <names>", its age in days since `created`, a red **blocks N item(s)** badge when something depends on it, and — for an open question — "Recommends: <label>"; for an answered one, "Answered: <label>".
 - The empty state: "A question is a decision put to someone, created with `ariane ask` or an agent's questionnaire" — the interface never creates a question, only answers or drops one.
 - The dashboard's **Waiting for your answer** panel reuses the same data for one person: the open questions asked to you, across every node, sorted by how many items they block, then by age; it shows nothing when none are asked to you.

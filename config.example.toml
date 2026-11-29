@@ -7,6 +7,9 @@ version = 1
 # The content repository, used when the current directory leads to none.
 # repo = "~/path/to/ariane-content"
 
+# Who uses the interface on this machine, a handle declared under `[people]`: the questions asked to them are theirs.
+# owner = "slashome"
+
 [server]
 # Port `ariane serve` listens on, on 127.0.0.1 only. `--port` overrides it.
 port = 27317

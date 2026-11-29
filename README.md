@@ -58,6 +58,7 @@ Tell Ariane where it lives, so that every command finds it from any directory:
 
 ```sh
 ariane config init --repo ~/ariane-content
+ariane config set owner me   # the handle the questions asked to you name
 ```
 
 ### 4. Write a first item

@@ -1,10 +1,9 @@
 import { CircleHelp } from 'lucide-react'
 import { useMemo } from 'react'
 import { indexByReference, useItems } from '@/entities/item'
-import { useQuestions } from '@/entities/question'
+import { useOwner, useQuestions } from '@/entities/question'
 import { inScope, useItemFilters } from '@/features/filter-items'
 import type { Question } from '@/shared/api'
-import { ownerHandle } from '@/shared/config'
 import { useSearchParam } from '@/shared/lib'
 import { EmptyState, ErrorState, LoadingState, PageHeader, Segmented, Switch } from '@/shared/ui'
 import { filterQuestions, groupByNode, type StatusFilter } from '../model/questions'
@@ -14,6 +13,7 @@ const statuses: StatusFilter[] = ['open', 'answered', 'dropped']
 
 export function QuestionsPage() {
   const { data: questions = [], isPending, error } = useQuestions()
+  const owner = useOwner()
   const { data: items = [] } = useItems()
   const { filters } = useItemFilters()
   const [status, setStatus] = useSearchParam('status')
@@ -28,9 +28,9 @@ export function QuestionsPage() {
       filterQuestions(scoped, {
         status: isStatus(status) ? status : null,
         mine: mine === '1',
-        handle: ownerHandle,
+        handle: owner,
       }),
-    [scoped, status, mine],
+    [scoped, status, mine, owner],
   )
   const groups = useMemo(() => groupByNode(filtered), [filtered])
   const byReference = useMemo(() => indexByReference(items), [items])
@@ -44,9 +44,17 @@ export function QuestionsPage() {
         actions={
           <>
             <Segmented label="Status" values={statuses} value={isStatus(status) ? status : null} onChange={setStatus} />
-            <label className="flex items-center gap-2 text-sm text-muted-foreground">
+            <label
+              className="flex items-center gap-2 text-sm text-muted-foreground"
+              title={owner === null ? 'Declare who you are: ariane config set owner <handle>' : undefined}
+            >
               Mine
-              <Switch checked={mine === '1'} onCheckedChange={(checked) => setMine(checked ? '1' : null)} aria-label="Only the questions asked to me" />
+              <Switch
+                checked={owner !== null && mine === '1'}
+                disabled={owner === null}
+                onCheckedChange={(checked) => setMine(checked ? '1' : null)}
+                aria-label="Only the questions asked to me"
+              />
             </label>
           </>
         }

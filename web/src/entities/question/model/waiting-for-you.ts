@@ -2,7 +2,7 @@ import type { Question } from '@/shared/api'
 import { daysSince, today } from './age'
 import { isMine } from './mine'
 
-export function waitingForYou(questions: Question[], handle: string, on: string = today()): Question[] {
+export function waitingForYou(questions: Question[], handle: string | null, on: string = today()): Question[] {
   return questions
     .filter((question) => question.status === 'open' && isMine(question, handle))
     .sort((left, right) => {

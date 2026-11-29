@@ -37,6 +37,7 @@ import type {
   ReleaseClosing,
   ReleaseList,
   Roadmap,
+  Me,
   Settings,
   SyncReport,
   Theme,
@@ -128,6 +129,7 @@ export const removePersona = (persona: Pick<PersonaChange, 'node' | 'id'>) => re
 export const findMondayUsers = (account: string, q: string) =>
   request<MondayUser[]>('GET', `/api/monday/users?${new URLSearchParams({ account, q }).toString()}`)
 export const syncMonday = (path: string) => request<SyncReport>('POST', '/api/sync/monday', { path })
+export const fetchMe = () => request<Me>('GET', '/api/me')
 export const fetchSettings = () => request<Settings>('GET', '/api/settings')
 export const saveTheme = (theme: Theme) => request<Settings>('PUT', '/api/settings/theme', theme)
 export const commitChanges = (message: string) => request<CommitResult>('POST', '/api/commit', { message })

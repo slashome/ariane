@@ -1,12 +1,26 @@
 import { CircleHelp } from 'lucide-react'
 import { daysBetween, ItemLink, today } from '@/entities/item'
-import { useQuestions, waitingForYou } from '@/entities/question'
-import { ownerHandle } from '@/shared/config'
+import { useOwner, useQuestions, waitingForYou } from '@/entities/question'
 import { Badge } from '@/shared/ui'
 
 export function WaitingForYouPanel() {
   const { data: questions = [] } = useQuestions()
-  const waiting = waitingForYou(questions, ownerHandle)
+  const owner = useOwner()
+  const waiting = waitingForYou(questions, owner)
+
+  if (owner === null && questions.some((question) => question.status === 'open')) {
+    return (
+      <section aria-labelledby="waiting-for-you" className="rounded-lg border border-violet-500/40 bg-violet-500/5 p-4 text-sm">
+        <h2 id="waiting-for-you" className="mb-1 flex items-center gap-2 font-semibold">
+          <CircleHelp className="size-4" aria-hidden />
+          Waiting for your answer
+        </h2>
+        <p className="text-muted-foreground">
+          Declare who you are to see the questions asked to you: <code>ariane config set owner &lt;handle&gt;</code>.
+        </p>
+      </section>
+    )
+  }
 
   if (waiting.length === 0) {
     return null
