@@ -1,6 +1,7 @@
 //! End-to-end tests of the demo content repository, `examples/demo/`
-//! (ADR-0032): it is healthy, and it uses every status category, item kind,
-//! header key and `node.toml` feature at least once in its tree.
+//! (ADR-0032): it is healthy, it uses every status category, item kind,
+//! header key and `node.toml` feature at least once in its tree, and every
+//! read command answers in JSON on every node, item and release of it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -111,11 +112,8 @@ fn category(
 
 #[test]
 fn the_demo_is_healthy_even_strictly() {
-    let directory = tempfile::tempdir().unwrap();
+    let (_directory, root) = demo_repository();
     let config = tempfile::tempdir().unwrap();
-    let root = directory.path().join("demo");
-    copy(&demo(), &root);
-    std::fs::create_dir(root.join(".git")).unwrap();
 
     let output = ariane(
         config.path(),
@@ -276,4 +274,101 @@ fn the_demo_uses_every_feature_of_node_toml_and_the_calendar() {
     }));
     assert!(demo().join("calendar.toml").is_file());
     assert!(demo().join("settings.toml").is_file());
+}
+
+/// The demo copied into a temporary directory that `ariane` takes for a
+/// content repository.
+fn demo_repository() -> (tempfile::TempDir, PathBuf) {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("demo");
+    copy(&demo(), &root);
+    std::fs::create_dir(root.join(".git")).unwrap();
+    (directory, root)
+}
+
+#[test]
+fn every_read_command_answers_in_json_on_every_node_item_and_release() {
+    let (_directory, root) = demo_repository();
+    let config = tempfile::tempdir().unwrap();
+    let repo = root.to_str().unwrap().to_string();
+    let tree = demo().join("tree");
+    let mut nodes = BTreeSet::new();
+    let mut references = BTreeSet::new();
+    for file in files(&tree, ".md") {
+        let header = header(&file);
+        let node = header["node"].as_str().unwrap().to_string();
+        references.insert(format!("{node}#{}", header["id"].as_str().unwrap()));
+        nodes.insert(node);
+    }
+    let mut releases = Vec::new();
+    for file in files(&tree, "node.toml") {
+        let node = file
+            .parent()
+            .unwrap()
+            .strip_prefix(&tree)
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        let table: toml::Table = std::fs::read_to_string(&file).unwrap().parse().unwrap();
+        for release in table
+            .get("release")
+            .and_then(toml::Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            releases.push((node.clone(), release["name"].as_str().unwrap().to_string()));
+        }
+        nodes.insert(node);
+    }
+
+    let mut commands: Vec<Vec<String>> = [
+        vec!["tasks", "--all"],
+        vec!["questions", "--all"],
+        vec!["doctor", "--all"],
+        vec!["search", "--all", "café"],
+        vec!["search", "--all", "Μῆνιν"],
+        vec!["people"],
+        vec!["settings"],
+        vec!["calendar"],
+    ]
+    .iter()
+    .map(|command| command.iter().map(ToString::to_string).collect())
+    .collect();
+    for node in &nodes {
+        for command in ["roadmap", "calendar", "estimates", "questions"] {
+            commands.push(vec![command.to_string(), node.clone()]);
+        }
+    }
+    for reference in &references {
+        commands.push(vec!["show".to_string(), reference.clone()]);
+    }
+    for (node, name) in &releases {
+        commands.push(vec![
+            "release".into(),
+            "changelog".into(),
+            node.clone(),
+            name.clone(),
+        ]);
+    }
+
+    let failures: Vec<String> = commands
+        .iter()
+        .filter_map(|command| {
+            let mut arguments: Vec<&str> = command.iter().map(String::as_str).collect();
+            arguments.extend(["--json", "--repo", &repo]);
+            let output = ariane(config.path(), &arguments);
+            let parsed = serde_json::from_slice::<serde_json::Value>(&output.stdout);
+            (!output.status.success() || parsed.is_err()).then(|| {
+                format!(
+                    "ariane {}: {}{}",
+                    command.join(" "),
+                    output.status,
+                    String::from_utf8_lossy(&output.stderr)
+                )
+            })
+        })
+        .collect();
+
+    assert!(commands.len() > 150, "{} commands only", commands.len());
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
