@@ -1,32 +1,7 @@
 import { Trash2 } from 'lucide-react'
 import { cn } from '@/shared/lib'
-import { NativeSelect } from '@/shared/ui'
-import {
-  dayMinutes,
-  formatHours,
-  formatTime,
-  replaced,
-  snapMinutes,
-  toggledDay,
-  weekdays,
-  weeklyHours,
-  type Block,
-} from '../model/week-grid'
-
-const halfHours = Array.from({ length: dayMinutes / snapMinutes + 1 }, (_, index) => index * snapMinutes)
-
-function TimeSelect({ label, value, choices, onChange }: { label: string; value: number; choices: number[]; onChange: (minute: number) => void }) {
-  const options = choices.includes(value) ? choices : [...choices, value].sort((a, b) => a - b)
-  return (
-    <NativeSelect aria-label={label} value={value} onChange={(event) => onChange(Number(event.target.value))} className="h-7 w-24 font-mono text-xs">
-      {options.map((minute) => (
-        <option key={minute} value={minute}>
-          {formatTime(minute)}
-        </option>
-      ))}
-    </NativeSelect>
-  )
-}
+import { formatHours, replaced, toggledDay, weekdays, weeklyHours, type Block } from '../model/week-grid'
+import { halfHours, TimeSelect } from './time-select'
 
 export function BlockList({
   blocks,

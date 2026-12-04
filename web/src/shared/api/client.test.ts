@@ -116,6 +116,7 @@ const overview: CalendarOverview = {
     version: 1,
     timezone: 'Europe/Paris',
     days_off: [],
+    busy: [],
     nodes: {
       p: {
         focus: 0.5,

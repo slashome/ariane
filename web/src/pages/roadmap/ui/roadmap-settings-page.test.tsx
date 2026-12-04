@@ -20,6 +20,7 @@ const withCalendar: CalendarOverview = {
     version: 1,
     timezone: 'Europe/Paris',
     days_off: [],
+    busy: [],
     nodes: {
       hermes: {
         focus: 0.6,
@@ -197,6 +198,39 @@ describe('the roadmap settings', () => {
     expect(within(blocks).getAllByRole('listitem')[1]?.dataset.refused).toBe('true')
     expect(screen.getByRole('region', { name: 'Unsaved calendar' })).toBeInTheDocument()
     expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('takes the busy slots off the week, and saves them for every node', async () => {
+    const choir = { days: 'sat', weekdays: ['sat'], from: '10:00', to: '12:00', label: 'Choir', every: 2, since: '2026-12-12', hours: 1 }
+    const calendar = withCalendar.calendar
+    if (calendar === null) {
+      throw new Error('the sample has a calendar')
+    }
+    const busy = { ...withCalendar, calendar: { ...calendar, busy: [choir] } }
+    const { fetch } = renderAt('/roadmap/settings?node=daedalus/talos', busy)
+    expect(await screen.findByTestId('focus-summary')).toHaveTextContent('9 h of blocks − 1 h busy on average × 1 = 8 h of focused work per week')
+    const slots = screen.getByRole('list', { name: 'Busy slots' })
+    expect(within(slots).getByRole('textbox', { name: 'Label of busy slot 1' })).toHaveValue('Choir')
+    await userEvent.click(screen.getByRole('button', { name: 'Add a busy slot' }))
+    await userEvent.click(within(screen.getByRole('group', { name: 'Days of busy slot 2' })).getByRole('button', { name: 'tu' }))
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Weeks between two busy slot 2' }), { target: { value: '2' } })
+    expect(screen.getByText('Every 2 weeks needs a start date, to know which weeks')).toBeInTheDocument()
+    const bar = screen.getByRole('region', { name: 'Unsaved calendar' })
+    expect(within(bar).getByRole('button', { name: 'Save' })).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('First day of busy slot 2'), { target: { value: '2026-12-08' } })
+    await userEvent.type(screen.getByRole('textbox', { name: 'Label of busy slot 2' }), 'Lyre')
+    expect(screen.getByTestId('focus-summary')).toHaveTextContent('9 h of blocks − 2 h busy on average × 1 = 7 h')
+    await userEvent.click(within(screen.getByRole('region', { name: 'Unsaved calendar' })).getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(sent(fetch, 'PATCH', '/api/calendar')).toEqual([
+        {
+          busy: [
+            { days: 'sat', from: '10:00', to: '12:00', label: 'Choir', every: 2, since: '2026-12-12' },
+            { days: 'mon,tue', from: '19:00', to: '22:00', label: 'Lyre', every: 2, since: '2026-12-08' },
+          ],
+        },
+      ]),
+    )
   })
 
   it('shows where each estimate comes from, writes this node and resets its own keys', async () => {
