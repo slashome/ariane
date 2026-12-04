@@ -649,6 +649,47 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn nodes_carry_the_columns_of_their_matrix_in_weeks_of_their_carrier() {
+        let repo = sample();
+        let columns = |nodes: &serde_json::Value, path: &str| {
+            nodes
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|node| node["path"] == path)
+                .unwrap()["matrix"]
+                .clone()
+        };
+        let (_, body, _) = get(&repo, "/api/nodes").await;
+        let matrix = columns(&json(&body), "p");
+        assert_eq!(
+            (&matrix["carrier"], &matrix["week_hours"]),
+            (&serde_json::Value::Null, &serde_json::json!(40.0))
+        );
+        assert_eq!(matrix["columns"][3]["hours"], 520.0);
+        std::fs::write(
+            repo.root().join("calendar.toml"),
+            "version = 1\ntimezone = \"Europe/Paris\"\n[node.\"p\"]\nfocus = 0.5\nblocks = [{ days = \"mon-fri\", from = \"09:00\", to = \"17:00\" }]\n",
+        )
+        .unwrap();
+        let (_, body, _) = get(&repo, "/api/nodes").await;
+        let matrix = columns(&json(&body), "p");
+        assert_eq!(matrix["carrier"], "p");
+        assert_eq!(matrix["week_hours"], 20.0);
+        assert_eq!(matrix["quick_win_columns"], 2);
+        assert_eq!(
+            matrix["columns"],
+            serde_json::json!([
+                {"label": "≤ 1 week", "weeks": 1, "hours": 20.0},
+                {"label": "≤ 2 weeks", "weeks": 2, "hours": 40.0},
+                {"label": "≤ 1 month", "weeks": 4, "hours": 80.0},
+                {"label": "≤ 1 quarter", "weeks": 13, "hours": 260.0},
+                {"label": "more", "weeks": null, "hours": null},
+            ])
+        );
+    }
+
+    #[tokio::test]
     async fn schema_is_the_same_json_as_the_schema_command() {
         let repo = sample();
         let (status, body, _) = get(&repo, "/api/schema").await;

@@ -195,8 +195,10 @@ pub async fn show(Shared(state): Shared<Arc<State>>, Query(query): Query<ShowQue
 
 /// `GET /api/nodes`: every node with its own `description`, its item count, effective
 /// workflow, releases in delivery order (`[[release]]`, inherited, `null` when none applies) and the node that declares them, what sizes cost (`[estimates]`, inherited key by key) and the node each key comes from (`estimates_from`, `null` for the value of ADR-0025), people (`[people]`, inherited), personas (`[personas]`, inherited) and tracker binding (after `node.toml` inheritance, ADR-0008 and
-/// ADR-0011) and the date of its latest commit, computed when the tree was
-/// loaded. The tracker is the raw `[tracker]` table, or `null`.
+/// ADR-0011), the date of its latest commit, computed when the tree was
+/// loaded, and the columns of its size × impact matrix in weeks of its
+/// carrier's focused hours on the personal calendar (`matrix`, ADR-0033). The
+/// tracker is the raw `[tracker]` table, or `null`.
 pub async fn nodes(Shared(state): Shared<Arc<State>>) -> Response {
     let dates = match state.last_change.read() {
         Ok(dates) => dates.clone(),
@@ -207,7 +209,11 @@ pub async fn nodes(Shared(state): Shared<Arc<State>>) -> Response {
             );
         }
     };
+    let personal = crate::calendar::personal_of(&state.root, state.config.repo_path().as_deref());
     with_tree(&state, |tree| {
+        let calendar = crate::calendar::overview(&personal, tree)
+            .ok()
+            .and_then(|overview| overview.calendar);
         let nodes: Vec<Value> = tree
             .nodes
             .iter()
@@ -233,6 +239,7 @@ pub async fn nodes(Shared(state): Shared<Arc<State>>) -> Response {
                     "tracker": effective.tracker,
                     "tracker_from": effective.tracker_from,
                     "last_change": dates.get(&node.path).cloned().flatten(),
+                    "matrix": crate::matrix::columns(calendar.as_ref(), &node.path),
                 })
             })
             .collect();

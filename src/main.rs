@@ -54,6 +54,8 @@ mod item;
 mod links;
 /// The logo printed above the help.
 mod logo;
+/// The size columns of the size × impact matrix, in weeks of the work calendar.
+mod matrix;
 /// `ariane migrate`: schema migrations of item files.
 mod migrate;
 /// `ariane sync monday`: the monday connector.
