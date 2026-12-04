@@ -16,6 +16,7 @@ The home screen: the nodes you pinned, each with its progress, quick wins and bl
 ## What you can do
 
 - Click a card's node path to open that node's task list.
+- Click a card's gear to open [Settings › Node](node-settings.md) on that node: its description, its features and what it declares in its `node.toml`.
 - Open **About** to read the node's description.
 - Click **Edit** to drag cards into a new order, pick a node from "Pin a node…" and **Pin** it, remove a pinned card from its toolbar, then **Save** or **Cancel**.
 
@@ -37,6 +38,7 @@ The questions behind "Waiting for your answer" are `ariane questions --all --ask
 
 - [Task list](task-list.md), [Kanban](kanban.md), [Size × impact](size-impact.md), [Backlog](backlog.md) — the screens a card's node path opens.
 - [Questions](questions.md) — the full list the "Waiting for your answer" panel summarises.
-- [Settings](settings.md) — pin and unpin nodes, change the theme.
+- [Display settings](settings.md) — the theme, saved with the pins in `settings.toml`.
+- [Node settings](node-settings.md) — what a card's gear opens.
 - [SPEC.md §1.3](../../SPEC.md) — `size`, `impact` and the quick-win rule.
 - [ADR-0031](../adr/0031-record-pending-decisions-as-questions.md) — why a pending decision is a question, not a task.

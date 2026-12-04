@@ -42,7 +42,7 @@ ariane release changelog hermes/express 2.3
 ## See also
 
 - [Gantt](gantt.md) — the same releases on a timeline, with their forecast dates.
-- [Roadmap settings](roadmap-settings.md) — the calendar and estimates behind the hours shown here.
+- [Calendar](calendar.md), [Node settings](node-settings.md) — the calendar and the sizes behind the hours shown here; the Releases tab of Settings › Node sums up a node's releases and links here.
 - [Backlog](backlog.md) — the open work not planned yet, listed rather than boarded.
 - [`SPEC.md` §1.5](../../SPEC.md#15-nodetoml) ("Releases", "Changing releases", "Closing a release", "Changelog entry").
 - [ADR-0023](../adr/0023-plan-by-releases-declared-in-order-per-node.md), [ADR-0029](../adr/0029-close-a-release-in-node-toml-and-give-its-changelog.md), [ADR-0030](../adr/0030-let-a-release-depend-on-releases-of-other-nodes.md).

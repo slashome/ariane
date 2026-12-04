@@ -50,6 +50,7 @@ Read [`references/item-headers.md`](references/item-headers.md) before creating 
 - **A question is not a wait.** The `waiting` category is for work stopped on someone (a review, a validation, a colleague's reply). A decision the user has to make is a question, never a task waiting with `waiting_on: answer`.
 - **Waiting on someone** — as soon as the user says an item waits for someone ("j'attends la review de Apollo", "en attente de la réponse de X", "j'ai demandé à Y"), without being asked, follow the procedure in [`references/operations.md`](references/operations.md#waiting-on-someone): set its status and `waiting_*` keys, make sure the person is in the node's directory, sync the ticket if the node has a tracker, and clear the wait when it ends.
 - **Placement**: most specific node that the knowledge concerns (repo > project > home). Ask one focused question when ambiguous.
+- **A node uses only the kinds it switches on.** A node's `[features]` in `node.toml` — `epics`, `stories`, `questions`, `reflexions`, `ressources` on by default, `stories.personas` off by default, tasks always on — are inherited key by key from the nearest node that sets one; `ariane node <node>` gives the result. Never create an item of a kind switched off in its node: ask whether to turn it on there (`ariane node set <node> --feature <key>=on`) or to put the item elsewhere. Write `personas` only on a story of a node where `stories.personas` is on; a persona not declared yet where it is off means asking, in the same question, whether to turn it on.
 - **Respect the node**: keep its language, formatting, and conventions; write only in the content repository, never in the host repository's files.
 - **`HANDOFF.md` on request only**: a departure artifact, written when the user asks — because they are the only one who knows the next session is elsewhere. You see a turn stop, never a session close. Never write or refresh it as a side effect of other work; durable knowledge goes into the node's items, not into the handoff.
 - **Delegate**: for implementation/design/review requests, route to the project's own agents and skills, referenced in a ressource of its node.
@@ -57,7 +58,7 @@ Read [`references/item-headers.md`](references/item-headers.md) before creating 
 
 ## Tools
 
-The `ariane` CLI covers state (`ariane tasks --json`, `ariane doctor`, `ariane show`), questions (`ariane ask`, `ariane answer`), waiting and tracker sync (`ariane people`, `ariane sync monday`), releases and roadmap (`ariane release …`, `ariane roadmap`), and the interface (`ariane serve --open`). Read [`references/commands.md`](references/commands.md) for the full command table — every flag and its dry-run/`--apply` behavior — before running anything beyond `ariane tasks --json` and `ariane doctor`.
+The `ariane` CLI covers state (`ariane tasks --json`, `ariane doctor`, `ariane show`), questions (`ariane ask`, `ariane answer`), waiting and tracker sync (`ariane people`, `ariane sync monday`), releases and roadmap (`ariane release …`, `ariane roadmap`), a node's description and features (`ariane node`), and the interface (`ariane serve --open`). Read [`references/commands.md`](references/commands.md) for the full command table — every flag and its dry-run/`--apply` behavior — before running anything beyond `ariane tasks --json` and `ariane doctor`.
 
 ## Typical operations
 

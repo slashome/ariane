@@ -43,7 +43,8 @@ Prints the same forecast as text: the carrier node, each release with its epics,
 ## See also
 
 - [Releases](releases.md) — declare, order and close the releases shown here.
-- [Roadmap settings](roadmap-settings.md) — the calendar and the estimates this page turns into dates and bar widths.
+- [Calendar](calendar.md) — the calendar this page turns into dates; the banner shown when no calendar covers the node links there.
+- [Node settings](node-settings.md) — the sizes this page turns into bar widths.
 - [Epics](epics.md), [Stories](stories.md) — the items grouping the tasks shown here.
 - [`SPEC.md` §3](../../SPEC.md#3-forecast) — how the forecast is computed.
 - [ADR-0025](../adr/0025-estimate-in-hours-of-focused-work-per-node.md), [ADR-0026](../adr/0026-keep-the-work-calendar-personal.md), [ADR-0028](../adr/0028-compute-the-forecast-in-one-place.md).

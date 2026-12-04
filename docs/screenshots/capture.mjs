@@ -22,9 +22,9 @@ const pages = [
   ['backlog', '/tasks/backlog?node=hermes%2Fexpress'],
   ['gantt', '/roadmap/gantt?node=hermes%2Fexpress'],
   ['releases', '/roadmap/releases?node=hermes%2Fexpress'],
-  ['roadmap-settings', '/roadmap/settings?node=hermes%2Fexpress'],
   ['epics', '/epics'],
   ['stories', '/stories'],
+  ['personas', '/stories/personas?node=hermes%2Fexpress'],
   ['questions', '/questions'],
   ['reflexions', '/reflexions'],
   ['ressources', '/ressources'],
@@ -32,7 +32,9 @@ const pages = [
   ['repository', '/repo'],
   ['proxy', '/proxy'],
   ['people', '/people'],
-  ['settings', '/settings'],
+  ['settings', '/settings/display'],
+  ['calendar', '/settings/calendar?node=hermes%2Fexpress'],
+  ['node-settings', '/settings/node?node=hermes%2Fexpress'],
 ]
 
 function binary() {

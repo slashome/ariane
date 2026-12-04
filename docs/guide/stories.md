@@ -2,6 +2,8 @@
 
 The stories of the tree, grouped by release, epic, node or status, each with the progress of its tasks — what a persona gets, naming its epic in `parent` (SPEC.md §1.1, §1.3, ADR-0018).
 
+Stories is a section of the sidebar with two entries: **List**, this page (`/stories`), and **[Personas](personas.md)** (`/stories/personas`), whom stories are written for, shown only where the feature `stories.personas` is on. The whole section is hidden while the node in the header switches `stories` off ([Settings › Node](node-settings.md)).
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../images/stories-dark.webp">
   <img alt="Stories grouped by release — 0.9, 2.4, 1.0 and 3.0 — each group with its tasks' progress" src="../images/stories-light.webp">
@@ -41,7 +43,7 @@ created: 2026-10-04
 # S003 — Photo proof at the door
 ```
 
-Stories live under a node's `stories/` directory, archived under `archives/stories/`. `personas` names ids declared in the node's `node.toml` (`[personas."hermes:courier"]`); `parent` names the epic the story belongs to — no other kind points to a story this way.
+Stories live under a node's `stories/` directory, archived under `archives/stories/`. `personas` names ids declared in the node's `node.toml` (`[personas."hermes:courier"]`), read only where `stories.personas` is on, as it is on `hermes/express`; `parent` names the epic the story belongs to — no other kind points to a story this way.
 
 ## From the command line
 
@@ -55,7 +57,8 @@ ariane show --repo examples/demo hermes/express#S003
 ## See also
 
 - [Epics](epics.md) — the epic a story belongs to.
+- [Personas](personas.md) — whom stories are written for, under the same section.
 - [Kanban](kanban.md), [List](task-list.md) — the tasks a story groups, worked one by one.
 - [Gantt](gantt.md) — stories on a timeline, grouped by release then epic.
 - [`SPEC.md` §1.3](../../SPEC.md#13-core-keys) (`personas`, `parent`).
-- [ADR-0018](../adr/0018-name-the-personas-a-story-is-written-for.md), [ADR-0019](../adr/0019-group-stories-into-epics.md).
+- [ADR-0018](../adr/0018-name-the-personas-a-story-is-written-for.md), [ADR-0019](../adr/0019-group-stories-into-epics.md), [ADR-0035](../adr/0035-switch-features-on-per-node.md).

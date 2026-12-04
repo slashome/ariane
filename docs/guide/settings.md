@@ -1,10 +1,10 @@
-# Settings
+# Display settings
 
-The Settings page changes the theme saved in `settings.toml`, versioned with the content so it looks the same on every machine.
+Settings › Display changes the theme saved in `settings.toml`, versioned with the content so it looks the same on every machine. The two other pages of the Settings section, in the System zone of the sidebar, are [Calendar](calendar.md), your personal work calendar, and [Node](node-settings.md), what a node declares and inherits.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../images/settings-dark.webp">
-  <img alt="The Settings page: primary and secondary colors, presets and a live preview" src="../images/settings-light.webp">
+  <img alt="Settings › Display: primary and secondary colors, presets and a live preview" src="../images/settings-light.webp">
 </picture>
 
 ## What it shows
@@ -49,5 +49,6 @@ ariane config example                 # the commented example generated from the
 
 - [Repository](repository.md) — saving the theme or the pins leaves `settings.toml` to commit there.
 - [Dashboard](dashboard.md) — where the pinned nodes themselves are chosen and ordered.
+- [Calendar](calendar.md), [Node settings](node-settings.md) — the other two pages of the Settings section.
 - [Health](health.md) — a `config.toml` or `settings.toml` out of date with the schema is a finding doctor reports.
 - [ADR-0013](../adr/0013-define-the-configuration-schema-in-code.md) — why the two files are split by what they follow, and how each is migrated.

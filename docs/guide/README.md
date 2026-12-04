@@ -21,12 +21,12 @@ ariane demo --open
 
 - [Gantt](gantt.md) — releases, epics, stories and tasks on the dates of the forecast.
 - [Releases](releases.md) — declare, order and close releases.
-- [Roadmap settings](roadmap-settings.md) — the work calendar and what sizes cost, which turn hours into dates.
 
 ## Items
 
 - [Epics](epics.md) — large pieces of work that group stories.
 - [Stories](stories.md) — what a persona gets, grouping tasks.
+  - [Personas](personas.md) — whom stories are written for, where a node turns them on.
 - [Questions](questions.md) — decisions put to someone, with their options.
 - [Reflexions](reflexions.md) — the reasoning behind a choice, open, on trial or settled.
 - [Ressources](ressources.md) — the durable rules and references of a node.
@@ -37,6 +37,11 @@ ariane demo --open
 - [Repository](repository.md) — the content repository's git state.
 - [Proxy](proxy.md) — local names for the interface and the dev servers.
 - [People](people.md) — the people items wait for and questions are asked to.
-- [Settings](settings.md) — the theme color and the dashboard pins, versioned with the content.
+
+## Settings
+
+- [Display](settings.md) — the theme color and the dashboard pins, versioned with the content.
+- [Calendar](calendar.md) — your personal work calendar, which turns hours into dates.
+- [Node](node-settings.md) — a node's description, the kinds of items it uses, its sizes, and what it declares and inherits.
 
 The rules behind each screen are in the [specification](../../SPEC.md) and the [design decisions](../adr/).
