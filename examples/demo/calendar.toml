@@ -2,7 +2,7 @@ version = 1
 timezone = "Europe/Athens"
 days_off = ["2026-12-24..2027-01-02"]
 busy = [
-  { days = "wed", from = "12:00", to = "13:00", label = "Lunch with the team" },
+  { days = "sat", from = "12:00", to = "13:00", label = "Market" },
   { days = "thu", from = "20:00", to = "23:00", every = 2, since = "2026-11-05", label = "Choir" },
 ]
 
