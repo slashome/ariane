@@ -29,15 +29,16 @@ ariane demo
 # ariane demo: the workshop of Daedalus, written to <path>; it is removed when the demo stops
 ariane estimates --repo <path> daedalus/talos
 #   daedalus/talos  [estimates]
-#     XS          2 h      from the home node
-#     S           4 h      from the home node
-#     M           12 h     from the home node
-#     L           24 h     from the home node
-#     XL          48 h     from the home node
-#     default     M        from the home node
+#     1           2 h      from the home node
+#     2           4 h      from the home node
+#     3           12 h     from the home node
+#     5           24 h     from the home node
+#     8           48 h     from the home node
+#     13          80 h     from the home node
+#     default     3        from the home node
 #     test_ratio  0.5      own
 #     tester      others   own
-ariane estimates set --repo <path> daedalus/talos XS 3
+ariane estimates set --repo <path> daedalus/talos 1 3
 ```
 
 Placing a task in a cell — its own `size` and `impact` — has no dedicated command: edit the task's header, by hand or through the interface; `ariane tasks --json` reads the result back.

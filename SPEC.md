@@ -34,7 +34,7 @@ Keys MUST be written in English, in lower case, with `_` as the word separator. 
 
 | Key | Type | Required | Values |
 |---|---|---|---|
-| `ariane` | integer | **MUST** | The schema version of this file. This specification defines version `2`; version `1` also carried `milestone`, which `ariane migrate` turns into `release` ([ADR-0024](docs/adr/0024-remove-milestone-from-the-header.md)). |
+| `ariane` | integer | **MUST** | The schema version of this file. This specification defines version `3`; version `1` also carried `milestone`, which `ariane migrate` turns into `release` ([ADR-0024](docs/adr/0024-remove-milestone-from-the-header.md)), and version `2` wrote sizes `XS` to `XL`, which `ariane migrate` turns into `1` to `8` ([ADR-0033](docs/adr/0033-size-in-fibonacci-points-and-place-epics-on-the-matrix.md)). |
 | `node` | string | **MUST** | The logical path of the node holding the file, e.g. `cmc/cmc-lib`. MUST equal the file's location under `tree/`; for an item of the home node, directly under `tree/`, it is the empty string `''`. |
 | `id` | string | **MUST** | Matches `^[A-Za-z][A-Za-z0-9-]*$`. Unique within the node. |
 | `title` | string | **MUST** | Non-empty. |
@@ -43,8 +43,8 @@ Keys MUST be written in English, in lower case, with `_` as the word separator. 
 | `personas` | list of strings | MAY for stories; SHOULD NOT otherwise | The personas the story is written for, each an id declared under `[personas]` (§1.5), e.g. `cmc:dev`. |
 | `parent` | reference | MAY; MUST NOT for epics | One item reference (§1.4). Only a story or a question may name an epic; a question names a story or an epic, and no item names a question. |
 | `depends_on` | list of references | MAY | Item references (§1.4). |
-| `size` | string | MAY | `XS`, `S`, `M`, `L`, `XL`: hours of focused work, priced by the node's `[estimates]` (§1.5). On a story or an epic, a provisional estimate that yields to the sum of its tasks once it has some ([ADR-0025](docs/adr/0025-estimate-in-hours-of-focused-work-per-node.md)). |
-| `impact` | string | MAY | `low`, `medium`, `high`. |
+| `size` | integer | MAY | `1`, `2`, `3`, `5`, `8`, `13`, points of the Fibonacci sequence written unquoted (`size: 5`): hours of focused work, priced by the node's `[estimates]` (§1.5). On a story or an epic, a provisional estimate that yields to the sum of its tasks once it has some ([ADR-0025](docs/adr/0025-estimate-in-hours-of-focused-work-per-node.md), [ADR-0033](docs/adr/0033-size-in-fibonacci-points-and-place-epics-on-the-matrix.md)). A size of version `2` (`XS`, `S`, `M`, `L`, `XL`) is still read as the size at the same place (`1`, `2`, `3`, `5`, `8`) until `ariane migrate` rewrites it. |
+| `impact` | string | MAY | `low`, `medium`, `high`. Allowed on every kind of work: a small task outside any epic can matter a lot. The size × impact matrix reads it only on the units it places (§4). |
 | `priority` | string | MAY | `low`, `medium`, `high`. |
 | `rank` | integer | MAY; SHOULD NOT for ressources | The item's place in the manual order of its node and kind, negative values included (ADR-0022). |
 | `created` | date | SHOULD | ISO 8601 calendar date, `YYYY-MM-DD`. |
@@ -164,8 +164,8 @@ depends_on = ["cmc/cmc-lib@1.1.0"]
 
 **Estimates.** An `[estimates]` table says what each size costs in hours of focused work, and how testing is added ([ADR-0025](docs/adr/0025-estimate-in-hours-of-focused-work-per-node.md)). Every key is optional:
 
-- `XS`, `S`, `M`, `L`, `XL` give the hours of that size, a number above zero. A table cannot add a sixth size.
-- `default` is the size an item without `size` counts as, one of the five; its hours are an assumption.
+- `1`, `2`, `3`, `5`, `8`, `13` give the hours of that size, a number above zero. A key is a size, bare or quoted (`5 = 24` or `"5" = 24`); a table cannot add a seventh size.
+- `default` is the size an item without `size` counts as, one of the six, written as text (`default = "3"`); its hours are an assumption.
 - `test_ratio` is the hours of testing added after each hour of work, a number zero or above; `0` removes testing.
 - `tester` is who tests: `owner`, whose hours the testing consumes, or `others`, whose testing only delays the release.
 
@@ -173,22 +173,25 @@ No other key is allowed. A node with no `[estimates]` anywhere above it uses:
 
 ```toml
 [estimates]
-XS = 2
-S = 4
-M = 12
-L = 24
-XL = 48
-default = "M"
+1 = 2
+2 = 4
+3 = 12
+5 = 24
+8 = 48
+13 = 80
+default = "3"
 test_ratio = 0.25
 tester = "owner"
 ```
+
+Until `ariane migrate` renames them, the keys of version `2`, `XS` to `XL`, are read as the sizes `1` to `8`, and a `default` naming one of them as its new size; `doctor` reports them.
 
 The hours an item weighs are computed, never written: a task weighs the hours of its `size`, else those of `default`; a story with tasks weighs the sum of its tasks and an epic with stories the sum of its stories, their own `size` ignored; a story or an epic not split yet weighs its provisional `size`, else `default`. A question weighs nothing and counts in no sum. Dropped work counts in no sum, and a story or an epic whose children are all dropped weighs 0 hours. Finished work has nothing remaining; a task in a status of the `testing` stage has no hours of work remaining, and all its testing. Each piece of work adds `hours × test_ratio` of testing, priced by its own node. `ariane tasks --json`, `ariane show --json` and the interface give each task, story and epic its `estimate`: `hours` and `test_hours`, the `remaining_hours` and `remaining_test_hours` of the work neither done nor dropped, the `tester`, the `basis` (`size`, `provisional`, `default` or `tasks`), the `size` priced, and how many of the summed `parts` are `guessed` from a default or provisional size.
 
 **Changing estimates.** A key of `[estimates]` is always written in the node's own `node.toml`, through `ariane estimates` or the interface (`PATCH /api/estimates`), which run the same code, write at once and never commit. Since the table is inherited key by key, setting a key on a node that inherits the others writes only that key there; nothing is copied down:
 
-- `ariane estimates [node]` prints the eight values that apply to a node, by default the current directory's, each with where it comes from: the node itself (`own`), an ancestor, or the default above. `--json` gives `node`, `estimates` and `estimates_from`, which maps each key to the node that declares it, `null` for a default; `GET /api/nodes` gives `estimates_from` along with `estimates` for every node.
-- `ariane estimates set <node> <key> <value>` writes one key: the hours of a size and `test_ratio` are numbers, `default` and `tester` words. A value the rules above refuse, or another key, is refused and nothing is written.
+- `ariane estimates [node]` prints the nine values that apply to a node, by default the current directory's, each with where it comes from: the node itself (`own`), an ancestor, or the default above. `--json` gives `node`, `estimates` and `estimates_from`, which maps each key to the node that declares it, `null` for a default; `GET /api/nodes` gives `estimates_from` along with `estimates` for every node.
+- `ariane estimates set <node> <key> <value>` writes one key: the hours of a size and `test_ratio` are numbers, `default` a size and `tester` a word (`ariane estimates set slashome/ariane 5 24`). A value the rules above refuse, or another key, is refused and nothing is written.
 - `ariane estimates unset <node> <key>` removes it: the key is inherited again. Removing the last key removes the table.
 - `PATCH /api/estimates` takes `node` and `estimates`, an object of keys whose value sets the key, or `null` to remove it; all of them are written or none. It answers as `--json`.
 
@@ -299,7 +302,7 @@ A node that inherits its list cannot change it: the change is refused, naming th
 | `parent` on an epic | error |
 | `parent` points to an epic from an item that is not a story or a question | error |
 | `parent` of a question that is not a story or an epic, or `parent` pointing to a question | error |
-| `size`, `impact`, `priority`, `created`, `closed` or `target` outside its vocabulary or format | error |
+| `size`, `impact`, `priority`, `created`, `closed` or `target` outside its vocabulary or format; `size` written as text (`'5'`) or as a size of version `2` (`M`) in a version `3` file | error — for a `size` that stands for a size, the remedy names the integer to write |
 | A custom key declared in `node.toml` has a value of the wrong type | error |
 | A status in the `waiting` category without `waiting_for` | error |
 | A `waiting_for` handle declared under no applicable `[people]` | error |
@@ -313,8 +316,9 @@ A node that inherits its list cannot change it: the change is refused, naming th
 | A required custom key is missing | error |
 | A file name that does not begin with the item's `id`, `-` and a slug | error — remedy: `ariane fix` (renames to `<id>-<current name>` and rewrites the links); a human when the name is the bare id |
 | An item in `backlog/` or `archives/backlog/` | error — remedy: `ariane fix` (moves it into `tasks/` or `archives/tasks/` and rewrites the links) |
-| A custom key not declared in any applicable `node.toml` | warning — `milestone` on a version `2` file is one ([ADR-0024](docs/adr/0024-remove-milestone-from-the-header.md)) |
+| A custom key not declared in any applicable `node.toml` | warning — `milestone` on a file of version `2` or later is one ([ADR-0024](docs/adr/0024-remove-milestone-from-the-header.md)) |
 | A `node.toml` that does not parse, among others a key that is not allowed — at the top level, in a `[fields.<key>]` table, a `[[workflow]]` or `[[release]]` entry, or the `[changelog]`, `[personas."<id>"]` or `[proxy]` tables (the keys of `[people.<handle>]` other than `name` and of `[tracker]` are free) —, an `[estimates]` key that is neither a size nor `default`, `test_ratio` or `tester`, hours zero or below, a `default` that is not a size, a negative `test_ratio` or an unknown `tester`, a workflow `category` or `stage` outside its vocabulary, or a `stage` on a status of a category other than the one it requires (`in_progress` for `testing`) | error — the node falls back on its inherited configuration until the file is fixed |
+| An `[estimates]` table still keyed by a size of version `2` (`XS` to `XL`), or whose `default` names one | error (`legacy_estimates`) — remedy: `ariane migrate`; the table is read meanwhile, each old key as its new size |
 | A `[proxy]` table or `[[proxy]]` entry whose `host` is not a host name, whose `port` is 0, or whose `host` another entry declares | error |
 | An `INDEX.md` anywhere in the tree | warning — remedy: move the node's description into the `description` of its `node.toml`, its judgment into the item it concerns, its rules into a ressource of the node, then delete the file |
 
@@ -324,7 +328,7 @@ An item, `tree/slashome/pharmakon/tasks/T038-blessure-au-couteau-et-compte-a-reb
 
 ```markdown
 ---
-ariane: 2
+ariane: 3
 node: slashome/pharmakon
 id: T038
 title: Blessure au couteau et compte à rebours
@@ -333,7 +337,7 @@ type: code
 parent: T035
 depends_on:
   - T036
-size: M
+size: 3
 impact: high
 created: 2026-09-12
 release: "0.1"
@@ -358,7 +362,7 @@ A question, `tree/atlas-project/platform/pod/questions/Q001-identifiants-des-ent
 
 ```markdown
 ---
-ariane: 2
+ariane: 3
 node: atlas-project/platform/pod
 id: Q001
 title: Comment identifier une entité ?

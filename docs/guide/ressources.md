@@ -23,7 +23,7 @@ A ressource is an external reference kept for later — a site, a book, a reposi
 
 ```
 ---
-ariane: 2
+ariane: 3
 node: daedalus/talos
 id: D001
 title: Forge temperatures

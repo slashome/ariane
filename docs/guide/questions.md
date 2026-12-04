@@ -26,7 +26,7 @@ A question is a decision put to someone — whom it's asked to, its options and 
 
 ```
 ---
-ariane: 2
+ariane: 3
 node: minos/labyrinth
 id: Q004
 title: Seven or nine levels for the first release?
