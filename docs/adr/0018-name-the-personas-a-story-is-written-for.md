@@ -20,6 +20,8 @@ The `hermes` nodes serve several audiences at once — the company's own develop
 
 > **Amended 2026-10-26: personas are edited in the interface.** The *People* page has a *Personas* tab beside *People*: per node that binds a tracker or declares personas, each persona with the stories written for it, added, named, or renamed — the new id rewritten in the `personas` of every story that names it — and removed only when no story names it any more. `/api/personas` serves and changes them, as `/api/people` does for people (ADR-0015).
 
+> **Amended 2026-12-04: personas are a feature of a node, edited under Stories** ([ADR-0035](0035-switch-features-on-per-node.md), [ADR-0036](0036-gather-node-settings-in-a-settings-section.md), `slashome/ariane#Q6`, `#Q7`). Declaring `[personas]` no longer enables them: `[features.stories] personas = true` does, inherited from the nearest node that sets it and off by default; `[personas]` keeps accumulating, but is read only where the feature is on, and `doctor` warns about a table or a story's `personas` where it is off instead of checking the ids. The *Personas* tab of *People* becomes the *Personas* page of the *Stories* section, and a tab of *Settings › Node*.
+
 ## Consequences
 
 - Stories of one persona can be listed and filtered by id; a persona's label changes in one place.
