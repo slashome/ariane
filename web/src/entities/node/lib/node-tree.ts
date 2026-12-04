@@ -7,6 +7,7 @@ export interface TreeRow {
   name: string
   depth: number
   hasChildren: boolean
+  parent: string | null
 }
 
 function parentOf(path: string, paths: Set<string>): string | null {
@@ -39,6 +40,7 @@ export function nodeTree(nodes: NodeSummary[]): TreeRow[] {
         name: parent === null ? node.path : node.path.slice(parent.length + 1),
         depth,
         hasChildren: children.has(node.path),
+        parent,
       })
       walk(node.path, depth === 0 ? '' : `${indent}${last ? '   ' : '│  '}`, depth + 1)
     })
@@ -49,4 +51,26 @@ export function nodeTree(nodes: NodeSummary[]): TreeRow[] {
 
 export function hasDescendants(nodes: NodeSummary[], path: string | null): boolean {
   return path !== null && nodes.some((node) => node.path !== path && isWithinNode(node.path, path))
+}
+
+export function visibleRows(rows: TreeRow[], collapsed: ReadonlySet<string>): TreeRow[] {
+  const hidden = new Set<string>()
+  return rows.filter((row) => {
+    if (row.parent !== null && (hidden.has(row.parent) || collapsed.has(row.parent))) {
+      hidden.add(row.node.path)
+      return false
+    }
+    return true
+  })
+}
+
+export function ancestorsOf(rows: TreeRow[], path: string | null): string[] {
+  const parents = new Map(rows.map((row) => [row.node.path, row.parent]))
+  const ancestors: string[] = []
+  let parent = path === null ? null : (parents.get(path) ?? null)
+  while (parent !== null) {
+    ancestors.push(parent)
+    parent = parents.get(parent) ?? null
+  }
+  return ancestors
 }

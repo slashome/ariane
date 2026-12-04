@@ -1,13 +1,12 @@
 import { Network } from 'lucide-react'
-import { useMemo } from 'react'
 import { useSearchParams } from 'react-router'
-import { isFeatureOn, sortNodes, useNodes } from '@/entities/node'
+import { isFeatureOn, NodePicker, useNodes } from '@/entities/node'
 import { PersonasPanel } from '@/features/edit-personas'
 import { useItemFilters } from '@/features/filter-items'
 import type { NodeSummary } from '@/shared/api'
 import { searchParamKeys } from '@/shared/config'
 import { cn, displayNode } from '@/shared/lib'
-import { EmptyState, ErrorState, LoadingState, NativeSelect, PageHeader } from '@/shared/ui'
+import { EmptyState, ErrorState, LoadingState, PageHeader } from '@/shared/ui'
 import { nodeTomlPath } from '../model/estimates'
 import { nodeTabs, tabOf, tabParam, type NodeTab } from '../model/node-tabs'
 import { GeneralTab } from './general-tab'
@@ -45,7 +44,6 @@ export function NodeSettingsPage() {
   const { filters } = useItemFilters()
   const node = filters.node
   const { data: nodes, isPending, error } = useNodes()
-  const sorted = useMemo(() => sortNodes(nodes ?? []), [nodes])
   const summary = node === null ? undefined : nodes?.find((entry) => entry.path === node)
   const personasOn = isFeatureOn(summary?.features, 'stories.personas')
   const shown = nodeTabs.filter((entry) => entry.value !== 'personas' || personasOn)
@@ -60,9 +58,9 @@ export function NodeSettingsPage() {
       },
       { replace: true },
     )
-  const choose = (path: string) =>
+  const choose = (path: string | null) =>
     update((next) => {
-      if (path === '') {
+      if (path === null) {
         next.delete(searchParamKeys.node)
       } else {
         next.set(searchParamKeys.node, path)
@@ -85,14 +83,7 @@ export function NodeSettingsPage() {
           node === null ? 'Choose the node to set: its description, its features and what it declares in its node.toml.' : `What ${displayNode(node)} declares and inherits`
         }
         actions={
-          <NativeSelect aria-label="Node" value={node ?? ''} onChange={(event) => choose(event.target.value)} className="w-72 font-mono">
-            <option value="">Choose a node…</option>
-            {sorted.map((entry) => (
-              <option key={entry.path} value={entry.path}>
-                {displayNode(entry.path)}
-              </option>
-            ))}
-          </NativeSelect>
+          <NodePicker label="Node" nodes={nodes ?? []} value={node} onChange={choose} className="w-72" />
         }
       >
         {node !== null && (
