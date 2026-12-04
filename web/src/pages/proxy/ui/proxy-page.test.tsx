@@ -101,8 +101,8 @@ describe('ProxyPage', () => {
   it('adds a route with a suggested host, refusing a taken port, and reminds to run setup', async () => {
     const fetch = renderPage()
     await userEvent.click(await screen.findByRole('button', { name: /Add a route/ }))
-    await screen.findByRole('option', { name: 'hermes/lib' })
-    await userEvent.selectOptions(screen.getByRole('combobox'), 'hermes/lib')
+    await userEvent.click(screen.getByRole('button', { name: 'Node' }))
+    await userEvent.click(await screen.findByRole('treeitem', { name: 'hermes/lib' }))
     expect(screen.getByRole('textbox', { name: /^Host/ })).toHaveValue('lib.local')
     await userEvent.type(screen.getByRole('textbox', { name: /^Port/ }), '27380')
     expect(screen.getByRole('alert')).toHaveTextContent("27380 is the front door's port (proxy.port).")
