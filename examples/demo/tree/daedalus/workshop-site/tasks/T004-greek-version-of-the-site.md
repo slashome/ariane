@@ -1,5 +1,5 @@
 ---
-ariane: 2
+ariane: 3
 node: daedalus/workshop-site
 id: T004
 title: Greek version of the site
@@ -7,7 +7,7 @@ status: todo
 type: code
 depends_on:
 - 'slashome/lumen#T001'
-size: S
+size: 2
 impact: high
 created: 2026-11-05
 ---

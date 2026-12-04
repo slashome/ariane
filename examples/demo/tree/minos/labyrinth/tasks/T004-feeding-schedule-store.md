@@ -1,5 +1,5 @@
 ---
-ariane: 2
+ariane: 3
 node: minos/labyrinth
 id: T004
 title: Feeding schedule store
@@ -8,7 +8,7 @@ type: code
 parent: S002
 depends_on:
 - Q002
-size: S
+size: 2
 impact: medium
 created: 2026-10-02
 ---

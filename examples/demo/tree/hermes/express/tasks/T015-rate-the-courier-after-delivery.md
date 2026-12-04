@@ -1,11 +1,11 @@
 ---
-ariane: 2
+ariane: 3
 node: hermes/express
 id: T015
 title: Rate the courier after delivery
 status: todo
 type: code
-size: S
+size: 2
 impact: medium
 priority: low
 release: '3.0'

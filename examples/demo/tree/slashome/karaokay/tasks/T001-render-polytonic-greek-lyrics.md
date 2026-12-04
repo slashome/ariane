@@ -1,11 +1,11 @@
 ---
-ariane: 2
+ariane: 3
 node: slashome/karaokay
 id: T001
 title: Render polytonic Greek lyrics (Μῆνιν ἄειδε)
 status: todo
 type: code
-size: XS
+size: 1
 impact: low
 created: 2026-11-24
 ---

@@ -1,5 +1,5 @@
 ---
-ariane: 2
+ariane: 3
 node: ''
 id: D001
 title: How the workshop works

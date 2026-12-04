@@ -1,11 +1,11 @@
 ---
-ariane: 2
+ariane: 3
 node: hermes/express
 id: T011
 title: Deliveries to the Underworld
 status: dropped
 type: code
-size: L
+size: 5
 impact: low
 created: 2026-10-11
 ---

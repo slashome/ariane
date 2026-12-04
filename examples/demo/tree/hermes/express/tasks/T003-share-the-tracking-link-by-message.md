@@ -1,12 +1,12 @@
 ---
-ariane: 2
+ariane: 3
 node: hermes/express
 id: T003
 title: Share the tracking link by message
 status: todo
 type: code
 parent: S001
-size: XS
+size: 1
 impact: medium
 created: 2026-10-07
 ---

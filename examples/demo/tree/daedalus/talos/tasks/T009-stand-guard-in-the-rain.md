@@ -1,11 +1,11 @@
 ---
-ariane: 2
+ariane: 3
 node: daedalus/talos
 id: T009
 title: Stand guard in the rain
 status: stuck
 type: design
-size: S
+size: 2
 impact: low
 created: 2026-10-01
 ---

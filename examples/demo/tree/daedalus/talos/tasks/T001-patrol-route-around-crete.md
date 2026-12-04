@@ -1,11 +1,11 @@
 ---
-ariane: 2
+ariane: 3
 node: daedalus/talos
 id: T001
 title: Patrol route around Crete
 status: forging
 type: code
-size: L
+size: 5
 impact: high
 created: 2026-09-20
 alloy: bronze

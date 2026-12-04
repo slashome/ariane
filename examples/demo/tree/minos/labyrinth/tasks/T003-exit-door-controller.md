@@ -1,5 +1,5 @@
 ---
-ariane: 2
+ariane: 3
 node: minos/labyrinth
 id: T003
 title: Exit door controller
@@ -8,7 +8,7 @@ type: code
 parent: S001
 depends_on:
 - Q001
-size: M
+size: 3
 impact: high
 created: 2026-10-01
 ---

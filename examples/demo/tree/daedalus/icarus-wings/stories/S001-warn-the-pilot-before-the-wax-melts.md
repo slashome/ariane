@@ -1,5 +1,5 @@
 ---
-ariane: 2
+ariane: 3
 node: daedalus/icarus-wings
 id: S001
 title: Warn the pilot before the wax melts

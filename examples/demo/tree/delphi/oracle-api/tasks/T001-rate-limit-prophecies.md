@@ -1,11 +1,11 @@
 ---
-ariane: 2
+ariane: 3
 node: delphi/oracle-api
 id: T001
 title: Rate-limit prophecies
 status: waiting
 type: code
-size: M
+size: 3
 impact: high
 created: 2026-11-03
 branches:

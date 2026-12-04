@@ -1,12 +1,12 @@
 ---
-ariane: 2
+ariane: 3
 node: minos/labyrinth
 id: T001
 title: Procedural maze generator
 status: done
 type: code
 parent: S001
-size: L
+size: 5
 impact: high
 created: 2026-09-18
 closed: 2026-11-12

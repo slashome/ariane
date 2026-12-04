@@ -1,5 +1,5 @@
 ---
-ariane: 2
+ariane: 3
 node: hermes/express
 id: T002
 title: ETA on the tracking page
@@ -8,7 +8,7 @@ type: code
 parent: S001
 depends_on:
 - T001
-size: S
+size: 2
 impact: high
 created: 2026-10-06
 external:

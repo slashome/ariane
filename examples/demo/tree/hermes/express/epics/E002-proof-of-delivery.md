@@ -1,10 +1,10 @@
 ---
-ariane: 2
+ariane: 3
 node: hermes/express
 id: E002
 title: Proof of delivery
 status: todo
-size: L
+size: 5
 impact: high
 release: '3.0'
 created: 2026-10-01

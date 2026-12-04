@@ -1,5 +1,5 @@
 ---
-ariane: 2
+ariane: 3
 node: daedalus/talos
 id: D001
 title: Forge temperatures

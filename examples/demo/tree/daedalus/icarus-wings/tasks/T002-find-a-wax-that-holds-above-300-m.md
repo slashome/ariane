@@ -1,12 +1,12 @@
 ---
-ariane: 2
+ariane: 3
 node: daedalus/icarus-wings
 id: T002
 title: Find a wax that holds above 300 m
 status: blocked
 type: design
 parent: S001
-size: L
+size: 5
 impact: high
 priority: high
 created: 2026-10-09

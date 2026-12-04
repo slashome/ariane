@@ -1,11 +1,11 @@
 ---
-ariane: 2
+ariane: 3
 node: hermes/express/courier-app
 id: T002
 title: Background location permission screen
 status: in_progress
 type: code
-size: S
+size: 2
 impact: high
 release: '1.4'
 created: 2026-10-21

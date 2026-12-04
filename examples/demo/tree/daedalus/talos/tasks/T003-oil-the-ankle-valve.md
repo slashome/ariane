@@ -1,11 +1,11 @@
 ---
-ariane: 2
+ariane: 3
 node: daedalus/talos
 id: T003
 title: Oil the ankle valve
 status: cast
 type: ops
-size: XS
+size: 1
 impact: high
 priority: high
 rank: 1000

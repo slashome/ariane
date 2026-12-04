@@ -1,12 +1,12 @@
 ---
-ariane: 2
+ariane: 3
 node: daedalus/icarus-wings
 id: T014
 title: Copper frame
 status: dropped
 type: removal
 parent: S004
-size: M
+size: 3
 impact: low
 created: 2026-09-14
 ---
