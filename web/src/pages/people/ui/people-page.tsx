@@ -1,30 +1,24 @@
 import { Pencil, Plus, Trash2, Users } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { Navigate, useLocation, useSearchParams } from 'react-router'
 import { usePeople, useRemovePerson } from '../api/use-people'
-import { usePersonas } from '../api/use-personas'
-import { useItems } from '@/entities/item'
+import { ItemReferences, useItems } from '@/entities/item'
 import { QueryField, useFilteredItems, useItemFilters } from '@/features/filter-items'
 import { ApiError, type Directory, type PersonEntry } from '@/shared/api'
-import { cn, displayNode, isWithinNode } from '@/shared/lib'
+import { routes } from '@/shared/config'
+import { displayNode, isWithinNode } from '@/shared/lib'
 import { Button, ConfirmDialog, DataTable, EmptyState, ErrorState, Highlight, LoadingState, PageHeader, type Column } from '@/shared/ui'
-import { References } from './item-reference'
-import { PersonasList } from './personas-list'
 import { PersonDialog } from './person-dialog'
 
 type Editing = { directory: Directory; person: PersonEntry | null }
 
-const tabs = [
-  { value: 'people', label: 'People', description: 'Whom items may wait for, declared where a node binds its tracker and shared by everything below it.' },
-  { value: 'personas', label: 'Personas', description: 'Whom stories are written for, declared on a node and shared by everything below it.' },
-] as const
-const tabParam = 'tab'
+const description = 'Whom items may wait for, declared where a node binds its tracker and shared by everything below it.'
+const movedTab = 'personas'
 
 export function PeoplePage() {
-  const [params, setParams] = useSearchParams()
-  const tab = tabs.find((entry) => entry.value === params.get(tabParam)) ?? tabs[0]
+  const [params] = useSearchParams()
+  const { search } = useLocation()
   const { data: directories = [], isPending, error } = usePeople()
-  const personas = usePersonas()
   const { filters } = useItemFilters()
   const remove = useRemovePerson()
   const [editing, setEditing] = useState<Editing | null>(null)
@@ -49,36 +43,6 @@ export function PeoplePage() {
   }, [directories, matching, scope, searching])
   const awaited = (list: Directory[]) => list.reduce((sum, directory) => sum + directory.people.reduce((count, person) => count + person.awaited_by.length, 0), 0)
   const total = awaited(directories.filter((directory) => shown.some((entry) => entry.node === directory.node)))
-  const personaDirectories = useMemo(() => {
-    const found = new Set(matching.map((item) => item.reference))
-    return (personas.data ?? [])
-      .filter((directory) => scope === null || isWithinNode(directory.node, scope) || isWithinNode(scope, directory.node))
-      .map((directory) => ({
-        ...directory,
-        personas: searching
-          ? directory.personas
-              .map((persona) => ({ ...persona, used_by: persona.used_by.filter((reference) => found.has(reference)) }))
-              .filter((persona) => persona.used_by.length > 0)
-          : directory.personas,
-      }))
-  }, [personas.data, matching, scope, searching])
-  const written = (list: { personas: { used_by: string[] }[] }[]) => list.reduce((sum, directory) => sum + directory.personas.reduce((count, persona) => count + persona.used_by.length, 0), 0)
-  const writtenTotal = written((personas.data ?? []).filter((directory) => personaDirectories.some((entry) => entry.node === directory.node)))
-
-  const selectTab = (value: string) =>
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current)
-        if (value === tabs[0].value) {
-          next.delete(tabParam)
-        } else {
-          next.set(tabParam, value)
-        }
-        return next
-      },
-      { replace: true },
-    )
-
   const confirmRemove = () => {
     if (removing === null) {
       return
@@ -123,7 +87,7 @@ export function PeoplePage() {
       id: 'awaited',
       header: 'Awaited by',
       sortValue: (person) => person.awaited_by.length || null,
-      cell: (person) => <References references={person.awaited_by} />,
+      cell: (person) => <ItemReferences references={person.awaited_by} />,
     },
     {
       id: 'actions',
@@ -147,45 +111,21 @@ export function PeoplePage() {
     },
   ]
 
+  if (params.get('tab') === movedTab) {
+    const next = new URLSearchParams(search)
+    next.delete('tab')
+    const rest = next.toString()
+    return <Navigate to={{ pathname: routes.personas, search: rest === '' ? '' : `?${rest}` }} replace />
+  }
+
   return (
     <div className="flex flex-col gap-6 p-6">
       <PageHeader
         title="People"
-        description={tab.description}
-        actions={
-          tab.value === 'personas' ? (
-            <QueryField count={written(personaDirectories)} total={writtenTotal} />
-          ) : (
-            <QueryField count={awaited(shown)} total={total} />
-          )
-        }
+        description={description}
+        actions={<QueryField count={awaited(shown)} total={total} />}
       />
-      <div role="tablist" aria-label="Directories" className="flex gap-1 border-b border-border">
-        {tabs.map((entry) => (
-          <button
-            key={entry.value}
-            type="button"
-            role="tab"
-            aria-selected={tab.value === entry.value}
-            onClick={() => selectTab(entry.value)}
-            className={cn(
-              '-mb-px border-b-2 border-transparent px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground',
-              tab.value === entry.value && 'border-primary font-medium text-foreground',
-            )}
-          >
-            {entry.label}
-          </button>
-        ))}
-      </div>
-      {tab.value === 'personas' ? (
-        personas.error ? (
-          <ErrorState message={`Could not read the personas: ${personas.error.message}`} />
-        ) : personas.isPending ? (
-          <LoadingState rows={3} />
-        ) : (
-          <PersonasList directories={personaDirectories} searching={searching} />
-        )
-      ) : error ? (
+      {error ? (
         <ErrorState message={`Could not read the people: ${error.message}`} />
       ) : isPending ? (
         <LoadingState rows={3} />

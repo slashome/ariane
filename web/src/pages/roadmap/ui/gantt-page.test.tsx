@@ -72,7 +72,7 @@ function renderAt(url: string, roadmap: Roadmap = sampleRoadmap()) {
   const router = createMemoryRouter(
     [
       { path: '/roadmap/gantt', element: <GanttPage /> },
-      { path: '/roadmap/settings', element: <p>Settings page</p> },
+      { path: '/settings/calendar', element: <p>Settings page</p> },
     ],
     { initialEntries: [url] },
   )
@@ -143,12 +143,12 @@ describe('the Gantt page', () => {
     expect(screen.getByTestId('now-line')).toBeInTheDocument()
   })
 
-  it('says when no calendar covers the node and links to the roadmap settings', async () => {
+  it('says when no calendar covers the node and links to the calendar settings', async () => {
     const { router } = renderAt('/roadmap/gantt?node=p')
     const banner = await screen.findByRole('note', { name: 'No calendar' })
     expect(within(banner).getByText('ariane calendar edit')).toBeInTheDocument()
-    await userEvent.click(within(banner).getByRole('link', { name: 'Roadmap › Settings' }))
-    expect(router.state.location.pathname).toBe('/roadmap/settings')
+    await userEvent.click(within(banner).getByRole('link', { name: 'Settings › Calendar' }))
+    expect(router.state.location.pathname).toBe('/settings/calendar')
     expect(router.state.location.search).toBe('?node=p')
   })
 

@@ -3,6 +3,7 @@ import {
   ChartGantt,
   ChevronDown,
   CircleHelp,
+  CalendarDays,
   Columns3,
   FolderGit2,
   Grid2x2,
@@ -14,6 +15,7 @@ import {
   Library,
   Lightbulb,
   List,
+  Monitor,
   ListTodo,
   NotebookPen,
   Network,
@@ -21,6 +23,7 @@ import {
   Settings,
   SlidersHorizontal,
   SquareKanban,
+  UserRound,
   Users,
   type LucideIcon,
 } from 'lucide-react'
@@ -28,7 +31,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { NavLink, useLocation } from 'react-router'
 import { scopeFindings, useDoctor } from '@/entities/doctor'
 import { isClosed, useItems } from '@/entities/item'
-import { useDashboard } from '@/entities/node'
+import { featureOn, useDashboard, useNodes } from '@/entities/node'
 import { useProxy } from '@/entities/proxy'
 import { useRepo } from '@/entities/repo'
 import { inScope, scopeItems, useItemFilters } from '@/features/filter-items'
@@ -144,10 +147,12 @@ export function Sidebar() {
   const { data: findings = [] } = useDoctor()
   const { data: repo } = useRepo()
   const { data: dashboard } = useDashboard()
+  const { data: nodes } = useNodes()
   const { data: proxyReport } = useProxy({ refetchInterval: proxyRefetch })
   const proxy = proxyEntry(proxyReport)
   const [collapsed, setCollapsed] = useState(readCollapsed)
   const scope = scopeSearch(search)
+  const on = (key: Parameters<typeof featureOn>[2]) => featureOn(nodes, filters.node, key)
 
   const counts = useMemo(
     () => navCounts(scopeItems(items, filters), scopeFindings(findings, filters.node, filters.includeDescendants)),
@@ -223,16 +228,22 @@ export function Sidebar() {
         <Section id="roadmap" label="Roadmap" icon={ChartGantt} collapsed={collapsed.has('roadmap')} onToggle={() => toggle('roadmap')}>
           <Entry to={routes.gantt} label="Gantt" icon={ChartGantt} search={scope} nested />
           <Entry to={routes.releases} label="Releases" icon={SquareKanban} search={scope} nested />
-          <Entry to={routes.roadmapSettings} label="Settings" icon={SlidersHorizontal} search={scope} nested />
         </Section>
-        <Entry to={routes.epics} label="Epics" icon={Layers} count={counts.epics} search={scope} />
-        <Entry to={routes.stories} label="Stories" icon={BookOpen} count={counts.stories} search={scope} />
-        <Section id="reflexions" label="Reflexions" icon={Lightbulb} collapsed={collapsed.has('reflexions')} onToggle={() => toggle('reflexions')}>
-          <Entry to={routes.reflexions} end label="Board" icon={Columns3} count={counts.reflexions} search={scope} nested />
-          <Entry to={routes.journal} label="Journal" icon={NotebookPen} count={counts.settled} search={scope} nested />
-        </Section>
-        <Entry to={routes.questions} label="Questions" icon={CircleHelp} count={counts.questions} search={scope} />
-        <Entry to={routes.ressources} label="Ressources" icon={Library} count={counts.ressources} search={scope} />
+        {on('epics') && <Entry to={routes.epics} label="Epics" icon={Layers} count={counts.epics} search={scope} />}
+        {on('stories') && (
+          <Section id="stories" label="Stories" icon={BookOpen} collapsed={collapsed.has('stories')} onToggle={() => toggle('stories')}>
+            <Entry to={routes.stories} end label="List" icon={List} count={counts.stories} search={scope} nested />
+            {on('stories.personas') && <Entry to={routes.personas} label="Personas" icon={UserRound} search={scope} nested />}
+          </Section>
+        )}
+        {on('reflexions') && (
+          <Section id="reflexions" label="Reflexions" icon={Lightbulb} collapsed={collapsed.has('reflexions')} onToggle={() => toggle('reflexions')}>
+            <Entry to={routes.reflexions} end label="Board" icon={Columns3} count={counts.reflexions} search={scope} nested />
+            <Entry to={routes.journal} label="Journal" icon={NotebookPen} count={counts.settled} search={scope} nested />
+          </Section>
+        )}
+        {on('questions') && <Entry to={routes.questions} label="Questions" icon={CircleHelp} count={counts.questions} search={scope} />}
+        {on('ressources') && <Entry to={routes.ressources} label="Ressources" icon={Library} count={counts.ressources} search={scope} />}
       </nav>
       <nav aria-label="System" className="flex shrink-0 flex-col gap-2 border-t border-border p-2">
         <Entry
@@ -253,7 +264,11 @@ export function Sidebar() {
         />
         <Entry to={routes.proxy} label="Proxy" icon={Network} count={proxy.count} dot={proxy.dot} status={proxy.status} search={scope} />
         <Entry to={routes.people} label="People" icon={Users} search={scope} />
-        <Entry to={routes.settings} label="Settings" icon={Settings} search={scope} />
+        <Section id="settings" label="Settings" icon={Settings} collapsed={collapsed.has('settings')} onToggle={() => toggle('settings')}>
+          <Entry to={routes.displaySettings} label="Display" icon={Monitor} search={scope} nested />
+          <Entry to={routes.calendarSettings} label="Calendar" icon={CalendarDays} search={scope} nested />
+          <Entry to={routes.nodeSettings} label="Node" icon={SlidersHorizontal} search={scope} nested />
+        </Section>
       </nav>
     </aside>
   )

@@ -393,18 +393,57 @@ export interface CalendarRefusal {
   problems?: CalendarProblem[]
 }
 
+export type FeatureKey = 'epics' | 'stories' | 'stories.personas' | 'questions' | 'reflexions' | 'ressources'
+
+export type Features = Record<FeatureKey, boolean>
+
+export type FeatureSources = Record<FeatureKey, string | null>
+
+export interface FieldDeclaration {
+  type: string
+  values: string[]
+  required: boolean
+}
+
+export interface NodeChange {
+  node: string
+  description?: string | null
+  features?: Partial<Record<FeatureKey, boolean | null>>
+}
+
+export interface NodeReport {
+  node: string
+  description: string | null
+  features: Features
+  features_from: FeatureSources
+  inherited: {
+    workflow_from: string | null
+    releases_from: string | null
+    tracker_from: string | null
+    estimates_from: EstimateSources
+    people_from: Record<string, string>
+    personas_from: Record<string, string>
+  }
+}
+
 export interface NodeSummary {
   path: string
   description?: string | null
   items: number
+  features?: Features
+  features_from?: FeatureSources
+  fields?: Record<string, FieldDeclaration>
   workflow: WorkflowStatus[]
+  workflow_from?: string | null
   releases?: Release[] | null
   releases_from?: string | null
   estimates?: Pricing
   estimates_from?: EstimateSources
   changelog?: ChangelogSettings
   people?: Record<string, Person>
+  people_from?: Record<string, string>
   personas?: Record<string, Persona>
+  personas_from?: Record<string, string>
   tracker_from?: string | null
   tracker?: Tracker | null
   last_change?: string | null

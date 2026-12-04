@@ -36,7 +36,7 @@ function Preview() {
   )
 }
 
-export function SettingsPage() {
+export function DisplaySettingsPage() {
   const { data: settings, isPending, error } = useSettings()
   const save = useSaveTheme()
   const [draft, setDraft] = useState<Theme | null>(null)
@@ -54,7 +54,7 @@ export function SettingsPage() {
   return (
     <div className="flex flex-col gap-6 p-6">
       <PageHeader
-        title="Settings"
+        title="Display"
         description="Saved in settings.toml at the root of the content repository, versioned with the content: commit it to keep the theme on every machine."
       />
       {error ? (

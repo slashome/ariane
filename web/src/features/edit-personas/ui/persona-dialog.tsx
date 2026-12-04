@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAddPersona, useChangePersona } from '../api/use-personas'
-import { isPersonaId } from '../model/handle'
+import { isPersonaId } from '../model/personas'
 import type { PersonaEntry } from '@/shared/api'
 import { Button, Dialog, Input } from '@/shared/ui'
 

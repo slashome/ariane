@@ -15,6 +15,8 @@ import type {
   RankRequest,
   RankResult,
   Kind,
+  NodeChange,
+  NodeReport,
   NodeSummary,
   Repo,
   Schema,
@@ -100,6 +102,7 @@ export const fetchQuestions = () => request<Question[]>('GET', '/api/questions')
 export const answerQuestion = (answer: QuestionAnswerRequest) =>
   request<QuestionAnswerResult>('POST', '/api/questions/answer', answer)
 export const fetchNodes = () => request<NodeSummary[]>('GET', '/api/nodes')
+export const changeNode = (change: NodeChange) => request<NodeReport>('PATCH', '/api/nodes', change)
 export const fetchSchema = () => request<Schema>('GET', '/api/schema')
 export const fetchRepo = () => request<Repo>('GET', '/api/repo')
 export const fetchDashboard = () => request<Dashboard>('GET', '/api/dashboard')

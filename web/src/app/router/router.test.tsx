@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { makeItem, type Schema } from '@/shared/api'
@@ -33,10 +33,22 @@ const items = [
 ]
 
 let proxy: unknown = {}
+let nodes: unknown = [{ path: 'p', items: 5, workflow: [], tracker: null }]
+
+const allOn = { epics: true, stories: true, 'stories.personas': false, questions: true, reflexions: true, ressources: true }
+
+function section(name: string, navigation = 'Main'): HTMLElement {
+  const toggle = within(screen.getByRole('navigation', { name: navigation })).getByRole('button', { name })
+  const panel = document.getElementById(toggle.getAttribute('aria-controls') ?? '')
+  if (panel === null) {
+    throw new Error(`no panel for ${name}`)
+  }
+  return panel
+}
 
 function answer(url: string): unknown {
   if (url.startsWith('/api/schema')) return schema
-  if (url.startsWith('/api/nodes')) return [{ path: 'p', items: 5, workflow: [], tracker: null }]
+  if (url.startsWith('/api/nodes')) return nodes
   if (url.startsWith('/api/items')) return items
   if (url.startsWith('/api/doctor')) return []
   if (url.startsWith('/api/questions')) return []
@@ -63,6 +75,7 @@ function renderAt(url: string) {
 
 afterEach(() => {
   proxy = {}
+  nodes = [{ path: 'p', items: 5, workflow: [], tracker: null }]
   vi.unstubAllGlobals()
   localStorage.clear()
 })
@@ -80,14 +93,52 @@ describe('the navigation', () => {
     expect(router.state.location.search).toBe('?node=p')
     const nav = screen.getByRole('navigation', { name: 'Main' })
     expect(within(nav).getByRole('link', { name: 'Gantt' })).toHaveAttribute('href', '/roadmap/gantt?node=p')
-    expect(within(nav).getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/roadmap/settings?node=p')
+    expect(within(nav).queryByRole('link', { name: 'Settings' })).toBeNull()
+  })
+
+  it('sends the former settings addresses to the Settings section', async () => {
+    const calendar = renderAt('/roadmap/settings?node=p')
+    await waitFor(() => expect(calendar.state.location.pathname).toBe('/settings/calendar'))
+    expect(calendar.state.location.search).toBe('?node=p')
+  })
+
+  it('opens Settings on its Display page and lists its pages', async () => {
+    const router = renderAt('/settings')
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/display'))
+    const settings = section('Settings', 'System')
+    expect(within(settings).getByRole('link', { name: 'Calendar' })).toHaveAttribute('href', '/settings/calendar')
+    expect(within(settings).getByRole('link', { name: 'Node' })).toHaveAttribute('href', '/settings/node')
+  })
+
+  it('sends the former Personas tab of People to Stories › Personas', async () => {
+    const router = renderAt('/people?tab=personas&node=p')
+    await waitFor(() => expect(router.state.location.pathname).toBe('/stories/personas'))
+    expect(router.state.location.search).toBe('?node=p')
+  })
+
+  it('hides the kinds a node switches off, and shows Personas where they are on', async () => {
+    nodes = [
+      { path: 'p', items: 5, workflow: [], features: { ...allOn, epics: false, questions: false } },
+      { path: 'q', items: 0, workflow: [], features: { ...allOn, questions: false, 'stories.personas': true } },
+    ]
+    renderAt('/tasks/list?node=p')
+    const nav = screen.getByRole('navigation', { name: 'Main' })
+    await waitFor(() => expect(within(nav).queryByRole('link', { name: /^Epics/ })).toBeNull())
+    expect(within(nav).queryByRole('link', { name: /^Questions/ })).toBeNull()
+    expect(within(section('Stories')).queryByRole('link', { name: 'Personas' })).toBeNull()
+    cleanup()
+    renderAt('/tasks/list')
+    const all = screen.getByRole('navigation', { name: 'Main' })
+    await waitFor(() => expect(within(all).queryByRole('link', { name: /^Questions/ })).toBeNull())
+    expect(within(all).getByRole('link', { name: /^Epics/ })).toBeInTheDocument()
+    expect(within(section('Stories')).getByRole('link', { name: 'Personas' })).toHaveAttribute('href', '/stories/personas')
   })
 
   it('counts each menu entry and the status bar shows the branch and the uncommitted files', async () => {
     renderAt('/tasks/backlog')
     const nav = screen.getByRole('navigation', { name: 'Main' })
     expect(await within(nav).findByRole('link', { name: 'Backlog, 1' })).toBeInTheDocument()
-    expect(within(nav).getByRole('link', { name: 'Stories, 1' })).toBeInTheDocument()
+    expect(within(section('Stories')).getByRole('link', { name: 'List, 1' })).toBeInTheDocument()
     const status = screen.getByRole('contentinfo', { name: 'Status' })
     expect(within(status).getByText('main')).toBeInTheDocument()
     expect(within(status).getByText('1 uncommitted')).toBeInTheDocument()
@@ -101,9 +152,8 @@ describe('the navigation', () => {
     await userEvent.click(screen.getByRole('switch', { name: 'Include archived items' }))
     expect(await screen.findByText('Old story')).toBeInTheDocument()
     expect(router.state.location.search).toBe('?archived=1')
-    const nav = screen.getByRole('navigation', { name: 'Main' })
-    expect(within(nav).getByRole('link', { name: 'Stories, 2' })).toBeInTheDocument()
-    expect(within(nav).getByRole('link', { name: 'List, 3' })).toBeInTheDocument()
+    expect(within(section('Stories')).getByRole('link', { name: 'List, 2' })).toBeInTheDocument()
+    expect(within(section('Tasks')).getByRole('link', { name: 'List, 3' })).toBeInTheDocument()
   })
 
   it('folds a menu section from the keyboard', async () => {
@@ -135,7 +185,7 @@ describe('the navigation', () => {
     const labels = within(system)
       .getAllByRole('link')
       .map((link) => link.textContent?.replace(/\d+$/, ''))
-    expect(labels).toEqual(['Health', 'Repository', 'Proxy', 'People', 'Settings'])
+    expect(labels).toEqual(['Health', 'Repository', 'Proxy', 'People', 'Display', 'Calendar', 'Node'])
     expect(await screen.findByRole('heading', { name: 'Proxy', level: 1 })).toBeInTheDocument()
   })
 })

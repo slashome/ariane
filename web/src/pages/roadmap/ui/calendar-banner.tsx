@@ -10,8 +10,8 @@ export function CalendarBanner() {
       <span>No work calendar covers this node, so the bars are relative focused hours from now, not dates.</span>
       <span>
         Add one in{' '}
-        <Link to={{ pathname: routes.roadmapSettings, search: scopeSearch(search) }} className="font-medium text-foreground underline underline-offset-2 hover:text-primary">
-          Roadmap › Settings
+        <Link to={{ pathname: routes.calendarSettings, search: scopeSearch(search) }} className="font-medium text-foreground underline underline-offset-2 hover:text-primary">
+          Settings › Calendar
         </Link>{' '}
         or with <code className="rounded bg-muted px-1 font-mono text-[11px] text-foreground">ariane calendar edit</code>.
       </span>

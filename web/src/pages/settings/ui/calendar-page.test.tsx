@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import type { CalendarOverview, NodeSummary } from '@/shared/api'
 import { toast } from '@/shared/ui'
-import { RoadmapSettingsPage } from './roadmap-settings-page'
+import { CalendarSettingsPage } from './calendar-page'
 
 vi.mock('@/shared/ui', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/shared/ui')>()
@@ -74,7 +74,7 @@ function renderAt(url: string, calendar: CalendarOverview, onPatch?: (body: unkn
     return new Response(JSON.stringify(answer.body), { status: answer.status, headers: { 'Content-Type': 'application/json' } })
   })
   vi.stubGlobal('fetch', fetch)
-  const router = createMemoryRouter([{ path: '/roadmap/settings', element: <RoadmapSettingsPage /> }], { initialEntries: [url] })
+  const router = createMemoryRouter([{ path: '/settings/calendar', element: <CalendarSettingsPage /> }], { initialEntries: [url] })
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <RouterProvider router={router} />
@@ -93,24 +93,22 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('the roadmap settings', () => {
-  it('names the two blocks and the file each one writes', async () => {
-    renderAt('/roadmap/settings?node=daedalus/talos', withCalendar)
+describe('the calendar settings', () => {
+  it('names the personal calendar and the file it writes', async () => {
+    renderAt('/settings/calendar?node=daedalus/talos', withCalendar)
     expect(await screen.findByRole('region', { name: /Personal/ })).toBeInTheDocument()
     expect(await screen.findByTestId('personal-file')).toHaveTextContent(file)
-    expect(screen.getByRole('region', { name: /Shared with the team/ })).toBeInTheDocument()
-    expect(screen.getByTestId('shared-file')).toHaveTextContent('tree/daedalus/talos/node.toml')
   })
 
   it('creates the calendar from an empty state', async () => {
-    const { fetch } = renderAt('/roadmap/settings?node=daedalus/talos', { file, present: false, calendar: null, problems: [] })
+    const { fetch } = renderAt('/settings/calendar?node=daedalus/talos', { file, present: false, calendar: null, problems: [] })
     await userEvent.click(await screen.findByRole('button', { name: 'Create my calendar' }))
     await waitFor(() => expect(sent(fetch, 'PATCH', '/api/calendar')).toHaveLength(1))
     expect(sent(fetch, 'PATCH', '/api/calendar')[0]).toEqual({ timezone: expect.any(String) })
   })
 
   it('draws the blocks of the node and greys the others, with the weekly focused hours', async () => {
-    renderAt('/roadmap/settings?node=daedalus/talos', withCalendar)
+    renderAt('/settings/calendar?node=daedalus/talos', withCalendar)
     expect(await screen.findAllByTestId('own-block')).toHaveLength(3)
     expect(screen.getAllByTestId('other-block')).toHaveLength(5)
     expect(screen.getAllByRole('img', { name: 'hermes: mon-fri 09:00–18:00' })).toHaveLength(5)
@@ -118,7 +116,7 @@ describe('the roadmap settings', () => {
   })
 
   it('draws a block by sweeping the week, and deletes one from the keyboard', async () => {
-    renderAt('/roadmap/settings?node=daedalus/talos', withCalendar)
+    renderAt('/settings/calendar?node=daedalus/talos', withCalendar)
     await screen.findAllByTestId('own-block')
     const area = screen.getByTestId('week-area')
     area.getBoundingClientRect = () => ({ left: 0, top: 0, width: 700, height: 480, right: 700, bottom: 480, x: 0, y: 0, toJSON: () => ({}) })
@@ -133,7 +131,7 @@ describe('the roadmap settings', () => {
   })
 
   it('says where an inherited node takes its hours, and lets it have its own', async () => {
-    const { router } = renderAt('/roadmap/settings?node=hermes/courier', withCalendar)
+    const { router } = renderAt('/settings/calendar?node=hermes/courier', withCalendar)
     const notice = await screen.findByRole('note', { name: 'Inherited hours' })
     expect(notice).toHaveTextContent('Your hours for hermes/courier come from hermes — shared with its sub-nodes.')
     expect(screen.getByTestId('focus-summary')).toHaveTextContent('45 h of blocks × 0.6 = 27 h of focused work per week')
@@ -145,7 +143,7 @@ describe('the roadmap settings', () => {
   })
 
   it('shows the save bar only while the draft differs, and saves on demand', async () => {
-    const { fetch } = renderAt('/roadmap/settings?node=daedalus/talos', withCalendar)
+    const { fetch } = renderAt('/settings/calendar?node=daedalus/talos', withCalendar)
     const focus = await screen.findByRole('spinbutton', { name: 'Focus value' })
     expect(screen.queryByRole('region', { name: 'Unsaved calendar' })).toBeNull()
     fireEvent.change(focus, { target: { value: '0.8' } })
@@ -160,7 +158,7 @@ describe('the roadmap settings', () => {
   })
 
   it('keeps Save off while the browser sees an overlap, with the reason on hover', async () => {
-    const { fetch } = renderAt('/roadmap/settings?node=daedalus/talos', withCalendar)
+    const { fetch } = renderAt('/settings/calendar?node=daedalus/talos', withCalendar)
     const blocks = await screen.findByRole('list', { name: 'Blocks' })
     fireEvent.change(within(blocks).getByRole('combobox', { name: 'Start of block 2' }), { target: { value: String(9 * 60) } })
     await userEvent.click(within(within(blocks).getByRole('group', { name: 'Days of block 2' })).getByRole('button', { name: 'mo' }))
@@ -178,7 +176,7 @@ describe('the roadmap settings', () => {
   })
 
   it('marks the blocks the server refuses apart from the overlaps the browser sees', async () => {
-    const { fetch } = renderAt('/roadmap/settings?node=daedalus/talos', withCalendar, () => ({
+    const { fetch } = renderAt('/settings/calendar?node=daedalus/talos', withCalendar, () => ({
       status: 422,
       body: {
         error: 'calendar.toml not written: the blocks overlap',
@@ -207,7 +205,7 @@ describe('the roadmap settings', () => {
       throw new Error('the sample has a calendar')
     }
     const busy = { ...withCalendar, calendar: { ...calendar, busy: [choir] } }
-    const { fetch } = renderAt('/roadmap/settings?node=daedalus/talos', busy)
+    const { fetch } = renderAt('/settings/calendar?node=daedalus/talos', busy)
     expect(await screen.findByTestId('focus-summary')).toHaveTextContent('9 h of blocks − 1 h busy on average × 1 = 8 h of focused work per week')
     const slots = screen.getByRole('list', { name: 'Busy slots' })
     expect(within(slots).getByRole('textbox', { name: 'Label of busy slot 1' })).toHaveValue('Choir')
@@ -231,30 +229,5 @@ describe('the roadmap settings', () => {
         },
       ]),
     )
-  })
-
-  it('shows where each estimate comes from, writes this node and resets its own keys', async () => {
-    const { fetch } = renderAt('/roadmap/settings?node=daedalus/talos', withCalendar)
-    expect(await screen.findByTestId('origin-3')).toHaveTextContent('from slashome')
-    expect(screen.getByTestId('origin-default')).toHaveTextContent('own')
-    expect(screen.getByTestId('origin-8')).toHaveTextContent('default')
-    expect(screen.queryByRole('button', { name: 'Reset Size 3' })).toBeNull()
-    const eight = screen.getByRole('spinbutton', { name: 'Size 8' })
-    await userEvent.clear(eight)
-    await userEvent.type(eight, '40{Enter}')
-    await userEvent.click(screen.getByRole('button', { name: 'Reset Default size' }))
-    await waitFor(() =>
-      expect(sent(fetch, 'PATCH', '/api/estimates')).toEqual([
-        { node: 'daedalus/talos', estimates: { '8': 40 } },
-        { node: 'daedalus/talos', estimates: { default: null } },
-      ]),
-    )
-  })
-
-  it('lists the releases in order and links to the Releases view', async () => {
-    renderAt('/roadmap/settings?node=daedalus/talos', withCalendar)
-    const releases = await screen.findByRole('list', { name: 'Releases' })
-    expect(within(releases).getAllByRole('listitem').map((entry) => entry.textContent)).toEqual(['0.1 · 2027-01-15', 'plus-tard · parking'])
-    expect(screen.getByRole('link', { name: 'Plan them in Releases' })).toHaveAttribute('href', '/roadmap/releases?node=slashome%2Ftalos')
   })
 })

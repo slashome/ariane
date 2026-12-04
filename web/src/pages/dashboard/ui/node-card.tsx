@@ -1,7 +1,8 @@
-import { ArrowUpRight } from 'lucide-react'
+import { ArrowUpRight, Settings } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { Category, Item } from '@/shared/api'
+import { routes, searchParamKeys } from '@/shared/config'
 import { cn, displayNode } from '@/shared/lib'
 import { Markdown } from '@/shared/ui'
 import type { CardStats } from '../model/card-stats'
@@ -59,7 +60,17 @@ export function NodeCard({
             {stats.total} live items · last movement {stats.lastChange ?? 'unknown'}
           </p>
         </div>
-        {toolbar}
+        <div className="flex shrink-0 items-center gap-1">
+          <Link
+            to={{ pathname: routes.nodeSettings, search: `?${new URLSearchParams({ [searchParamKeys.node]: path }).toString()}` }}
+            className="icon-button size-6"
+            aria-label={`Settings of ${displayNode(path)}`}
+            title={`Settings of ${displayNode(path)}`}
+          >
+            <Settings className="size-4" aria-hidden />
+          </Link>
+          {toolbar}
+        </div>
       </header>
       {description && (
         <details className="text-sm">

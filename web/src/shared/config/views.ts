@@ -8,8 +8,8 @@ export const views: { path: string; title: string; keywords: string[] }[] = [
   { path: routes.backlog, title: 'Backlog', keywords: ['triage', 'tasks'] },
   { path: routes.gantt, title: 'Gantt', keywords: ['roadmap', 'releases', 'forecast', 'timeline'] },
   { path: routes.releases, title: 'Releases', keywords: ['roadmap', 'plan', 'versions', 'board'] },
-  { path: routes.roadmapSettings, title: 'Roadmap settings', keywords: ['releases', 'calendar'] },
   { path: routes.stories, title: 'Stories', keywords: [] },
+  { path: routes.personas, title: 'Personas', keywords: ['stories', 'users', 'roles'] },
   { path: routes.reflexions, title: 'Reflexions', keywords: ['board'] },
   { path: routes.journal, title: 'Journal', keywords: ['reflexions', 'settled'] },
   { path: routes.questions, title: 'Questions', keywords: ['decisions', 'answers', 'waiting'] },
@@ -18,5 +18,7 @@ export const views: { path: string; title: string; keywords: string[] }[] = [
   { path: routes.health, title: 'Health', keywords: ['doctor', 'findings'] },
   { path: routes.repo, title: 'Repository', keywords: ['git', 'commit', 'diff'] },
   { path: routes.proxy, title: 'Proxy', keywords: ['hosts', 'local', 'names', 'routes', 'front door'] },
-  { path: routes.settings, title: 'Settings', keywords: ['theme', 'colors', 'pins'] },
+  { path: routes.displaySettings, title: 'Display settings', keywords: ['theme', 'colors', 'pins'] },
+  { path: routes.calendarSettings, title: 'Calendar', keywords: ['settings', 'hours', 'blocks', 'busy', 'days off', 'focus'] },
+  { path: routes.nodeSettings, title: 'Node settings', keywords: ['features', 'description', 'sizes', 'estimates', 'releases', 'people', 'personas', 'routes', 'workflow'] },
 ]
