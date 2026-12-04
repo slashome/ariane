@@ -1,4 +1,4 @@
-import type { Item, NodeSummary } from '@/shared/api'
+import type { Estimate, Item, MatrixColumns, NodeSummary } from '@/shared/api'
 import { cardStats } from './card-stats'
 
 function item(overrides: Partial<Item>): Item {
@@ -37,11 +37,29 @@ function item(overrides: Partial<Item>): Item {
   }
 }
 
+function hours(hours: number): Estimate {
+  return { hours, remaining_hours: hours, test_hours: 0, remaining_test_hours: 0, tester: 'owner', basis: 'size', size: null, parts: 1, guessed: 0 }
+}
+
+const matrix: MatrixColumns = {
+  carrier: null,
+  week_hours: 40,
+  quick_win_columns: 2,
+  columns: [
+    { label: '≤ 1 week', weeks: 1, hours: 40 },
+    { label: '≤ 2 weeks', weeks: 2, hours: 80 },
+    { label: '≤ 1 month', weeks: 4, hours: 160 },
+    { label: '≤ 1 quarter', weeks: 13, hours: 520 },
+    { label: 'more', weeks: null, hours: null },
+  ],
+}
+
 const items = [
-  item({ id: 'T001', size: 1, impact: 'high', priority: 'low' }),
-  item({ id: 'T002', size: 2, impact: 'high', priority: 'high', path: 'b' }),
-  item({ id: 'T003', size: 3, impact: 'high', path: 'c' }),
-  item({ id: 'T004', size: 1, impact: 'high', category: 'done', status: 'done', path: 'd' }),
+  item({ id: 'T001', estimate: hours(2), impact: 'high', priority: 'low' }),
+  item({ id: 'T002', estimate: hours(70), impact: 'high', priority: 'high', path: 'b' }),
+  item({ id: 'E002', kind: 'epic', estimate: hours(120), impact: 'high', path: 'c' }),
+  item({ id: 'T004', estimate: hours(2), impact: 'high', category: 'done', status: 'done', path: 'd' }),
+  item({ id: 'T008', estimate: hours(4), impact: 'high', parent: 'acme/web#S001', path: 'i' }),
   item({ id: 'T005', category: 'blocked', status: 'blocked', path: 'e' }),
   item({ id: 'T006', category: 'todo', archived: true, path: 'f' }),
   item({ node: 'acme/web-legacy', id: 'T007', category: 'blocked', status: 'blocked', path: 'g' }),
@@ -49,7 +67,7 @@ const items = [
 ]
 
 const nodes: NodeSummary[] = [
-  { path: 'acme/web', items: 6, workflow: [], last_change: '2030-01-05' },
+  { path: 'acme/web', items: 6, workflow: [], last_change: '2030-01-05', matrix },
   { path: 'acme/web/api', items: 1, workflow: [], last_change: '2030-02-01' },
   { path: 'acme/web-legacy', items: 1, workflow: [], last_change: '2031-01-01' },
 ]
@@ -58,11 +76,11 @@ describe('cardStats', () => {
   const stats = cardStats(items, nodes, 'acme/web')
 
   it('counts live items of the node and its descendants by category', () => {
-    expect(stats.counts).toEqual({ backlog: 0, todo: 3, in_progress: 0, waiting: 0, blocked: 1, done: 1, dropped: 0 })
-    expect(stats.total).toBe(5)
+    expect(stats.counts).toEqual({ backlog: 0, todo: 4, in_progress: 0, waiting: 0, blocked: 1, done: 1, dropped: 0 })
+    expect(stats.total).toBe(6)
   })
 
-  it('lists open quick wins, highest priority first', () => {
+  it('lists open quick wins of the matrix, highest priority first', () => {
     expect(stats.quickWins.map((entry) => entry.id)).toEqual(['T002', 'T001'])
   })
 

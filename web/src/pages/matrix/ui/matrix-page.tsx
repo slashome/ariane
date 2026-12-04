@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react'
-import { changesFor, formatHours, ItemCard, useItems, useUpdateItem } from '@/entities/item'
+import { changesFor, formatHours, ItemCard, matrixColumn, useItems, useUpdateItem } from '@/entities/item'
 import { useNodes } from '@/entities/node'
 import { useSchema } from '@/entities/schema'
 import { QueryField, useFilteredItems } from '@/features/filter-items'
-import { DragArea, Draggable, Switch, type DragEndEvent } from '@/shared/ui'
-import { parseCellId, placeItems, sharedPricing, sizeHours } from '../model/placement'
+import { DragArea, Draggable, Switch, toast, type DragEndEvent } from '@/shared/ui'
+import { columnsOf, parseCellId, placeItems } from '../model/placement'
 import { ImpactRow } from './impact-row'
 
 export function MatrixPage() {
@@ -14,9 +14,8 @@ export function MatrixPage() {
   const update = useUpdateItem()
   const [includeClosed, setIncludeClosed] = useState(false)
 
-  const { items: scoped, total } = useFilteredItems(items, { kinds: ['task'] })
-  const matrix = useMemo(() => placeItems(scoped, schema, includeClosed), [scoped, schema, includeClosed])
-  const pricing = useMemo(() => sharedPricing(nodes, scoped), [nodes, scoped])
+  const { items: scoped, total } = useFilteredItems(items, { kinds: ['epic', 'story', 'task'] })
+  const matrix = useMemo(() => placeItems(scoped, nodes, schema, includeClosed), [scoped, nodes, schema, includeClosed])
 
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     const item = scoped.find((entry) => entry.path === active.id)
@@ -24,11 +23,14 @@ export function MatrixPage() {
     if (!item || !cell) {
       return
     }
-    const changes = changesFor(item, { size: cell.size, impact: cell.impact })
+    if (cell.column !== matrixColumn(item, columnsOf(nodes, item.node), includeClosed)) {
+      toast.info('The column follows the estimate: change the size, or split the work, to move it across')
+    }
+    const changes = changesFor(item, { impact: cell.impact })
     if (Object.keys(changes).length === 0) {
       return
     }
-    update.mutate({ item, changes, optimistic: { size: cell.size, impact: cell.impact } })
+    update.mutate({ item, changes, optimistic: { impact: cell.impact } })
   }
 
   return (
@@ -37,7 +39,9 @@ export function MatrixPage() {
         <div>
           <h1 className="text-xl font-semibold">Size × impact</h1>
           <p className="text-sm text-muted-foreground">
-            {isPending ? 'Loading…' : 'Drag an item to estimate it. Quick wins are small and high-impact.'}
+            {isPending
+              ? 'Loading…'
+              : 'Epics, and the work outside any epic, by the hours left and their impact. Drag one to set its impact. Quick wins are small and high-impact.'}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -57,25 +61,22 @@ export function MatrixPage() {
       >
         <div
           className="grid gap-2"
-          style={{ gridTemplateColumns: `6rem repeat(${matrix.sizes.length}, minmax(11rem, 1fr))` }}
+          style={{ gridTemplateColumns: `6rem repeat(${matrix.columns.length}, minmax(11rem, 1fr))` }}
         >
           <div />
-          {matrix.sizes.map((size) => {
-            const hours = sizeHours(pricing, size)
-            return (
-              <div key={size} className="text-center text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                {size}
-                {hours !== null && <span className="ml-1.5 font-mono font-normal normal-case">{formatHours(hours)}</span>}
-              </div>
-            )
-          })}
+          {matrix.columns.map((column) => (
+            <div key={column.label} className="text-center text-xs font-semibold tracking-wide text-muted-foreground">
+              {column.label}
+              {column.hours !== null && <span className="ml-1.5 font-mono font-normal">{formatHours(column.hours)}</span>}
+            </div>
+          ))}
           {matrix.impacts.map((impact) => (
             <ImpactRow key={impact} impact={impact} matrix={matrix} />
           ))}
         </div>
         <section className="rounded-lg border border-dashed border-border p-3">
           <h2 className="mb-2 text-sm font-medium">
-            Unestimated <span className="text-muted-foreground">({matrix.unestimated.length})</span>
+            Without impact <span className="text-muted-foreground">({matrix.unestimated.length})</span>
           </h2>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-2">
             {matrix.unestimated.map((item) => (

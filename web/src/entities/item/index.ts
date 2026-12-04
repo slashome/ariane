@@ -9,6 +9,7 @@ export { categoryOrder, changesFor, isClosed, isWorkItem } from './model/categor
 export { categoryFill, categoryTone } from './model/category-tone'
 export { estimateBasis, estimateHours, estimateSummary, estimateTesting, formatHours, isGuessed, resizedEstimate } from './model/estimate'
 export { epicProgress, type EpicProgress } from './model/epic-progress'
+export { highImpact, isMatrixUnit, isQuickWin, isQuickWinCell, matrixColumn, matrixHours } from './model/matrix'
 export { excerpt } from './model/excerpt'
 export { compareManualOrder, dropBeside, itemsRankedByMove, placeInOrder, sortByManualOrder, type Beside } from './model/manual-order'
 export { compareNatural, groupBy, type Group } from './model/groups'

@@ -50,6 +50,8 @@ export { subscribeToChanges } from './events'
 export { queryKeys } from './keys'
 export type {
   SizeKey,
+  MatrixColumn,
+  MatrixColumns,
   BlockSpec,
   Calendar,
   CalendarBlock,
