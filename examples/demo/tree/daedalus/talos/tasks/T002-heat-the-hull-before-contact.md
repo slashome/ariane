@@ -7,6 +7,7 @@ status: heat-test
 type: code
 size: 3
 impact: medium
+parent: S003
 created: 2026-09-22
 alloy: bronze
 ---

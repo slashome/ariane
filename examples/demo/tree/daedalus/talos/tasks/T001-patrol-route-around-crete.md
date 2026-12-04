@@ -7,6 +7,7 @@ status: forging
 type: code
 size: 5
 impact: high
+parent: S001
 created: 2026-09-20
 alloy: bronze
 ---
