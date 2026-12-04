@@ -108,7 +108,7 @@ From `~/code/my-app`, every command is then scoped to that node.
 
 ## What you get
 
-- **A tree of projects.** Any node holds its own items, and inherits its parents' workflow, people and personas. Nothing is deleted: finished work moves to `archives/`.
+- **A tree of projects.** Any node holds its own items, and inherits its parents' workflow, people and personas. Each node switches the kinds of items it uses on or off — epics, stories, personas, questions, reflexions, ressources — and Settings › Node shows what it declares and inherits. Nothing is deleted: finished work moves to `archives/`.
 - **A dashboard and boards.** The interface shows each node's tasks, stories and epics, a kanban that moves them across the workflow, a backlog, an epic's progress, a Gantt of each node's roadmap, its releases, epics, stories and tasks on the time of the forecast, where dragging a row reorders it and stretching a bar resizes it, and a Releases board to declare and order releases, drag work into them and close a delivered one after a preview of what moves and of its changelog entry.
 - **Size × impact.** Items carry a size in Fibonacci points (`1`, `2`, `3`, `5`, `8`, `13`, each priced in hours per node) and an impact; a matrix places the epics and the work outside any epic by their hours and impact to show what is cheap and worth it.
 - **Waiting on people.** An item that waits for a review or an answer names whom, why and since when, so the interface can list what is stuck on someone.
@@ -191,6 +191,7 @@ Each command describes itself with `ariane <command> --help`; `ariane --help` li
 | `roadmap` | When each release should be delivered: the forecast of a node, with its warnings |
 | `release` | Declare, order, rename, mark and remove a node's releases, plan items in them, close a delivered one (its finished work archived) and print its changelog entry |
 | `estimates` | What sizes cost on a node and where each value comes from; set or unset a key of its own `[estimates]` |
+| `node` | A node's description, its features and where it inherits each setting from; set its description or switch a feature on, off or back to inherit |
 | `pull` | Fast-forward the content repository to its upstream |
 | `people` | Declare the people items wait for |
 | `connect`, `sync` | Store a tracker's token, and send the items' statuses to it |

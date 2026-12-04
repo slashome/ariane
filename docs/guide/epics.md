@@ -4,7 +4,7 @@ The epics of the tree, each with the progress of its own stories and, through th
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../images/epics-dark.webp">
-  <img alt="Epics across the tree: Altitude safety, Feather assembly, Live tracking, Proof of delivery, Faster routes and A maze that nobody leaves, each with the progress of its stories and tasks" src="../images/epics-light.webp">
+  <img alt="Epics across the tree: Altitude safety, Feather assembly, Guard the coast, Tell friend from foe, Keep the ichor in, Live tracking, Proof of delivery, Faster routes and A maze that nobody leaves, each with the progress of its stories and tasks" src="../images/epics-light.webp">
 </picture>
 
 ## What it shows

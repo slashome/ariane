@@ -29,7 +29,7 @@ The full procedure behind "Waiting on someone" in `SKILL.md`:
 - **Promote an item** — move it to `tasks/`, `stories/` or `epics/`, change the id prefix if the kind changes, set a status of the workflow; `ariane doctor`.
 - **Finish an item** — a `done` status of the workflow; in a node with releases it stays in `tasks/` until `ariane release close` archives its release; otherwise move it under `archives/`, fix the links to it; `ariane doctor`.
 - **Hand the work over** — *when the user asks*, and only then ("I'm switching machines", "write a handoff"): write the node's `HANDOFF.md` — situation, background *with pointers rather than copies*, what is blocked and on whose decision, the next action. Distinguish what you verified (carry the command that proves it) from what you were told. Commit it with the work it describes.
-- **Bootstrap a node** — create the node's directory under `tree/` in the content repository with its `node.toml`, holding a `description` and whatever workflow, fields, people, personas or tracker it needs of its own, then materialize it (symlink `<host>/_ariane` → `tree/<node>`). The description is Markdown, multi-line, never inherited:
+- **Bootstrap a node** — create the node's directory under `tree/` in the content repository with its `node.toml`, holding a `description` and whatever workflow, fields, people, `[features]`, personas or tracker it needs of its own — ask which kinds of items it uses rather than guess —, then materialize it (symlink `<host>/_ariane` → `tree/<node>`). The description is Markdown, multi-line, never inherited:
 
   ```toml
   description = """

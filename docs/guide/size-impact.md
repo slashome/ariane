@@ -15,6 +15,8 @@ A matrix of a node's epics, and of the work outside any epic, by hours and impac
 - A **Without impact** tray below, for the units that have no impact yet.
 - An **Include done and dropped** toggle, off by default, which also places each unit by all its hours rather than the hours left; and the search field with its count.
 
+On the demo, `daedalus/talos` works on the calendar of `daedalus`, 6.75 focused hours a week, and its three epics spread across the columns: E003 *Keep the ichor in* (high, 14 h) in the highlighted quick-win cell, E002 *Tell friend from foe* (medium, 12 h) in `≤ 2 weeks`, and E001 *Guard the coast* (high, 40 h) in `≤ 1 quarter`.
+
 ## What you can do
 
 - Drag a unit from the tray, or from one cell, into another row to set its impact. The column follows the estimate: to move a unit across, change its size (the item's editors, the [Backlog](backlog.md), the [Gantt](gantt.md)) or split it.
@@ -47,7 +49,8 @@ Setting a unit's `impact`, or a `size`, has no dedicated command: edit the item'
 ## See also
 
 - [Task list](task-list.md), [Kanban](kanban.md), [Backlog](backlog.md), [Epics](epics.md) — the other views of the same work.
-- [Roadmap settings](roadmap-settings.md) — the work calendar that sets a week, and what each size costs in hours.
+- [Calendar](calendar.md) — the work calendar that sets a week.
+- [Node settings](node-settings.md) — what each size costs in hours, in its Sizes tab.
 - [SPEC.md §1.3, §4](../../SPEC.md) — the `size` and `impact` keys, and the rule of this matrix.
 - [ADR-0025](../adr/0025-estimate-in-hours-of-focused-work-per-node.md) — estimating in hours of focused work per node.
 - [ADR-0033](../adr/0033-size-in-fibonacci-points-and-place-epics-on-the-matrix.md) — sizes in Fibonacci points, and this matrix of epics and loose work.
