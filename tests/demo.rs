@@ -272,7 +272,17 @@ fn the_demo_uses_every_feature_of_node_toml_and_the_calendar() {
             .and_then(toml::Value::as_array)
             .is_some_and(|entries| entries.iter().any(|entry| entry.get("stage").is_some()))
     }));
-    assert!(demo().join("calendar.toml").is_file());
+    let calendar: toml::Table = std::fs::read_to_string(demo().join("calendar.toml"))
+        .unwrap()
+        .parse()
+        .unwrap();
+    let busy = calendar["busy"].as_array().unwrap();
+    for key in ["label", "every", "since"] {
+        assert!(
+            busy.iter().any(|slot| slot.get(key).is_some()),
+            "no busy slot of the demo declares {key}"
+        );
+    }
     assert!(demo().join("settings.toml").is_file());
 }
 

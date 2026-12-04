@@ -8,7 +8,7 @@
 use jiff::Timestamp;
 use jiff::civil::Date;
 
-use crate::calendar::{Block, DaysOff};
+use crate::calendar::{Block, Busy, DaysOff};
 use crate::estimate::{Basis, Tester};
 use crate::item::Kind;
 use crate::tree::NodePath;
@@ -192,4 +192,6 @@ pub struct Capacity {
     pub blocks: Vec<Block>,
     /// Every day off that applies: the calendar's and the carrier's.
     pub days_off: Vec<DaysOff>,
+    /// The busy slots of every node, taken out of the blocks.
+    pub busy: Vec<Busy>,
 }

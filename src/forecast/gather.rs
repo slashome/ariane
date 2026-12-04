@@ -76,6 +76,7 @@ pub fn gather(
             .chain(&entry.days_off)
             .copied()
             .collect(),
+        busy: calendar.busy.clone(),
     });
     let mut paths: Vec<&NodePath> = tree.nodes.iter().map(|node| &node.path).collect();
     paths.sort();

@@ -2,8 +2,8 @@
 //!
 //! The calendar says when the owner works on what: weekly blocks per node, a
 //! `focus` coefficient per node for the share of those hours that is focused
-//! work, days off for every node or for one, and the time zone the blocks are
-//! written in. It describes a person, not a project, so it lives at the root of
+//! work, days off for every node or for one, recurring busy slots for every
+//! node, and the time zone the blocks are written in. It describes a person, not a project, so it lives at the root of
 //! the owner's **personal** content repository, versioned with it, and never in
 //! a shared one: [`personal_root`] says which repository that is, and a
 //! `calendar.toml` found anywhere else is reported by `doctor`, never read.
@@ -19,7 +19,10 @@
 //!
 //! A node's forecast runs on the nearest node, itself or an ancestor, whose
 //! table carries blocks ([`Calendar::carrier`]); its descendants share those
-//! hours. A missing file is not an error: the roadmap then has no dates.
+//! hours. A busy slot ([`Busy`], ADR-0034) takes its time out of every node's
+//! blocks on the dates it applies to; weekly hours count it at its average
+//! over its recurrence. A missing file is not an error: the roadmap then has
+//! no dates.
 
 pub mod write;
 
@@ -83,6 +86,48 @@ pub const CALENDAR_KEYS: &[CalendarKey] = &[
         doc: "Days off for every node: dates `YYYY-MM-DD` and inclusive ranges `YYYY-MM-DD..YYYY-MM-DD`.",
     },
     CalendarKey {
+        name: "busy",
+        value: "list<table>",
+        requirement: Requirement::May,
+        doc: "Recurring busy slots of every node: the time they share with any block is not worked.",
+    },
+    CalendarKey {
+        name: "busy.days",
+        value: "string",
+        requirement: Requirement::Must,
+        doc: "The days of a busy slot, written as the days of a block.",
+    },
+    CalendarKey {
+        name: "busy.from",
+        value: "string",
+        requirement: Requirement::Must,
+        doc: "When the slot starts, `HH:MM`, in `timezone`.",
+    },
+    CalendarKey {
+        name: "busy.to",
+        value: "string",
+        requirement: Requirement::Must,
+        doc: "When the slot ends, `HH:MM` after `from`, `24:00` at the latest: a slot never crosses midnight.",
+    },
+    CalendarKey {
+        name: "busy.label",
+        value: "string",
+        requirement: Requirement::May,
+        doc: "What the slot is, free text.",
+    },
+    CalendarKey {
+        name: "busy.every",
+        value: "integer",
+        requirement: Requirement::May,
+        doc: "The slot applies one week in `every`, 1 or more; defaults to 1.",
+    },
+    CalendarKey {
+        name: "busy.since",
+        value: "date",
+        requirement: Requirement::May,
+        doc: "The first date the slot applies, `YYYY-MM-DD`; its week anchors `every`, which requires it above 1.",
+    },
+    CalendarKey {
         name: "node.<path>.focus",
         value: "number",
         requirement: Requirement::May,
@@ -129,6 +174,8 @@ struct RawCalendar {
     #[serde(default)]
     days_off: Vec<String>,
     #[serde(default)]
+    busy: Vec<RawBusy>,
+    #[serde(default)]
     node: BTreeMap<String, RawNode>,
 }
 
@@ -151,6 +198,21 @@ struct RawBlock {
     days: String,
     from: String,
     to: String,
+}
+
+/// One busy slot as written.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawBusy {
+    days: String,
+    from: String,
+    to: String,
+    #[serde(default)]
+    label: Option<String>,
+    #[serde(default)]
+    every: Option<i64>,
+    #[serde(default)]
+    since: Option<String>,
 }
 
 /// A time of day, in minutes since midnight; `24:00` is 1440.
@@ -248,6 +310,180 @@ impl Block {
     }
 }
 
+/// One recurring busy slot of every node: on `weekdays`, from `from` to `to`,
+/// one week in `every` from the week of `since`, and never before `since`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Busy {
+    /// The days as written, such as `tue,thu`.
+    pub days: String,
+    /// The days the slot covers.
+    pub weekdays: Weekdays,
+    /// When it starts.
+    pub from: Clock,
+    /// When it ends, after `from`.
+    pub to: Clock,
+    /// What it is, free text.
+    pub label: Option<String>,
+    /// It applies one week in `every`.
+    pub every: u32,
+    /// The first date it applies; its week anchors `every`.
+    #[serde(serialize_with = "optional_date")]
+    pub since: Option<jiff::civil::Date>,
+    /// Hours per week it covers, averaged over its recurrence: its length
+    /// times its number of days, divided by `every`.
+    pub hours: f64,
+}
+
+impl Busy {
+    /// Tells whether the slot applies on `date`: one of its days, not before
+    /// `since`, in a week counted from the week of `since` that is a multiple
+    /// of `every`. Weeks start on Monday and are counted on civil dates, so a
+    /// change of time zone offset never shifts them.
+    pub fn applies_on(&self, date: jiff::civil::Date) -> bool {
+        if !self.weekdays.holds(weekday_index(date)) {
+            return false;
+        }
+        let Some(since) = self.since else {
+            return true;
+        };
+        date >= since && weeks_between(since, date).rem_euclid(i64::from(self.every)) == 0
+    }
+
+    /// Tells whether the slot applies in the week `week`, counted from the
+    /// week of [`WEEK_ORIGIN`]: the steady state of its recurrence, `since`
+    /// being only its anchor.
+    fn applies_in_week(&self, week: i64) -> bool {
+        let every = i64::from(self.every);
+        let anchor = self
+            .since
+            .map_or(0, |since| weeks_between(WEEK_ORIGIN, since));
+        (week - anchor).rem_euclid(every) == 0
+    }
+
+    /// `tue,thu 19:00–22:00 every 2 weeks since 2026-12-11 (Philo)`.
+    pub fn describe(&self) -> String {
+        let mut text = format!("{} {}–{}", self.days, self.from, self.to);
+        if self.every > 1 {
+            text.push_str(&format!(" every {} weeks", self.every));
+        }
+        if let Some(since) = self.since {
+            text.push_str(&format!(" since {since}"));
+        }
+        if let Some(label) = self
+            .label
+            .as_deref()
+            .filter(|label| !label.trim().is_empty())
+        {
+            text.push_str(&format!(" ({label})"));
+        }
+        text
+    }
+}
+
+/// The Monday weeks are counted from when averaging busy slots.
+const WEEK_ORIGIN: jiff::civil::Date = jiff::civil::date(2000, 1, 3);
+
+/// The longest recurrence, in weeks, over which busy slots are averaged.
+const MAX_PERIOD_WEEKS: u64 = 520;
+
+/// The day of the week of `date`, Monday being 0.
+pub fn weekday_index(date: jiff::civil::Date) -> usize {
+    usize::from(date.weekday().to_monday_zero_offset().unsigned_abs())
+}
+
+/// The Monday of the week of `date`.
+fn monday_of(date: jiff::civil::Date) -> jiff::civil::Date {
+    let back = i64::try_from(weekday_index(date)).unwrap_or(0);
+    date.checked_sub(jiff::Span::new().days(back))
+        .unwrap_or(date)
+}
+
+/// How many weeks the week of `to` is after the week of `from`.
+fn weeks_between(from: jiff::civil::Date, to: jiff::civil::Date) -> i64 {
+    monday_of(to)
+        .duration_since(monday_of(from))
+        .as_secs()
+        .div_euclid(7 * 24 * 3600)
+}
+
+/// Serializes an optional date as `YYYY-MM-DD`, or `null`.
+fn optional_date<S: Serializer>(
+    date: &Option<jiff::civil::Date>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    date.map(|date| date.to_string()).serialize(serializer)
+}
+
+/// The parts of `from..to`, in minutes of one day, that none of `taken`
+/// covers, in order.
+pub fn free_spans(from: u16, to: u16, taken: &[(u16, u16)]) -> Vec<(u16, u16)> {
+    let mut taken: Vec<(u16, u16)> = taken
+        .iter()
+        .map(|&(start, end)| (start.max(from), end.min(to)))
+        .filter(|(start, end)| start < end)
+        .collect();
+    taken.sort_unstable();
+    let mut free = Vec::new();
+    let mut cursor = from;
+    for (start, end) in taken {
+        if start > cursor {
+            free.push((cursor, start));
+        }
+        cursor = cursor.max(end);
+    }
+    if cursor < to {
+        free.push((cursor, to));
+    }
+    free
+}
+
+/// Hours per week of `blocks` that the busy slots `busy` take, averaged over
+/// their common recurrence: a slot every two weeks that covers three hours of
+/// blocks takes one and a half per week.
+pub fn busy_hours(blocks: &[Block], busy: &[Busy]) -> f64 {
+    if busy.is_empty() || blocks.is_empty() {
+        return 0.0;
+    }
+    let period = busy
+        .iter()
+        .fold(1, |period, slot| lcm(period, u64::from(slot.every)))
+        .min(MAX_PERIOD_WEEKS);
+    let mut minutes = 0u64;
+    for week in 0..period {
+        let week = i64::try_from(week).unwrap_or(0);
+        for day in 0..WEEKDAYS.len() {
+            let taken: Vec<(u16, u16)> = busy
+                .iter()
+                .filter(|slot| slot.weekdays.holds(day) && slot.applies_in_week(week))
+                .map(|slot| (slot.from.0, slot.to.0))
+                .collect();
+            if taken.is_empty() {
+                continue;
+            }
+            for block in blocks.iter().filter(|block| block.weekdays.holds(day)) {
+                let free: u16 = free_spans(block.from.0, block.to.0, &taken)
+                    .iter()
+                    .map(|(start, end)| end - start)
+                    .sum();
+                minutes += u64::from(block.to.0 - block.from.0 - free);
+            }
+        }
+    }
+    round(minutes as f64 / 60.0 / period as f64)
+}
+
+/// The least common multiple of `first` and `second`, saturating.
+fn lcm(first: u64, second: u64) -> u64 {
+    let (mut a, mut b) = (first, second);
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    if a == 0 {
+        return 0;
+    }
+    (first / a).saturating_mul(second)
+}
+
 /// A day off, or an inclusive range of days off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DaysOff {
@@ -295,14 +531,25 @@ pub struct NodeCalendar {
 }
 
 impl NodeCalendar {
-    /// Hours of blocks per week.
-    pub fn weekly_hours(&self) -> f64 {
+    /// Hours of blocks per week, busy slots ignored.
+    pub fn block_hours(&self) -> f64 {
         round(self.blocks.iter().map(|block| block.hours).sum())
     }
 
-    /// Hours of focused work per week: the blocks times `focus`.
-    pub fn focused_hours(&self) -> f64 {
-        round(self.weekly_hours() * self.focus)
+    /// Hours of blocks per week the busy slots `busy` take, on average.
+    pub fn busy_hours(&self, busy: &[Busy]) -> f64 {
+        busy_hours(&self.blocks, busy)
+    }
+
+    /// Hours of blocks per week left once the busy slots `busy` are taken out,
+    /// on average.
+    pub fn weekly_hours(&self, busy: &[Busy]) -> f64 {
+        round((self.block_hours() - self.busy_hours(busy)).max(0.0))
+    }
+
+    /// Hours of focused work per week: the hours left times `focus`.
+    pub fn focused_hours(&self, busy: &[Busy]) -> f64 {
+        round(self.weekly_hours(busy) * self.focus)
     }
 }
 
@@ -315,11 +562,19 @@ pub struct Calendar {
     pub timezone: String,
     /// Days off of every node.
     pub days_off: Vec<DaysOff>,
+    /// The busy slots of every node.
+    pub busy: Vec<Busy>,
     /// The tables of the nodes, by node path.
     pub nodes: BTreeMap<NodePath, NodeCalendar>,
 }
 
 impl Calendar {
+    /// Hours of focused work per week of the table `entry`, the busy slots
+    /// taken out on average.
+    pub fn focused_hours(&self, entry: &NodeCalendar) -> f64 {
+        entry.focused_hours(&self.busy)
+    }
+
     /// The node whose blocks `node` works on: `node` itself, else its nearest
     /// ancestor whose table has blocks; `None` when none has.
     pub fn carrier(&self, node: &NodePath) -> Option<(&NodePath, &NodeCalendar)> {
@@ -437,6 +692,7 @@ pub fn check(text: &str, known: impl Fn(&NodePath) -> bool) -> Checked {
         ));
     }
     let days_off = dates(&raw.days_off, None, &mut problems);
+    let busy = busy_slots(&raw.busy, &mut problems);
     let mut nodes = BTreeMap::new();
     let mut positions = BTreeMap::new();
     for (path, entry) in raw.node {
@@ -463,6 +719,7 @@ pub fn check(text: &str, known: impl Fn(&NodePath) -> bool) -> Checked {
             version: raw.version,
             timezone: raw.timezone,
             days_off,
+            busy,
             nodes,
         }),
         problems,
@@ -534,25 +791,85 @@ fn focus(value: &toml::Value) -> Option<f64> {
     (number > 0.0 && number <= 1.0).then_some(number)
 }
 
-/// Reads one block, or says why it is invalid.
-fn block(raw: &RawBlock) -> Result<Block, String> {
-    let weekdays = weekdays(&raw.days)?;
-    let from =
-        clock(&raw.from, false).map_err(|reason| format!("`from = \"{}\"` {reason}", raw.from))?;
-    let to = clock(&raw.to, true).map_err(|reason| format!("`to = \"{}\"` {reason}", raw.to))?;
-    if from >= to {
+/// Reads the days and hours of a block or of a busy slot, `what` naming it,
+/// or says why they are invalid.
+fn span(days: &str, from: &str, to: &str, what: &str) -> Result<(Weekdays, Clock, Clock), String> {
+    let weekdays = weekdays(days)?;
+    let start = clock(from, false).map_err(|reason| format!("`from = \"{from}\"` {reason}"))?;
+    let end = clock(to, true).map_err(|reason| format!("`to = \"{to}\"` {reason}"))?;
+    if start >= end {
         return Err(format!(
-            "the block `{} {}–{}` ends before it starts; a block never crosses midnight, split it in two",
-            raw.days, raw.from, raw.to
+            "the {what} `{days} {from}–{to}` ends before it starts; a {what} never crosses midnight, split it in two"
         ));
     }
-    let hours = f64::from(to.0 - from.0) / 60.0 * weekdays.count() as f64;
+    Ok((weekdays, start, end))
+}
+
+/// Hours per week of `from..to` on `weekdays`.
+fn hours_of(weekdays: Weekdays, from: Clock, to: Clock) -> f64 {
+    f64::from(to.0 - from.0) / 60.0 * weekdays.count() as f64
+}
+
+/// Reads one block, or says why it is invalid.
+fn block(raw: &RawBlock) -> Result<Block, String> {
+    let (weekdays, from, to) = span(&raw.days, &raw.from, &raw.to, "block")?;
     Ok(Block {
         days: raw.days.clone(),
         weekdays,
         from,
         to,
-        hours: round(hours),
+        hours: round(hours_of(weekdays, from, to)),
+    })
+}
+
+/// Reads the busy slots, reporting each invalid one, which is left out.
+fn busy_slots(entries: &[RawBusy], problems: &mut Vec<Problem>) -> Vec<Busy> {
+    entries
+        .iter()
+        .enumerate()
+        .filter_map(|(index, raw)| match busy(raw) {
+            Ok(slot) => Some(slot),
+            Err(reason) => {
+                problems.push(invalid(None, format!("busy slot {}: {reason}", index + 1)));
+                None
+            }
+        })
+        .collect()
+}
+
+/// Reads one busy slot, or says why it is invalid.
+fn busy(raw: &RawBusy) -> Result<Busy, String> {
+    let (weekdays, from, to) = span(&raw.days, &raw.from, &raw.to, "busy slot")?;
+    let every = match raw.every {
+        None => 1,
+        Some(every) => u32::try_from(every)
+            .ok()
+            .filter(|every| *every >= 1)
+            .ok_or_else(|| format!("`every = {every}` is not a number of weeks, 1 or more"))?,
+    };
+    let since = match raw.since.as_deref() {
+        None => None,
+        Some(text) => Some(
+            is_date(text)
+                .then(|| text.parse::<jiff::civil::Date>().ok())
+                .flatten()
+                .ok_or_else(|| format!("`since = \"{text}\"` is not a date `YYYY-MM-DD`"))?,
+        ),
+    };
+    if every > 1 && since.is_none() {
+        return Err(format!(
+            "`every = {every}` needs `since`, a date the slot applies, to know which weeks it falls on"
+        ));
+    }
+    Ok(Busy {
+        days: raw.days.clone(),
+        weekdays,
+        from,
+        to,
+        label: raw.label.clone(),
+        every,
+        since,
+        hours: round(hours_of(weekdays, from, to) / f64::from(every)),
     })
 }
 
@@ -814,9 +1131,16 @@ pub struct Resolved {
     pub days_off: Vec<DaysOff>,
     /// The carrier's own days off.
     pub node_days_off: Vec<DaysOff>,
-    /// Hours of blocks per week.
+    /// The busy slots of every node.
+    pub busy: Vec<Busy>,
+    /// Hours of blocks per week, busy slots ignored.
+    pub block_hours: f64,
+    /// Hours of blocks per week the busy slots take, averaged over their
+    /// recurrence.
+    pub busy_hours: f64,
+    /// Hours of blocks per week left once the busy slots are taken out.
     pub weekly_hours: f64,
-    /// Hours of focused work per week.
+    /// Hours of focused work per week: the hours left times focus.
     pub focused_hours: f64,
 }
 
@@ -831,8 +1155,11 @@ pub fn resolve(calendar: &Calendar, node: &NodePath) -> Resolved {
         blocks: carrier.map_or_else(Vec::new, |(_, entry)| entry.blocks.clone()),
         days_off: calendar.days_off.clone(),
         node_days_off: carrier.map_or_else(Vec::new, |(_, entry)| entry.days_off.clone()),
-        weekly_hours: carrier.map_or(0.0, |(_, entry)| entry.weekly_hours()),
-        focused_hours: carrier.map_or(0.0, |(_, entry)| entry.focused_hours()),
+        busy: calendar.busy.clone(),
+        block_hours: carrier.map_or(0.0, |(_, entry)| entry.block_hours()),
+        busy_hours: carrier.map_or(0.0, |(_, entry)| entry.busy_hours(&calendar.busy)),
+        weekly_hours: carrier.map_or(0.0, |(_, entry)| entry.weekly_hours(&calendar.busy)),
+        focused_hours: carrier.map_or(0.0, |(_, entry)| entry.focused_hours(&calendar.busy)),
     }
 }
 
@@ -936,6 +1263,7 @@ fn show(overview: &Overview, node: Option<&NodePath>, json: bool) -> Result<Exit
             if carriers.is_empty() {
                 println!("\nNo node has blocks yet.");
                 print!("{}", days_off_lines(&calendar.days_off, &[], None));
+                print!("{}", busy_lines(&calendar.busy));
             }
             for node in carriers {
                 println!();
@@ -955,6 +1283,7 @@ fn describe(resolved: &Resolved) -> String {
             resolved.node
         ));
         text.push_str(&days_off_lines(&resolved.days_off, &[], None));
+        text.push_str(&busy_lines(&resolved.busy));
         return text;
     };
     if carrier == &resolved.node {
@@ -977,10 +1306,31 @@ fn describe(resolved: &Resolved) -> String {
         &resolved.node_days_off,
         Some(carrier),
     ));
-    text.push_str(&format!(
-        "per week    {} h of blocks × focus {focus} = {} h of focused work\n",
-        resolved.weekly_hours, resolved.focused_hours
-    ));
+    text.push_str(&busy_lines(&resolved.busy));
+    if resolved.busy_hours > 0.0 {
+        text.push_str(&format!(
+            "per week    {} h of blocks − {} h busy on average × focus {focus} = {} h of focused work\n",
+            resolved.block_hours, resolved.busy_hours, resolved.focused_hours
+        ));
+    } else {
+        text.push_str(&format!(
+            "per week    {} h of blocks × focus {focus} = {} h of focused work\n",
+            resolved.weekly_hours, resolved.focused_hours
+        ));
+    }
+    text
+}
+
+/// The busy lines: one per slot of every node.
+pub(crate) fn busy_lines(busy: &[Busy]) -> String {
+    if busy.is_empty() {
+        return "busy        none\n".to_owned();
+    }
+    let mut text = String::new();
+    for (index, slot) in busy.iter().enumerate() {
+        let label = if index == 0 { "busy" } else { "" };
+        text.push_str(&format!("{label:<12}{} (every node)\n", slot.describe()));
+    }
     text
 }
 
@@ -1204,10 +1554,10 @@ blocks = [
         assert_eq!(calendar.days_off.len(), 2);
         assert_eq!(calendar.days_off[1].to_string(), "2027-05-01");
         let cmc = &calendar.nodes[&NodePath::new("cmc")];
-        assert_eq!((cmc.weekly_hours(), cmc.focus), (45.0, 0.6));
-        assert_eq!(cmc.focused_hours(), 27.0);
+        assert_eq!((cmc.weekly_hours(&[]), cmc.focus), (45.0, 0.6));
+        assert_eq!(cmc.focused_hours(&[]), 27.0);
         let pharmakon = &calendar.nodes[&NodePath::new("slashome/pharmakon")];
-        assert_eq!(pharmakon.weekly_hours(), 9.0);
+        assert_eq!(pharmakon.weekly_hours(&[]), 9.0);
         assert_eq!(pharmakon.blocks[0].weekdays.names(), ["tue", "thu"]);
         assert_eq!(pharmakon.days_off[0].to_string(), "2026-08-03..2026-08-14");
     }
@@ -1335,7 +1685,7 @@ blocks = [
         assert_eq!(checked.problems[0].kind, ProblemKind::UnknownNode);
         assert_eq!(checked.errors().count(), 0);
         let ghost = &checked.calendar.unwrap().nodes[&NodePath::new("ghost")];
-        assert_eq!(ghost.weekly_hours(), 1.0);
+        assert_eq!(ghost.block_hours(), 1.0);
         assert!(
             only("version = 2\ntimezone = \"UTC\"\n")
                 .message
@@ -1344,6 +1694,179 @@ blocks = [
         let unknown = only(&with("hours = 3\n"));
         assert!(unknown.message.contains("hours"), "{}", unknown.message);
         assert_eq!(check("version = 1\n", any).calendar, None);
+    }
+
+    /// The owner's evenings of slashome/ariane#Q5, around blocks of node `a`
+    /// written `blocks`.
+    fn evenings(blocks: &str) -> Calendar {
+        let text = with(&format!(
+            "busy = [\n  {{ days = \"tue,thu\", from = \"19:00\", to = \"22:00\", label = \"Boxe\" }},\n  {{ days = \"fri\", from = \"19:00\", to = \"22:00\", every = 2, since = \"2026-12-11\", label = \"Philo\" }},\n]\n[node.\"a\"]\nblocks = [{blocks}]\n"
+        ));
+        let checked = check(&text, any);
+        assert_eq!(checked.problems, vec![]);
+        checked.calendar.unwrap()
+    }
+
+    /// The date `text`.
+    fn day(text: &str) -> jiff::civil::Date {
+        text.parse().unwrap()
+    }
+
+    #[test]
+    fn busy_slots_are_read_with_their_recurrence_and_priced_on_average() {
+        let calendar = evenings("{ days = \"mon\", from = \"09:00\", to = \"10:00\" }");
+        let [boxe, philo] = calendar.busy.as_slice() else {
+            panic!("{:?}", calendar.busy);
+        };
+        assert_eq!((boxe.every, boxe.since, boxe.hours), (1, None, 6.0));
+        assert_eq!(boxe.label.as_deref(), Some("Boxe"));
+        assert_eq!((philo.every, philo.since), (2, Some(day("2026-12-11"))));
+        assert_eq!(philo.hours, 1.5);
+        assert_eq!(
+            philo.describe(),
+            "fri 19:00–22:00 every 2 weeks since 2026-12-11 (Philo)"
+        );
+    }
+
+    #[test]
+    fn a_weekly_slot_applies_on_its_days_and_a_biweekly_one_from_its_week_on() {
+        let calendar = evenings("{ days = \"mon\", from = \"09:00\", to = \"10:00\" }");
+        let (boxe, philo) = (&calendar.busy[0], &calendar.busy[1]);
+        assert!(boxe.applies_on(day("2026-12-01")));
+        assert!(!boxe.applies_on(day("2026-12-02")));
+        for (date, applies) in [
+            ("2026-12-04", false),
+            ("2026-12-11", true),
+            ("2026-12-18", false),
+            ("2026-12-25", true),
+            ("2027-01-01", false),
+            ("2027-01-08", true),
+            ("2026-12-12", false),
+        ] {
+            assert_eq!(philo.applies_on(day(date)), applies, "{date}");
+        }
+    }
+
+    #[test]
+    fn the_weeks_of_a_recurrence_do_not_shift_across_a_change_of_offset() {
+        let text = with(
+            "busy = [{ days = \"fri\", from = \"19:00\", to = \"22:00\", every = 2, since = \"2027-03-19\" }]\n",
+        );
+        let calendar = check(&text, any).calendar.unwrap();
+        let slot = &calendar.busy[0];
+        for (date, applies) in [
+            ("2027-03-19", true),
+            ("2027-03-26", false),
+            ("2027-04-02", true),
+            ("2027-10-22", false),
+            ("2027-10-29", true),
+            ("2027-11-05", false),
+        ] {
+            assert_eq!(slot.applies_on(day(date)), applies, "{date}");
+        }
+    }
+
+    #[test]
+    fn busy_time_comes_off_the_weekly_hours_on_average_and_counts_once() {
+        let calendar = evenings(
+            "{ days = \"tue-fri\", from = \"18:00\", to = \"21:00\" }, { days = \"sat\", from = \"10:00\", to = \"14:00\" }",
+        );
+        let entry = &calendar.nodes[&NodePath::new("a")];
+        assert_eq!(entry.block_hours(), 16.0);
+        assert_eq!(entry.busy_hours(&calendar.busy), 5.0);
+        assert_eq!(entry.weekly_hours(&calendar.busy), 11.0);
+        assert_eq!(calendar.focused_hours(entry), 11.0);
+        let twice = with(
+            "busy = [{ days = \"mon\", from = \"10:00\", to = \"12:00\" }, { days = \"mon\", from = \"11:00\", to = \"13:00\", every = 2, since = \"2026-12-07\" }]\n[node.\"a\"]\nblocks = [{ days = \"mon\", from = \"09:00\", to = \"13:00\" }]\n",
+        );
+        let calendar = check(&twice, any).calendar.unwrap();
+        let entry = &calendar.nodes[&NodePath::new("a")];
+        assert_eq!(entry.busy_hours(&calendar.busy), 2.5);
+        assert_eq!(
+            free_spans(540, 780, &[(600, 720), (660, 780)]),
+            [(540, 600)]
+        );
+        assert_eq!(free_spans(540, 780, &[]), [(540, 780)]);
+    }
+
+    #[test]
+    fn a_busy_slot_follows_the_formats_and_needs_since_to_repeat() {
+        let slot = |fields: &str| with(&format!("busy = [{{ {fields} }}]\n"));
+        for (fields, said) in [
+            (
+                "days = \"fri\", from = \"19:00\", to = \"22:00\", every = 0",
+                "every = 0",
+            ),
+            (
+                "days = \"fri\", from = \"19:00\", to = \"22:00\", every = 2",
+                "needs `since`",
+            ),
+            (
+                "days = \"fri\", from = \"19:00\", to = \"22:00\", since = \"11/12/2026\"",
+                "since",
+            ),
+            (
+                "days = \"fri\", from = \"22:00\", to = \"02:00\"",
+                "crosses midnight",
+            ),
+            (
+                "days = \"friday\", from = \"19:00\", to = \"22:00\"",
+                "not a day",
+            ),
+        ] {
+            let problem = only(&slot(fields));
+            assert_eq!(problem.kind, ProblemKind::Invalid, "{fields}");
+            assert!(
+                problem.message.starts_with("busy slot 1: "),
+                "{}",
+                problem.message
+            );
+            assert!(problem.message.contains(said), "{}", problem.message);
+        }
+        assert_eq!(
+            problems(&slot(
+                "days = \"fri\", from = \"19:00\", to = \"22:00\", since = \"2026-12-11\""
+            )),
+            vec![]
+        );
+        assert!(
+            only(&slot(
+                "days = \"fri\", from = \"19:00\", to = \"22:00\", room = 3"
+            ))
+            .message
+            .contains("room")
+        );
+    }
+
+    #[test]
+    fn a_busy_slot_over_a_block_is_no_problem() {
+        let calendar = evenings("{ days = \"tue\", from = \"18:00\", to = \"23:00\" }");
+        assert_eq!(calendar.nodes[&NodePath::new("a")].block_hours(), 5.0);
+    }
+
+    #[test]
+    fn the_description_lists_busy_slots_and_takes_them_off_the_week() {
+        let calendar = evenings("{ days = \"fri\", from = \"18:00\", to = \"23:00\" }");
+        let text = describe(&resolve(&calendar, &NodePath::new("a")));
+        assert!(
+            text.contains("busy        tue,thu 19:00–22:00 (Boxe) (every node)"),
+            "{text}"
+        );
+        assert!(
+            text.contains("fri 19:00–22:00 every 2 weeks since 2026-12-11 (Philo)"),
+            "{text}"
+        );
+        assert!(
+            text.contains(
+                "5 h of blocks − 1.5 h busy on average × focus 1 = 3.5 h of focused work"
+            ),
+            "{text}"
+        );
+        let plain = describe(&resolve(
+            &check(SAMPLE, any).calendar.unwrap(),
+            &NodePath::new("cmc"),
+        ));
+        assert!(plain.contains("busy        none"), "{plain}");
     }
 
     #[test]

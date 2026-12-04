@@ -4,7 +4,8 @@
 //! their computed estimate, in columns of weeks of the node's work calendar:
 //! up to 1 week, 2 weeks, a month (4 weeks), a quarter (13 weeks), and more.
 //! A week is the focused hours per week of the node's carrier (SPEC.md §2.3),
-//! the calendar's knowledge, which is why the columns are computed here and
+//! busy slots taken out on average over their recurrence, the calendar's
+//! knowledge, which is why the columns are computed here and
 //! the interface only reads them from `GET /api/nodes`. Without a carrier, or
 //! with one whose blocks give no focused hour, a week is 40 hours.
 
@@ -57,10 +58,13 @@ pub struct Columns {
 /// The columns of `node`'s matrix, from the focused hours of its carrier in
 /// `calendar`.
 pub fn columns(calendar: Option<&Calendar>, node: &NodePath) -> Columns {
-    let carrier = calendar
-        .and_then(|calendar| calendar.carrier(node))
-        .filter(|(_, entry)| entry.focused_hours() > 0.0);
-    let week_hours = carrier.map_or(DEFAULT_WEEK_HOURS, |(_, entry)| entry.focused_hours());
+    let carrier = calendar.and_then(|calendar| {
+        calendar
+            .carrier(node)
+            .map(|(path, entry)| (path, calendar.focused_hours(entry)))
+            .filter(|(_, hours)| *hours > 0.0)
+    });
+    let week_hours = carrier.map_or(DEFAULT_WEEK_HOURS, |(_, hours)| hours);
     let mut columns: Vec<Column> = WEEKS
         .iter()
         .zip(LABELS)

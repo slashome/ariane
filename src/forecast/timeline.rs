@@ -2,7 +2,8 @@
 //!
 //! The scheduler counts in focused hours from now, the same with or without a
 //! calendar. A [`Timeline`] lays the carrier's weekly blocks end to end from
-//! now on, in the calendar's time zone, skipping days off, each block worth its
+//! now on, in the calendar's time zone, skipping days off and the time the busy
+//! slots applying on each date take out of them, each piece of block worth its
 //! length times `focus`. A focused hour `h` is then a moment inside one block:
 //! focused hours accrue evenly over the block's wall-clock time.
 
@@ -164,7 +165,8 @@ impl Timeline {
         Some(())
     }
 
-    /// Adds the blocks of the next day, unless it is a day off.
+    /// Adds the blocks of the next day, unless it is a day off, without the
+    /// time the busy slots applying that day take.
     fn lay_out_day(&mut self) {
         let day = self.next_day;
         self.next_day = day.tomorrow().unwrap_or(day);
@@ -177,13 +179,22 @@ impl Timeline {
         {
             return;
         }
-        let weekday = usize::from(day.weekday().to_monday_zero_offset().unsigned_abs());
+        let weekday = crate::calendar::weekday_index(day);
+        let taken: Vec<(u16, u16)> = self
+            .capacity
+            .busy
+            .iter()
+            .filter(|slot| slot.applies_on(day))
+            .map(|slot| (slot.from.minutes(), slot.to.minutes()))
+            .collect();
         let mut blocks: Vec<(u16, u16)> = self
             .capacity
             .blocks
             .iter()
             .filter(|block| block.weekdays.holds(weekday) && block.to > block.from)
-            .map(|block| (block.from.minutes(), block.to.minutes()))
+            .flat_map(|block| {
+                crate::calendar::free_spans(block.from.minutes(), block.to.minutes(), &taken)
+            })
             .collect();
         blocks.sort_unstable();
         for (from, to) in blocks {

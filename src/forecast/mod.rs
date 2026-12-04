@@ -9,7 +9,7 @@
 //! - the scheduler orders the work and places it in sequence, in focused hours
 //!   from now, the same with or without a calendar;
 //! - a timeline turns those hours into moments of the carrier's blocks, times
-//!   `focus`, days off skipped, in the calendar's time zone;
+//!   `focus`, days off and busy slots skipped, in the calendar's time zone;
 //! - the report groups the result by release, epic and story, and counts its
 //!   warnings.
 //!

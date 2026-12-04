@@ -840,6 +840,41 @@ fn the_calendar_dates_the_work_block_by_block_with_focus_and_days_off() {
 }
 
 #[test]
+fn busy_slots_take_their_time_out_of_the_blocks_only_in_the_weeks_they_apply() {
+    let repo = repo(NODE);
+    repo.write(
+        "p/tasks/T1-a.md",
+        &item("T1", "todo", "release: '1.0'\nsize: 3\n"),
+    );
+    let calendar = "version = 1\ntimezone = \"Europe/Paris\"\nbusy = [{ days = \"mon\", from = \"10:00\", to = \"11:00\", every = 2, since = \"2026-11-16\", label = \"Philo\" }]\n\n[node.\"p\"]\nblocks = [{ days = \"mon\", from = \"09:00\", to = \"13:00\" }]\n";
+    let forecast = forecast_of(&repo, "p", Some(calendar), monday());
+    let pieces: Vec<(&str, &str)> = work(&forecast, "p#T1")
+        .segments
+        .iter()
+        .map(|segment| {
+            (
+                segment.start.at.as_deref().unwrap(),
+                segment.end.at.as_deref().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        pieces,
+        [
+            ("2026-11-16T09:00:00+01:00", "2026-11-16T10:00:00+01:00"),
+            ("2026-11-16T11:00:00+01:00", "2026-11-16T13:00:00+01:00"),
+            ("2026-11-23T09:00:00+01:00", "2026-11-23T10:00:00+01:00"),
+        ]
+    );
+    let later = calendar.replace("2026-11-16", "2026-11-23");
+    let forecast = forecast_of(&repo, "p", Some(&later), monday());
+    assert_eq!(
+        moment(&work(&forecast, "p#T1").delivered),
+        (4.0, Some("2026-11-16T13:00:00+01:00"))
+    );
+}
+
+#[test]
 fn blocks_are_read_in_the_calendars_time_zone_from_now_on() {
     let repo = repo(NODE);
     repo.write(
