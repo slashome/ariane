@@ -7,6 +7,7 @@ status: waiting-parts
 type: code
 size: 3
 impact: medium
+parent: S002
 created: 2026-09-28
 waiting_for:
 - hephaestus

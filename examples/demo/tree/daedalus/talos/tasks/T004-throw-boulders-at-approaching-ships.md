@@ -8,6 +8,7 @@ type: code
 size: 3
 impact: high
 rank: 2000
+parent: S001
 created: 2026-09-24
 ---
 
