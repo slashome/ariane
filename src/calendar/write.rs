@@ -2,7 +2,8 @@
 //! (SPEC.md §2, "Writing the calendar").
 //!
 //! A change sets the blocks, the focus or the days off of one node, removes a
-//! node's table, or sets the time zone and the days off of every node. It is
+//! node's table, or sets the time zone, the days off and the busy slots of
+//! every node. It is
 //! applied to the file through `toml_edit`, so comments, order and the other
 //! tables are kept: only the keys the change names differ. A missing file
 //! starts from [`super::template`].
@@ -38,6 +39,27 @@ pub struct BlockSpec {
     pub to: String,
 }
 
+/// One busy slot as the owner writes it, checked only once applied.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BusySpec {
+    /// The days, such as `tue,thu`.
+    pub days: String,
+    /// When it starts, `HH:MM`.
+    pub from: String,
+    /// When it ends, `HH:MM`.
+    pub to: String,
+    /// What it is, free text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// It applies one week in `every`; absent for every week.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub every: Option<i64>,
+    /// The first date it applies, `YYYY-MM-DD`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<String>,
+}
+
 /// What a change does to one node's table; `None` leaves a key as it is.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct NodeChange {
@@ -59,12 +81,14 @@ impl NodeChange {
 /// One change of the calendar.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Change {
-    /// Sets the time zone or the days off of every node.
+    /// Sets the time zone, the days off or the busy slots of every node.
     Globals {
         /// The IANA time zone of the blocks.
         timezone: Option<String>,
         /// The days off of every node, replacing the old ones; empty removes them.
         days_off: Option<Vec<String>>,
+        /// The busy slots of every node, replacing the old ones; empty removes them.
+        busy: Option<Vec<BusySpec>>,
     },
     /// Changes the table of `node`, created when absent.
     Node {
@@ -170,8 +194,12 @@ pub fn apply(
         .parse()
         .map_err(|error| Refusal::Invalid(format!("{FILE} is not TOML: {error}")))?;
     match change {
-        Change::Globals { timezone, days_off } => {
-            if timezone.is_none() && days_off.is_none() {
+        Change::Globals {
+            timezone,
+            days_off,
+            busy,
+        } => {
+            if timezone.is_none() && days_off.is_none() && busy.is_none() {
                 return Err(nothing());
             }
             let root = document.as_table_mut();
@@ -180,6 +208,9 @@ pub fn apply(
             }
             if let Some(days_off) = days_off {
                 put_list(root, "days_off", days_off);
+            }
+            if let Some(busy) = busy {
+                put_busy(root, busy);
             }
         }
         Change::Node { node, change } => {
@@ -223,7 +254,9 @@ pub fn apply(
 
 /// The refusal of a change that sets nothing.
 fn nothing() -> Refusal {
-    Refusal::Invalid("nothing to change: give blocks, a focus, days off or a time zone".to_owned())
+    Refusal::Invalid(
+        "nothing to change: give blocks, a focus, days off, busy slots or a time zone".to_owned(),
+    )
 }
 
 /// The refusal of the removal of a table that does not exist.
@@ -289,19 +322,57 @@ fn put_list(table: &mut dyn TableLike, key: &str, entries: &[String]) {
     set_value(table, key, Value::Array(array));
 }
 
+/// Sets the root key `busy` of `root` to `slots`, or removes it when empty.
+fn put_busy(root: &mut dyn TableLike, slots: &[BusySpec]) {
+    if slots.is_empty() {
+        root.remove("busy");
+        return;
+    }
+    let entries = slots.iter().map(|slot| {
+        let mut entry = InlineTable::new();
+        entry.insert("days", Value::from(slot.days.trim()));
+        entry.insert("from", Value::from(slot.from.trim()));
+        entry.insert("to", Value::from(slot.to.trim()));
+        if let Some(every) = slot.every {
+            entry.insert("every", Value::from(every));
+        }
+        if let Some(since) = &slot.since {
+            entry.insert("since", Value::from(since.trim()));
+        }
+        if let Some(label) = slot
+            .label
+            .as_deref()
+            .map(str::trim)
+            .filter(|label| !label.is_empty())
+        {
+            entry.insert("label", Value::from(label));
+        }
+        entry
+    });
+    set_value(root, "busy", inline_tables(entries));
+}
+
 /// The blocks as an array of inline tables, one per line when there are
 /// several.
 fn blocks_value(blocks: &[BlockSpec]) -> Value {
-    let mut array = Array::new();
-    for block in blocks {
+    inline_tables(blocks.iter().map(|block| {
         let mut entry = InlineTable::new();
         entry.insert("days", Value::from(block.days.trim()));
         entry.insert("from", Value::from(block.from.trim()));
         entry.insert("to", Value::from(block.to.trim()));
+        entry
+    }))
+}
+
+/// `entries` as an array of inline tables, one per line when there are
+/// several.
+fn inline_tables(entries: impl Iterator<Item = InlineTable>) -> Value {
+    let mut array = Array::new();
+    for mut entry in entries {
         entry.fmt();
         array.push(entry);
     }
-    if blocks.len() > 1 {
+    if array.len() > 1 {
         for entry in array.iter_mut() {
             entry.decor_mut().set_prefix("\n  ");
             entry.decor_mut().set_suffix("");
@@ -344,6 +415,62 @@ pub fn parse_blocks(text: &str) -> Result<Vec<BlockSpec>, String> {
         .collect()
 }
 
+/// Reads busy slots written `tue,thu 19:00-22:00 Lyre; fri 19:00-22:00 every
+/// 2 since 2026-12-11 Choir`: the days, the hours, then `every <weeks>` and
+/// `since <date>` in any order, then the label; slots separated by `;`. Blank
+/// text is no slot.
+///
+/// # Errors
+///
+/// Says which slot is not written that way; the days, hours, weeks and date
+/// themselves are checked once applied.
+pub fn parse_busy(text: &str) -> Result<Vec<BusySpec>, String> {
+    text.split(';')
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .map(|part| {
+            let wrong = || {
+                format!(
+                    "`{part}` is not a busy slot written `<days> <HH:MM>-<HH:MM> [every <weeks>] [since <YYYY-MM-DD>] [label]`, such as `fri 19:00-22:00 every 2 since 2026-12-11 Choir`"
+                )
+            };
+            let words: Vec<&str> = part.split_whitespace().collect();
+            let at = words
+                .iter()
+                .position(|word| word.contains(':'))
+                .filter(|at| *at > 0)
+                .ok_or_else(wrong)?;
+            let (from, to) = words[at].split_once(['-', '–']).ok_or_else(wrong)?;
+            let mut spec = BusySpec {
+                days: words[..at].join(" "),
+                from: from.to_owned(),
+                to: to.to_owned(),
+                label: None,
+                every: None,
+                since: None,
+            };
+            let mut rest = &words[at + 1..];
+            loop {
+                match rest {
+                    ["every", weeks, tail @ ..] if spec.every.is_none() => {
+                        spec.every = Some(weeks.parse().map_err(|_| wrong())?);
+                        rest = tail;
+                    }
+                    ["since", date, tail @ ..] if spec.since.is_none() => {
+                        spec.since = Some((*date).to_owned());
+                        rest = tail;
+                    }
+                    _ => break,
+                }
+            }
+            if !rest.is_empty() {
+                spec.label = Some(rest.join(" "));
+            }
+            Ok(spec)
+        })
+        .collect()
+}
+
 /// Reads days off written `2026-12-24..2027-01-02, 2027-05-01`; blank text is
 /// none. Each entry is checked once applied.
 pub fn parse_days_off(text: &str) -> Vec<String> {
@@ -358,7 +485,8 @@ pub fn parse_days_off(text: &str) -> Vec<String> {
 ///
 /// # Errors
 ///
-/// As [`run_change`], and fails on blocks not written `<days> <HH:MM>-<HH:MM>`.
+/// As [`run_change`], and fails on blocks not written `<days> <HH:MM>-<HH:MM>`
+/// and on busy slots not written as [`parse_busy`] reads them.
 pub fn set_command(personal: &Path, tree: &Tree, args: &CalendarSetArgs) -> Result<ExitCode> {
     let days_off = args.days_off.as_deref().map(parse_days_off);
     let change = match &args.node {
@@ -376,6 +504,10 @@ pub fn set_command(personal: &Path, tree: &Tree, args: &CalendarSetArgs) -> Resu
         None => Change::Globals {
             timezone: args.timezone.clone(),
             days_off,
+            busy: match args.busy.as_deref().map(parse_busy).transpose() {
+                Ok(busy) => busy,
+                Err(reason) => bail!("{reason}"),
+            },
         },
     };
     run_change(personal, tree, &change)
@@ -412,9 +544,10 @@ pub fn run_change(personal: &Path, tree: &Tree, change: &Change) -> Result<ExitC
         }
         (Change::Globals { .. }, Some(calendar)) => {
             print!(
-                "timezone    {}\n{}",
+                "timezone    {}\n{}{}",
                 calendar.timezone,
-                super::days_off_lines(&calendar.days_off, &[], None)
+                super::days_off_lines(&calendar.days_off, &[], None),
+                super::busy_lines(&calendar.busy)
             );
         }
         _ => {}
@@ -578,6 +711,7 @@ blocks = [
             &Change::Globals {
                 timezone: Some("America/New_York".to_owned()),
                 days_off: Some(vec![]),
+                busy: None,
             },
             any,
         )
@@ -634,7 +768,8 @@ blocks = [
                 SAMPLE,
                 &Change::Globals {
                     timezone: None,
-                    days_off: None
+                    days_off: None,
+                    busy: None,
                 },
                 any
             ),
@@ -711,10 +846,17 @@ blocks = [
             Change::Globals {
                 timezone: Some("Mars/Olympus".to_owned()),
                 days_off: None,
+                busy: None,
             },
             Change::Globals {
                 timezone: None,
                 days_off: Some(vec!["2026-13-01".to_owned()]),
+                busy: None,
+            },
+            Change::Globals {
+                timezone: None,
+                days_off: None,
+                busy: Some(parse_busy("fri 19:00-22:00 every 2").unwrap()),
             },
         ] {
             let outcome = write(repo.root(), &tree, &change).unwrap();
@@ -757,6 +899,7 @@ blocks = [
         let unrelated = Change::Globals {
             timezone: Some("Europe/Paris".to_owned()),
             days_off: None,
+            busy: None,
         };
         assert!(matches!(
             write(repo.root(), &tree, &unrelated).unwrap(),
@@ -775,6 +918,74 @@ blocks = [
         )
         .unwrap();
         assert!(fixed.is_ok(), "{fixed:?}");
+    }
+
+    #[test]
+    fn busy_slots_go_at_the_root_before_the_node_tables_and_empty_removes_them() {
+        let busy =
+            parse_busy("tue,thu 19:00-22:00 Lyre; fri 19:00-22:00 every 2 since 2026-12-11 Choir")
+                .unwrap();
+        let edited = apply(
+            SAMPLE,
+            &Change::Globals {
+                timezone: None,
+                days_off: None,
+                busy: Some(busy),
+            },
+            any,
+        )
+        .unwrap();
+        assert_eq!(
+            edited,
+            SAMPLE.replace(
+                "days_off = [\"2026-12-24..2027-01-02\"]\n",
+                "days_off = [\"2026-12-24..2027-01-02\"]\nbusy = [\n  { days = \"tue,thu\", from = \"19:00\", to = \"22:00\", label = \"Lyre\" },\n  { days = \"fri\", from = \"19:00\", to = \"22:00\", every = 2, since = \"2026-12-11\", label = \"Choir\" },\n]\n"
+            )
+        );
+        let calendar = check(&edited, any).calendar.unwrap();
+        assert_eq!(calendar.busy.len(), 2);
+        let cleared = apply(
+            &edited,
+            &Change::Globals {
+                timezone: None,
+                days_off: None,
+                busy: Some(vec![]),
+            },
+            any,
+        )
+        .unwrap();
+        assert_eq!(cleared, SAMPLE);
+    }
+
+    #[test]
+    fn busy_slots_are_read_from_one_line() {
+        let slot =
+            |days: &str, label: Option<&str>, every: Option<i64>, since: Option<&str>| BusySpec {
+                days: days.to_owned(),
+                from: "19:00".to_owned(),
+                to: "22:00".to_owned(),
+                label: label.map(str::to_owned),
+                every,
+                since: since.map(str::to_owned),
+            };
+        assert_eq!(
+            parse_busy(
+                "tue, thu 19:00-22:00 Lyre du soir; fri 19:00–22:00 since 2026-12-11 every 2 Choir;"
+            )
+            .unwrap(),
+            vec![
+                slot("tue, thu", Some("Lyre du soir"), None, None),
+                slot("fri", Some("Choir"), Some(2), Some("2026-12-11")),
+            ]
+        );
+        assert_eq!(
+            parse_busy("sat 19:00-22:00").unwrap(),
+            vec![slot("sat", None, None, None)]
+        );
+        assert_eq!(parse_busy(" ").unwrap(), vec![]);
+        assert!(parse_busy("19:00-22:00").is_err());
+        assert!(parse_busy("fri 19:00").is_err());
+        assert!(parse_busy("fri 19:00-22:00 every two").is_err());
     }
 
     #[test]

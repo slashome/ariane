@@ -1063,7 +1063,7 @@ pub enum CalendarCommand {
     )]
     Edit,
     #[command(
-        about = "Set a node's blocks, focus and days off, or without a node the time zone and the days off of every node"
+        about = "Set a node's blocks, focus and days off, or without a node the time zone, the days off and the busy slots of every node"
     )]
     Set(CalendarSetArgs),
     #[command(about = "Remove a node's table from calendar.toml")]
@@ -1120,6 +1120,14 @@ pub struct CalendarSetArgs {
         help = "The IANA time zone of every block, such as Europe/Paris"
     )]
     pub timezone: Option<String>,
+
+    #[arg(
+        long,
+        group = "changes",
+        conflicts_with = "node",
+        help = "The busy slots of every node, replacing the old ones: `tue,thu 19:00-22:00 Lyre; fri 19:00-22:00 every 2 since 2026-12-11 Choir`, empty for none"
+    )]
+    pub busy: Option<String>,
 }
 
 impl CalendarSetArgs {

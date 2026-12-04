@@ -42,7 +42,7 @@ use super::State;
 use super::git;
 use super::write::{self, Move, Patch, Refusal};
 use crate::calendar::write::{
-    BlockSpec, Change as CalendarChange, NodeChange, Refusal as CalendarRefusal,
+    BlockSpec, BusySpec, Change as CalendarChange, NodeChange, Refusal as CalendarRefusal,
 };
 use crate::item::Kind;
 use crate::question;
@@ -544,6 +544,10 @@ pub struct CalendarRequest {
     /// The time zone of every block; only without a node.
     #[serde(default)]
     pub timezone: Option<String>,
+    /// The busy slots of every node, replacing the old ones; only without a
+    /// node, `[]` removes them.
+    #[serde(default)]
+    pub busy: Option<Vec<BusySpec>>,
 }
 
 impl CalendarRequest {
@@ -552,8 +556,10 @@ impl CalendarRequest {
     fn change(self) -> Result<CalendarChange, String> {
         match self.node {
             Some(node) => {
-                if self.timezone.is_some() {
-                    return Err("`timezone` is global: send it without `node`".to_owned());
+                if self.timezone.is_some() || self.busy.is_some() {
+                    return Err(
+                        "`timezone` and `busy` are global: send them without `node`".to_owned()
+                    );
                 }
                 Ok(CalendarChange::Node {
                     node: NodePath::new(node),
@@ -571,6 +577,7 @@ impl CalendarRequest {
                 Ok(CalendarChange::Globals {
                     timezone: self.timezone,
                     days_off: self.days_off,
+                    busy: self.busy,
                 })
             }
         }

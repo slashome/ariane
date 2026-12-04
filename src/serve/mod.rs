@@ -928,6 +928,36 @@ mod tests {
         assert_eq!(body["calendar"]["nodes"]["p"]["focus"], 1.0);
         let (status, body) = send(
             &repo,
+            "PATCH",
+            "/api/calendar",
+            serde_json::json!({ "busy": [
+                { "days": "tue,thu", "from": "19:00", "to": "22:00", "label": "Lyre" },
+                { "days": "fri", "from": "19:00", "to": "22:00", "every": 2, "since": "2026-12-11", "label": "Choir" },
+            ] }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let choir = &body["calendar"]["busy"][1];
+        assert_eq!(
+            (
+                &choir["every"],
+                &choir["since"],
+                &choir["label"],
+                &choir["hours"]
+            ),
+            (
+                &serde_json::json!(2),
+                &serde_json::json!("2026-12-11"),
+                &serde_json::json!("Choir"),
+                &serde_json::json!(1.5)
+            )
+        );
+        assert_eq!(
+            body["calendar"]["busy"][0]["weekdays"],
+            serde_json::json!(["tue", "thu"])
+        );
+        let (status, body) = send(
+            &repo,
             "DELETE",
             "/api/calendar",
             serde_json::json!({ "node": "p" }),
@@ -943,6 +973,7 @@ mod tests {
         for malformed in [
             serde_json::json!({ "focus": 0.5 }),
             serde_json::json!({ "node": "p", "timezone": "UTC" }),
+            serde_json::json!({ "node": "p", "busy": [] }),
         ] {
             let (status, _) = send(&repo, "PATCH", "/api/calendar", malformed.clone()).await;
             assert_eq!(status, StatusCode::BAD_REQUEST, "{malformed}");
@@ -951,6 +982,7 @@ mod tests {
             serde_json::json!({ "node": "nowhere", "focus": 0.5 }),
             serde_json::json!({ "node": "p" }),
             serde_json::json!({ "node": "p", "focus": 2 }),
+            serde_json::json!({ "busy": [{ "days": "fri", "from": "19:00", "to": "22:00", "every": 2 }] }),
         ] {
             let (status, body) = send(&repo, "PATCH", "/api/calendar", refused.clone()).await;
             assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");

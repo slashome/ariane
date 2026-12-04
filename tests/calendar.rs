@@ -145,6 +145,53 @@ fn globals_are_set_without_a_node_and_a_warning_does_not_stop_a_write() {
 }
 
 #[test]
+fn busy_slots_are_set_for_every_node_and_taken_out_of_the_week_on_average() {
+    let fixture = Fixture::new();
+    stdout(&fixture.run(&[
+        "calendar",
+        "set",
+        "p",
+        "--blocks",
+        "fri 18:00-23:00; sat 10:00-14:00",
+    ]));
+    let text = stdout(&fixture.run(&[
+        "calendar",
+        "set",
+        "--busy",
+        "tue,thu 19:00-22:00 Lyre; fri 19:00-22:00 every 2 since 2026-12-11 Choir",
+    ]));
+    assert!(
+        text.contains("busy        tue,thu 19:00–22:00 (Lyre) (every node)"),
+        "{text}"
+    );
+    assert!(
+        fixture.read("calendar.toml").contains(
+            "{ days = \"fri\", from = \"19:00\", to = \"22:00\", every = 2, since = \"2026-12-11\", label = \"Choir\" },"
+        )
+    );
+    let text = stdout(&fixture.run(&["calendar", "p/c"]));
+    assert!(
+        text.contains("9 h of blocks − 1.5 h busy on average × focus 1 = 7.5 h of focused work"),
+        "{text}"
+    );
+    let json: serde_json::Value =
+        serde_json::from_str(&stdout(&fixture.run(&["calendar", "p", "--json"]))).unwrap();
+    assert_eq!(json["busy_hours"], 1.5);
+    assert_eq!(json["busy"][1]["since"], "2026-12-11");
+    assert!(fixture.run(&["doctor", "--all"]).status.success());
+    assert!(
+        refused(&fixture.run(&["calendar", "set", "--busy", "fri 19:00-22:00 every 2"]))
+            .contains("needs `since`")
+    );
+    assert!(
+        refused(&fixture.run(&["calendar", "set", "--busy", "19:00-22:00"])).contains("busy slot")
+    );
+    assert!(!refused(&fixture.run(&["calendar", "set", "p", "--busy", ""])).is_empty());
+    stdout(&fixture.run(&["calendar", "set", "--busy", ""]));
+    assert!(!fixture.read("calendar.toml").contains("busy"));
+}
+
+#[test]
 fn an_estimate_key_is_set_on_the_child_and_the_others_still_come_from_above() {
     let fixture = Fixture::new();
     let text = stdout(&fixture.run(&["estimates", "set", "p/c", "test_ratio", "0.1"]));

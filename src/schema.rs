@@ -806,6 +806,9 @@ fn calendar_declaration() -> Json {
             if key.name.ends_with(".focus") {
                 entry["default"] = json!(DEFAULT_FOCUS);
             }
+            if key.name == "busy.every" {
+                entry["default"] = json!(1);
+            }
             entry
         })
         .collect();
@@ -1164,6 +1167,13 @@ mod tests {
                 "version",
                 "timezone",
                 "days_off",
+                "busy",
+                "busy.days",
+                "busy.from",
+                "busy.to",
+                "busy.label",
+                "busy.every",
+                "busy.since",
                 "node.<path>.focus",
                 "node.<path>.blocks",
                 "node.<path>.blocks.days",
@@ -1173,7 +1183,8 @@ mod tests {
             ]
         );
         assert_eq!(keys[1]["requirement"], json!("must"));
-        assert_eq!(keys[3]["default"], json!(1.0));
+        assert_eq!(keys[8]["default"], json!(1));
+        assert_eq!(keys[10]["default"], json!(1.0));
     }
 
     #[test]
