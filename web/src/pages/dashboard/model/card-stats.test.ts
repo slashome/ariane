@@ -38,10 +38,10 @@ function item(overrides: Partial<Item>): Item {
 }
 
 const items = [
-  item({ id: 'T001', size: 'XS', impact: 'high', priority: 'low' }),
-  item({ id: 'T002', size: 'S', impact: 'high', priority: 'high', path: 'b' }),
-  item({ id: 'T003', size: 'M', impact: 'high', path: 'c' }),
-  item({ id: 'T004', size: 'XS', impact: 'high', category: 'done', status: 'done', path: 'd' }),
+  item({ id: 'T001', size: 1, impact: 'high', priority: 'low' }),
+  item({ id: 'T002', size: 2, impact: 'high', priority: 'high', path: 'b' }),
+  item({ id: 'T003', size: 3, impact: 'high', path: 'c' }),
+  item({ id: 'T004', size: 1, impact: 'high', category: 'done', status: 'done', path: 'd' }),
   item({ id: 'T005', category: 'blocked', status: 'blocked', path: 'e' }),
   item({ id: 'T006', category: 'todo', archived: true, path: 'f' }),
   item({ node: 'acme/web-legacy', id: 'T007', category: 'blocked', status: 'blocked', path: 'g' }),

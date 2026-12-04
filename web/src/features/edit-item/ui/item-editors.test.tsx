@@ -13,7 +13,7 @@ const nodes: NodeSummary[] = [
       { id: 'waiting', label: 'Waiting', category: 'waiting' },
     ],
     people: { apollo: { name: 'Apollo Loxias' } },
-    estimates: { XS: 2, S: 4, M: 12, L: 24, XL: 48, default: 'M', test_ratio: 0.25, tester: 'owner' },
+    estimates: { '1': 2, '2': 4, '3': 12, '5': 24, '8': 48, '13': 80, default: 3, test_ratio: 0.25, tester: 'owner' },
   },
 ]
 
@@ -23,7 +23,7 @@ const schema = {
   id_prefixes: {},
   keys: [
     { name: 'priority', type: 'enum', values: ['low', 'medium', 'high'] },
-    { name: 'size', type: 'enum', values: ['XS', 'S', 'M'] },
+    { name: 'size', type: 'enum', values: [1, 2, 3] },
     { name: 'impact', type: 'enum', values: ['low', 'medium', 'high'] },
   ],
   reflexion_statuses: ['open', 'trial', 'settled'],
@@ -83,7 +83,7 @@ describe('ItemEditors', () => {
     renderEditors(
       makeItem({
         kind: 'story',
-        size: 'XS',
+        size: 1,
         estimate: { hours: 36, remaining_hours: 24, test_hours: 9, remaining_test_hours: 6, tester: 'others', basis: 'tasks', size: null, parts: 3, guessed: 1 },
       }),
     )
@@ -95,12 +95,12 @@ describe('ItemEditors', () => {
   })
 
   it('shows the hours of a new size before the server answers', async () => {
-    const estimate = { hours: 12, remaining_hours: 12, test_hours: 3, remaining_test_hours: 3, tester: 'owner' as const, basis: 'size' as const, size: 'M', parts: 1, guessed: 0 }
-    renderEditors(makeItem({ size: 'M', estimate }), () => new Promise(() => {}))
+    const estimate = { hours: 12, remaining_hours: 12, test_hours: 3, remaining_test_hours: 3, tester: 'owner' as const, basis: 'size' as const, size: 3, parts: 1, guessed: 0 }
+    renderEditors(makeItem({ size: 3, estimate }), () => new Promise(() => {}))
     expect(await screen.findByLabelText('Estimate')).toHaveTextContent('12 h')
     await screen.findByText('Status')
-    await userEvent.click(within(screen.getByRole('group', { name: 'Size' })).getByRole('button', { name: 'XS' }))
-    await waitFor(() => expect(screen.getByLabelText('Estimate')).toHaveTextContent('Size XS'))
+    await userEvent.click(within(screen.getByRole('group', { name: 'Size' })).getByRole('button', { name: '1' }))
+    await waitFor(() => expect(screen.getByLabelText('Estimate')).toHaveTextContent('Size 1'))
     const resized = screen.getByLabelText('Estimate')
     expect(within(resized).getByText('2 h')).toBeInTheDocument()
     expect(resized).toHaveTextContent('+0.5 h of testing by the owner')

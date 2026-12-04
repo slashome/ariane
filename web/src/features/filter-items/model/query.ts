@@ -32,6 +32,10 @@ export function isRankedKey(key: string): key is RankedKey {
   return (rankedKeys as readonly string[]).includes(key)
 }
 
+export function isSizeNumber(value: string): boolean {
+  return /^\d+$/.test(value.trim())
+}
+
 export function tokenize(text: string): InputSelectionSpan[] {
   const spans: InputSelectionSpan[] = []
   let index = 0

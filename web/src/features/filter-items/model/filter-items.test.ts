@@ -93,11 +93,11 @@ describe('scopeItems', () => {
 })
 
 describe('filterItems with a typed query', () => {
-  const orders = { size: ['XS', 'S', 'M', 'L', 'XL'], impact: ['low', 'medium', 'high'], priority: ['low', 'medium', 'high'] }
+  const orders = { size: ['1', '2', '3', '5', '8', '13'], impact: ['low', 'medium', 'high'], priority: ['low', 'medium', 'high'] }
   const typed = [
-    item({ id: 'T1', title: 'Préparer l’été', status: 'a-faire', category: 'todo', size: 'S', impact: 'high', waiting_for: ['apollo'] }),
-    item({ id: 'T2', title: 'Ranger', status: 'fait', category: 'done', size: 'L', priority: 'low' }),
-    item({ id: 'T3', title: 'Archiver', status: 'a-faire', category: 'todo', size: 'M', archived: true }),
+    item({ id: 'T1', title: 'Préparer l’été', status: 'a-faire', category: 'todo', size: 2, impact: 'high', waiting_for: ['apollo'] }),
+    item({ id: 'T2', title: 'Ranger', status: 'fait', category: 'done', size: 5, priority: 'low' }),
+    item({ id: 'T3', title: 'Archiver', status: 'a-faire', category: 'todo', size: 3, archived: true }),
     item({ id: 'T4', title: 'Sans taille', status: 'en-cours', category: 'in_progress' }),
   ]
   const found = (query: string) => ids(filterItems(typed, { ...emptyFilters, includeArchived: true, orders, query }))
@@ -110,12 +110,15 @@ describe('filterItems with a typed query', () => {
     expect(found('is:closed')).toEqual(['T2', 'T3'])
   })
 
-  it('compares sizes, impacts and priorities along the schema order; an unestimated item never matches', () => {
-    expect(found('size:<=M')).toEqual(['T1', 'T3'])
-    expect(found('size:>S')).toEqual(['T2', 'T3'])
-    expect(found('size:m')).toEqual(['T3'])
+  it('compares sizes as numbers, impacts and priorities along the schema order; an unestimated item never matches', () => {
+    expect(found('size:<=3')).toEqual(['T1', 'T3'])
+    expect(found('size:>2')).toEqual(['T2', 'T3'])
+    expect(found('size:>3')).toEqual(['T2'])
+    expect(found('size:>=4')).toEqual(['T2'])
+    expect(found('size:3')).toEqual(['T3'])
+    expect(found('size:2,5')).toEqual(['T1', 'T2'])
     expect(found('impact:>=medium')).toEqual(['T1'])
-    expect(found('size:<=XXL')).toEqual([])
+    expect(found('size:<=M')).toEqual([])
   })
 
   it('keeps the items waiting for someone, negates, and mixes with free words, accents ignored', () => {

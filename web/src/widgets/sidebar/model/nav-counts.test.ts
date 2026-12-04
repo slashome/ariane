@@ -6,7 +6,7 @@ describe('navCounts', () => {
   it('counts each entry from the items in scope', () => {
     const counts = navCounts(
       [
-        makeItem({ id: 'T1', size: 'S', impact: 'high' }),
+        makeItem({ id: 'T1', size: 2, impact: 'high' }),
         makeItem({ id: 'T2', category: 'backlog', status: 'backlog' }),
         makeItem({ id: 'T3', category: 'done', status: 'done' }),
         makeItem({ id: 'E1', kind: 'epic' }),

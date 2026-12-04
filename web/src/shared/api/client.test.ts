@@ -162,8 +162,8 @@ describe('estimates writes', () => {
   it('sends the keys to set or remove and returns where each value comes from', async () => {
     const report: EstimatesReport = {
       node: 'p/c',
-      estimates: { XS: 2, S: 4, M: 10, L: 24, XL: 48, default: 'S', test_ratio: 0.25, tester: 'owner' },
-      estimates_from: { XS: null, S: null, M: 'p', L: null, XL: null, default: 'p/c', test_ratio: null, tester: null },
+      estimates: { '1': 2, '2': 4, '3': 10, '5': 24, '8': 48, '13': 80, default: 2, test_ratio: 0.25, tester: 'owner' },
+      estimates_from: { '1': null, '2': null, '3': 'p', '5': null, '8': null, '13': null, default: 'p/c', test_ratio: null, tester: null },
     }
     const fetch = receiving(200, report)
     const change = { node: 'p/c', estimates: { default: 'S', XL: null } }

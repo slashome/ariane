@@ -1,7 +1,7 @@
 import { isClosed } from '@/entities/item'
 import type { Item } from '@/shared/api'
 import { foldText } from '@/shared/lib'
-import type { Clause, Comparator, ItemQuery } from './query'
+import { isSizeNumber, type Clause, type Comparator, type ItemQuery } from './query'
 import type { RankOrders } from './vocabulary'
 
 function same(left: string | null, right: string): boolean {
@@ -67,7 +67,10 @@ function holds(clause: Clause, item: Item, orders: RankOrders, text: () => strin
           return clause.values.some((value) => matchesEpicReference(item.epic, value))
         case 'is':
           return clause.values.some((value) => (same('closed', value) ? isItemClosed(item) : same('open', value) && !isItemClosed(item)))
-        case 'size':
+        case 'size': {
+          const size = item.size
+          return size !== null && clause.values.some((value) => isSizeNumber(value) && compare(size, Number(value), clause.comparator))
+        }
         case 'impact':
         case 'priority': {
           const order = orders[clause.key] ?? []

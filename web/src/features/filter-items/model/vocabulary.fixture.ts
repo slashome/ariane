@@ -9,7 +9,7 @@ export const schema = {
   ],
   id_prefixes: { task: 'T', epic: 'E', story: 'S', reflexion: 'R', ressource: 'D', question: 'Q', unknown: 'T' },
   keys: [
-    { name: 'size', type: 'enum', values: ['XS', 'S', 'M', 'L', 'XL'] },
+    { name: 'size', type: 'enum', values: [1, 2, 3, 5, 8, 13] },
     { name: 'impact', type: 'enum', values: ['low', 'medium', 'high'] },
     { name: 'priority', type: 'enum', values: ['low', 'medium', 'high'] },
   ],

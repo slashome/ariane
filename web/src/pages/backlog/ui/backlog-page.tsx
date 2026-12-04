@@ -3,13 +3,13 @@ import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useNavigate, useLocation } from 'react-router'
 import { changesFor, idColumn, itemHref, sortByManualOrder, titleColumn, useItems, useMoveItem, useUpdateItem } from '@/entities/item'
 import { firstStatusOf, workflowOf, useNodes } from '@/entities/node'
-import { enumValues, useSchema } from '@/entities/schema'
+import { enumValues, sizeValues, useSchema } from '@/entities/schema'
 import { QueryField, useFilteredItems, useItemFilters } from '@/features/filter-items'
 import type { Item } from '@/shared/api'
 import { scopeSearch } from '@/shared/config'
 import { displayNode, useSearchParam } from '@/shared/lib'
 import { Button, DataTable, EmptyState, ErrorState, Kbd, LoadingState, NativeSelect, PageHeader, Segmented, toast, type Column } from '@/shared/ui'
-import { cycle, level, missingFields, triageFields, triageOrder, type TriageField } from '../model/triage'
+import { cycle, level, missingFields, triageFields, triageOrder, type TriageField, type TriageValue } from '../model/triage'
 
 const fieldKeys: Record<string, TriageField> = { p: 'priority', i: 'impact', s: 'size' }
 
@@ -24,8 +24,8 @@ export function BacklogPage() {
   const [focused, setFocused] = useState(0)
   const rows = useRef<(HTMLTableRowElement | null)[]>([])
 
-  const vocabulary = useMemo<Record<TriageField, string[]>>(
-    () => ({ priority: enumValues(schema, 'priority'), impact: enumValues(schema, 'impact'), size: enumValues(schema, 'size') }),
+  const vocabulary = useMemo<Record<TriageField, readonly TriageValue[]>>(
+    () => ({ priority: enumValues(schema, 'priority'), impact: enumValues(schema, 'impact'), size: sizeValues(schema) }),
     [schema],
   )
 
@@ -34,13 +34,13 @@ export function BacklogPage() {
   const manual = orderParam === 'manual'
   const move = useMoveItem()
   const backlog = useMemo(
-    () => (manual ? sortByManualOrder(tasks, (item) => item) : triageOrder(tasks, vocabulary.priority, vocabulary.size)),
-    [tasks, vocabulary, manual],
+    () => (manual ? sortByManualOrder(tasks, (item) => item) : triageOrder(tasks, enumValues(schema, 'priority'))),
+    [tasks, schema, manual],
   )
   const untriaged = backlog.filter((item) => missingFields(item).length > 0).length
 
-  const set = (item: Item, field: TriageField, value: string | null) =>
-    update.mutate({ item, changes: changesFor(item, { [field]: value }), optimistic: { [field]: value } })
+  const set = (item: Item, field: TriageField, value: TriageValue | null) =>
+    update.mutate({ item, changes: changesFor(item, { [field]: value }), optimistic: { [field]: value } as Partial<Item> })
 
   const plan = (item: Item) => {
     const target = firstStatusOf(workflowOf(nodes, item.node), 'todo')

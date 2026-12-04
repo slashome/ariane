@@ -44,15 +44,15 @@ const nodes: Partial<NodeSummary>[] = [
     path: 'daedalus/talos',
     workflow: [],
     items: 0,
-    estimates: { XS: 2, S: 4, M: 10, L: 24, XL: 48, default: 'S', test_ratio: 0.25, tester: 'owner' },
-    estimates_from: { XS: null, S: null, M: 'slashome', L: null, XL: null, default: 'daedalus/talos', test_ratio: null, tester: null },
+    estimates: { '1': 2, '2': 4, '3': 10, '5': 24, '8': 48, '13': 80, default: 2, test_ratio: 0.25, tester: 'owner' },
+    estimates_from: { '1': null, '2': null, '3': 'slashome', '5': null, '8': null, '13': null, default: 'daedalus/talos', test_ratio: null, tester: null },
     releases: [
       { name: '0.1', parking: false, target: '2027-01-15' },
       { name: 'plus-tard', parking: true, target: null },
     ],
     releases_from: 'daedalus/talos',
   },
-  { path: 'hermes/courier', workflow: [], items: 0, estimates: { XS: 2, S: 4, M: 12, L: 24, XL: 48, default: 'M', test_ratio: 0.25, tester: 'owner' } },
+  { path: 'hermes/courier', workflow: [], items: 0, estimates: { '1': 2, '2': 4, '3': 12, '5': 24, '8': 48, '13': 80, default: 3, test_ratio: 0.25, tester: 'owner' } },
 ]
 
 type Answer = { status: number; body: unknown }
@@ -201,17 +201,17 @@ describe('the roadmap settings', () => {
 
   it('shows where each estimate comes from, writes this node and resets its own keys', async () => {
     const { fetch } = renderAt('/roadmap/settings?node=daedalus/talos', withCalendar)
-    expect(await screen.findByTestId('origin-M')).toHaveTextContent('from slashome')
+    expect(await screen.findByTestId('origin-3')).toHaveTextContent('from slashome')
     expect(screen.getByTestId('origin-default')).toHaveTextContent('own')
-    expect(screen.getByTestId('origin-XL')).toHaveTextContent('default')
-    expect(screen.queryByRole('button', { name: 'Reset M' })).toBeNull()
-    const xl = screen.getByRole('spinbutton', { name: 'XL' })
-    await userEvent.clear(xl)
-    await userEvent.type(xl, '40{Enter}')
+    expect(screen.getByTestId('origin-8')).toHaveTextContent('default')
+    expect(screen.queryByRole('button', { name: 'Reset Size 3' })).toBeNull()
+    const eight = screen.getByRole('spinbutton', { name: 'Size 8' })
+    await userEvent.clear(eight)
+    await userEvent.type(eight, '40{Enter}')
     await userEvent.click(screen.getByRole('button', { name: 'Reset Default size' }))
     await waitFor(() =>
       expect(sent(fetch, 'PATCH', '/api/estimates')).toEqual([
-        { node: 'daedalus/talos', estimates: { XL: 40 } },
+        { node: 'daedalus/talos', estimates: { '8': 40 } },
         { node: 'daedalus/talos', estimates: { default: null } },
       ]),
     )

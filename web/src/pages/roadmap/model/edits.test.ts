@@ -3,7 +3,7 @@ import { checkDrop, currentSize, groupOf, hasGrip, siblingMove, snapSize, stepSi
 import { makeRoadmap, makeEpic, makeRelease, makeStory, makeWork, planned, sampleRoadmap } from './fixtures'
 import { buildRows, type GanttRow } from './rows'
 
-const pricing: Pricing = { XS: 2, S: 4, M: 12, L: 24, XL: 48, default: 'M', test_ratio: 0.25, tester: 'owner' }
+const pricing: Pricing = { '1': 2, '2': 4, '3': 12, '5': 24, '8': 48, '13': 80, default: 3, test_ratio: 0.25, tester: 'owner' }
 
 const items = new Map<string, Item>(
   ['T1', 'T2', 'T3', 'T4', 'S1', 'S2', 'S3', 'E1', 'E2'].map((id) => [
@@ -66,11 +66,12 @@ describe('reordering Gantt rows', () => {
 
 describe('stretching Gantt bars', () => {
   it('snaps hours to the nearest size of the node', () => {
-    expect(snapSize(12, pricing)).toBe('M')
-    expect(snapSize(17, pricing)).toBe('M')
-    expect(snapSize(19, pricing)).toBe('L')
-    expect(snapSize(0.5, pricing)).toBe('XS')
-    expect(snapSize(500, pricing)).toBe('XL')
+    expect(snapSize(12, pricing)).toBe(3)
+    expect(snapSize(17, pricing)).toBe(3)
+    expect(snapSize(19, pricing)).toBe(5)
+    expect(snapSize(0.5, pricing)).toBe(1)
+    expect(snapSize(70, pricing)).toBe(13)
+    expect(snapSize(500, pricing)).toBe(13)
   })
 
   it('scales the hours of a bar with its width', () => {
@@ -81,11 +82,12 @@ describe('stretching Gantt bars', () => {
   })
 
   it('steps to the next or previous size, from the default size when the item has none', () => {
-    expect(currentSize({ size: null }, pricing)).toBe('M')
-    expect(stepSize({ size: 'S' }, pricing, 1)).toBe('M')
-    expect(stepSize({ size: null }, pricing, -1)).toBe('S')
-    expect(stepSize({ size: 'XL' }, pricing, 1)).toBeNull()
-    expect(stepSize({ size: 'XS' }, pricing, -1)).toBeNull()
+    expect(currentSize({ size: null }, pricing)).toBe(3)
+    expect(stepSize({ size: 2 }, pricing, 1)).toBe(3)
+    expect(stepSize({ size: null }, pricing, -1)).toBe(2)
+    expect(stepSize({ size: 8 }, pricing, 1)).toBe(13)
+    expect(stepSize({ size: 13 }, pricing, 1)).toBeNull()
+    expect(stepSize({ size: 1 }, pricing, -1)).toBeNull()
   })
 
   it('resizes open work and an unsplit story or epic', () => {

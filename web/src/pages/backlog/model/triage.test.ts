@@ -2,18 +2,17 @@ import { makeItem } from '@/shared/api'
 import { cycle, missingFields, triageOrder } from './triage'
 
 const levels = ['low', 'medium', 'high']
-const sizes = ['XS', 'S', 'M', 'L', 'XL']
 
 describe('triageOrder', () => {
   it('triages by priority, then impact, then the smallest size, unset last', () => {
     const items = [
-      makeItem({ id: 'T1', priority: 'low', impact: 'high', size: 'XS' }),
-      makeItem({ id: 'T2', priority: 'high', impact: 'low', size: 'XL' }),
-      makeItem({ id: 'T3', priority: 'high', impact: 'high', size: 'L' }),
-      makeItem({ id: 'T4', priority: 'high', impact: 'high', size: 'S' }),
+      makeItem({ id: 'T1', priority: 'low', impact: 'high', size: 1 }),
+      makeItem({ id: 'T2', priority: 'high', impact: 'low', size: 8 }),
+      makeItem({ id: 'T3', priority: 'high', impact: 'high', size: 5 }),
+      makeItem({ id: 'T4', priority: 'high', impact: 'high', size: 2 }),
       makeItem({ id: 'T5', created: '2026-01-01' }),
     ]
-    expect(triageOrder(items, levels, sizes).map((item) => item.id)).toEqual(['T4', 'T3', 'T2', 'T1', 'T5'])
+    expect(triageOrder(items, levels).map((item) => item.id)).toEqual(['T4', 'T3', 'T2', 'T1', 'T5'])
   })
 })
 

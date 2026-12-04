@@ -29,7 +29,7 @@ export function QueryField({ count, total, className }: { count?: number; total?
         aria-describedby={field.issues.length > 0 ? described : undefined}
         autoComplete="off"
         spellCheck={false}
-        placeholder="Search, or status: size:<=M @person…"
+        placeholder="Search, or status: size:<=3 @person…"
         className={cn('pl-8', count !== undefined && 'pr-24', errors && 'border-red-500/60 focus-visible:outline-red-500')}
         value={field.text}
         onChange={(event) => field.onChange(event.target.value, event.target.selectionStart)}

@@ -7,17 +7,17 @@ import { sampleRoadmap } from '../model/fixtures'
 import { GanttPage } from './gantt-page'
 
 const items = [
-  makeItem({ id: 'T1', node: 'p', title: 'Work p#T1', path: 'tree/p/tasks/T1.md', rank: 1000, category: 'done', size: 'S' }),
-  makeItem({ id: 'T2', node: 'p', title: 'Work p#T2', path: 'tree/p/tasks/T2.md', rank: 2000, size: 'M' }),
-  makeItem({ id: 'T3', node: 'p', title: 'Work p#T3', path: 'tree/p/tasks/T3.md', size: 'XS' }),
-  makeItem({ id: 'T4', node: 'p', title: 'Work p#T4', path: 'tree/p/tasks/T4.md', size: 'S' }),
+  makeItem({ id: 'T1', node: 'p', title: 'Work p#T1', path: 'tree/p/tasks/T1.md', rank: 1000, category: 'done', size: 2 }),
+  makeItem({ id: 'T2', node: 'p', title: 'Work p#T2', path: 'tree/p/tasks/T2.md', rank: 2000, size: 3 }),
+  makeItem({ id: 'T3', node: 'p', title: 'Work p#T3', path: 'tree/p/tasks/T3.md', size: 1 }),
+  makeItem({ id: 'T4', node: 'p', title: 'Work p#T4', path: 'tree/p/tasks/T4.md', size: 2 }),
   makeItem({ id: 'T8', node: 'p', title: 'Work p#T8', path: 'tree/p/tasks/T8.md' }),
   makeItem({ id: 'S1', node: 'p', kind: 'story', path: 'tree/p/stories/S1.md' }),
-  makeItem({ id: 'S2', node: 'p', kind: 'story', path: 'tree/p/stories/S2.md', size: 'M' }),
+  makeItem({ id: 'S2', node: 'p', kind: 'story', path: 'tree/p/stories/S2.md', size: 3 }),
 ]
 
 const nodes: Partial<NodeSummary>[] = [
-  { path: 'p', workflow: [], items: items.length, estimates: { XS: 2, S: 4, M: 12, L: 24, XL: 48, default: 'M', test_ratio: 0.25, tester: 'owner' } },
+  { path: 'p', workflow: [], items: items.length, estimates: { '1': 2, '2': 4, '3': 12, '5': 24, '8': 48, '13': 80, default: 3, test_ratio: 0.25, tester: 'owner' } },
 ]
 
 function answer(input: string, init: RequestInit | undefined, roadmap: Roadmap): unknown {
@@ -299,9 +299,9 @@ describe('the Gantt page', () => {
     const handle = await screen.findByRole('button', { name: 'Resize T2' })
     fireEvent.pointerDown(handle, { pointerId: 1, clientX: 100 })
     fireEvent.pointerMove(handle, { pointerId: 1, clientX: 130 })
-    expect(screen.getByTestId('stretch-preview')).toHaveTextContent('M → L · 24 h')
+    expect(screen.getByTestId('stretch-preview')).toHaveTextContent('3 → 5 · 24 h')
     fireEvent.pointerUp(handle, { pointerId: 1 })
-    await waitFor(() => expect(sent(fetch, 'PATCH', '/api/items')).toEqual([{ path: 'tree/p/tasks/T2.md', changes: { size: { from: 'M', to: 'L' } } }]))
+    await waitFor(() => expect(sent(fetch, 'PATCH', '/api/items')).toEqual([{ path: 'tree/p/tasks/T2.md', changes: { size: { from: 3, to: 5 } } }]))
     expect(screen.queryByTestId('stretch-preview')).not.toBeInTheDocument()
   })
 
@@ -310,7 +310,7 @@ describe('the Gantt page', () => {
     await screen.findByRole('button', { name: 'Resize T3' })
     screen.getByRole('button', { name: 'T3 bar' }).focus()
     await userEvent.keyboard('+')
-    await waitFor(() => expect(sent(fetch, 'PATCH', '/api/items')).toEqual([{ path: 'tree/p/tasks/T3.md', changes: { size: { from: 'XS', to: 'S' } } }]))
+    await waitFor(() => expect(sent(fetch, 'PATCH', '/api/items')).toEqual([{ path: 'tree/p/tasks/T3.md', changes: { size: { from: 1, to: 2 } } }]))
   })
 
   it('refuses to resize a split story and done work', async () => {

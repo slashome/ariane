@@ -10,15 +10,15 @@ const estimate: Estimate = {
   remaining_test_hours: 3,
   tester: 'owner',
   basis: 'size',
-  size: 'M',
+  size: 3,
   parts: 1,
   guessed: 0,
 }
 
 describe('EstimateChip', () => {
   it('shows the hours next to a set size, plainly', () => {
-    render(<EstimateChip item={makeItem({ size: 'M', estimate })} />)
-    const chip = screen.getByText('size M · 12 h')
+    render(<EstimateChip item={makeItem({ size: 3, estimate })} />)
+    const chip = screen.getByText('size 3 · 12 h')
     expect(chip).not.toHaveAttribute('data-guessed')
     expect(chip.title).toContain('+3 h of testing by the owner')
   })
@@ -29,14 +29,14 @@ describe('EstimateChip', () => {
   })
 
   it('shows the sum of a split story instead of its own size', () => {
-    const story = makeItem({ kind: 'story', size: 'XS', estimate: { ...estimate, basis: 'tasks', size: null, hours: 36, parts: 3 } })
+    const story = makeItem({ kind: 'story', size: 1, estimate: { ...estimate, basis: 'tasks', size: null, hours: 36, parts: 3 } })
     render(<ItemCard item={story} />)
     expect(screen.getByText('36 h')).not.toHaveAttribute('data-guessed')
-    expect(screen.queryByText(/size XS/)).toBeNull()
+    expect(screen.queryByText(/size 1/)).toBeNull()
   })
 
   it('falls back on the bare size when the item carries no estimate', () => {
-    render(<EstimateChip item={makeItem({ kind: 'reflexion', size: 'S' })} />)
-    expect(screen.getByText('size S')).toBeInTheDocument()
+    render(<EstimateChip item={makeItem({ kind: 'reflexion', size: 2 })} />)
+    expect(screen.getByText('size 2')).toBeInTheDocument()
   })
 })

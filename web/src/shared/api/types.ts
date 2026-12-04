@@ -25,18 +25,15 @@ export interface Estimate {
   remaining_test_hours: number
   tester: Tester
   basis: EstimateBasis
-  size: string | null
+  size: number | null
   parts: number
   guessed: number
 }
 
-export interface Pricing {
-  XS: number
-  S: number
-  M: number
-  L: number
-  XL: number
-  default: string
+export type SizeKey = '1' | '2' | '3' | '5' | '8' | '13'
+
+export interface Pricing extends Record<SizeKey, number> {
+  default: number
   test_ratio: number
   tester: Tester
 }
@@ -50,7 +47,7 @@ export interface Item {
   archived: boolean
   status: string | null
   category: Category | null
-  size: string | null
+  size: number | null
   estimate: Estimate | null
   impact: string | null
   priority: string | null
@@ -394,7 +391,7 @@ export interface NodeSummary {
 export interface SchemaKey {
   name: string
   type: string
-  values?: string[]
+  values?: (string | number)[]
 }
 
 export interface Schema {
@@ -428,7 +425,7 @@ export type EditableField =
   | 'waiting_on'
   | 'waiting_since'
 
-export type FieldValue = string | string[] | null
+export type FieldValue = string | number | string[] | null
 
 export interface FieldChange {
   from: FieldValue
