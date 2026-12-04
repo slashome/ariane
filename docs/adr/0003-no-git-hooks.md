@@ -31,10 +31,12 @@ Behind it sits the general rule this decision exists to enforce:
 
 ## Consequences
 
-- Ariane writes nothing inside a host repository — no `.gitignore`, no `.git/info/exclude`, no `.git/config`, no hook, no `core.hooksPath`. This becomes a prohibition, not a preference.
+- Ariane writes nothing inside a host repository — no `.gitignore`, no `.git/info/exclude`, no `.git/config`, no hook, no `core.hooksPath`. This becomes a prohibition, not a preference. (Amended below: this governs Ariane's own writes, not a project's own versioned code.)
 - The link appears in a new worktree at the next `ariane update`, not at the instant the worktree is created. There is a window during which an agent launched in that worktree finds no node. Accepted: the failure is loud (no node found) rather than silent, and the remedy is one command.
 - git maintains the worktree registry itself and marks stale entries `prunable`, so Ariane needs no state of its own to track materializations.
 - The "is `_ariane` ignored here" check becomes cheap and repeatable by construction, since it can never be cached.
+
+> **Amended 2026-12-04: the prohibition covers Ariane's own artifacts, not a project's own skills and agents** (question `slashome/ariane#Q9`, owner: *"les skills d'un projet doivent être utilisés par Ariane mais être dans le projet : les skills d'un projet ne doivent pas dépendre de l'utilisation de tel ou tel gestionnaire de projet"*). This closed the blocker left open in the August handoff of this node, which considered loosening this very prohibition (from "nothing in a host repository" to "nothing versioned, nothing visible to the team") to let Ariane install a repo-scoped skill itself. The owner's answer sidesteps that trade entirely: a project's own skill or agent is never an Ariane artifact to begin with — it is the project's own code, authored and committed by its team like any other file of the repository, and written to work independently of Ariane or of any other project-management tool. Ariane never writes it, never installs it, never copies it; it only *references* it, from a ressource of the node ([ADR-0006](0006-skill-pack-placement.md) still governs the packs Ariane itself declares and installs). The prohibition this ADR states is therefore unchanged and stays exactly as strict: node content, `HANDOFF.md`, links metadata beyond the `_ariane` link itself, and any pack Ariane installs still never go in a host repository. It simply never applied to a project's own code in the first place.
 
 ## Alternatives considered
 
