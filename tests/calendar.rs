@@ -161,7 +161,7 @@ fn busy_slots_are_set_for_every_node_and_taken_out_of_the_week_on_average() {
         "tue,thu 19:00-22:00 Boxe; fri 19:00-22:00 every 2 since 2026-12-11 Philo",
     ]));
     assert!(
-        text.contains("busy        tue,thu 19:00–22:00 (Boxe) (every node)"),
+        text.contains("busy        tue,thu 19:00–22:00 · Boxe (every node)"),
         "{text}"
     );
     assert!(
