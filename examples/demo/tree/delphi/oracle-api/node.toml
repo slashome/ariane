@@ -1,0 +1,10 @@
+description = "The prophecy API of the Oracle of Delphi. Hosted in `delphi/oracle-api`."
+
+[people.pythia]
+name = "Pythia"
+
+[people.apollo]
+name = "Apollo"
+
+[people.croesus]
+name = "Croesus"

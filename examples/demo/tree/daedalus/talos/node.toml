@@ -1,0 +1,54 @@
+description = """
+Talos, the bronze guardian of Crete, built in the workshop. Hosted in `daedalus/talos`.
+
+- One vein of ichor runs from the neck to the ankle, closed by a single bronze nail.
+"""
+
+[fields.alloy]
+type = "enum"
+values = ["bronze", "iron", "gold"]
+
+[estimates]
+test_ratio = 0.5
+tester = "others"
+
+[[workflow]]
+id = "sketch"
+label = "Sketch"
+category = "backlog"
+
+[[workflow]]
+id = "cast"
+label = "To cast"
+category = "todo"
+
+[[workflow]]
+id = "forging"
+label = "Forging"
+category = "in_progress"
+
+[[workflow]]
+id = "heat-test"
+label = "Heat test"
+category = "in_progress"
+stage = "testing"
+
+[[workflow]]
+id = "waiting-parts"
+label = "Waiting for parts"
+category = "waiting"
+
+[[workflow]]
+id = "stuck"
+label = "Stuck"
+category = "blocked"
+
+[[workflow]]
+id = "on-patrol"
+label = "On patrol"
+category = "done"
+
+[[workflow]]
+id = "melted"
+label = "Melted down"
+category = "dropped"

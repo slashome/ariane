@@ -1,0 +1,11 @@
+description = """
+The labyrinth under the palace of King Minos: generation, doors and the Minotaur's needs. Hosted in `minos/labyrinth`.
+"""
+
+[[release]]
+name = "1.0"
+target = 2027-01-15
+
+[[release]]
+name = "plus-tard"
+parking = true
