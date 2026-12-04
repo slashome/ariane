@@ -1,8 +1,10 @@
 //! `node.toml`: what a node declares about its items (SPEC.md §1.5, ADR-0008).
 //!
 //! A node may carry a `node.toml` at the root of its directory: a top-level
-//! `description` of the node in Markdown, never inherited, and nine tables:
+//! `description` of the node in Markdown, never inherited, and ten tables:
 //!
+//! - `[features]` switches the kinds of items the node uses, and the personas
+//!   of its stories (ADR-0035, [`features`]);
 //! - `[fields.<key>]` declares a custom header key and its type;
 //! - `[[workflow]]` lists the statuses its items may take, each with a stable
 //!   `id`, a free `label`, one of the seven fixed categories and, on an
@@ -22,10 +24,15 @@
 //! - `[proxy]`, or several `[[proxy]]`, give the node's development servers
 //!   local names (ADR-0016).
 //!
-//! A node inherits from its ancestors: fields, estimates, changelog, people and personas accumulate key by
-//! key (the nearest declaration wins), a workflow or a release list replaces the inherited one as a whole, and
+//! A node inherits from its ancestors: features, fields, estimates, changelog, people and personas accumulate key by
+//! key (the nearest declaration wins), personas being read only where `stories.personas` is on, a workflow or a release list replaces the inherited one as a whole, and
 //! a node with no workflow above it uses the default one, one status per category. A node with
 //! no release list above it has none: its items keep free `release` values.
+
+/// The `[features]` table: which kinds of items a node uses (ADR-0035).
+pub mod features;
+/// `ariane node` and `PATCH /api/nodes`: a node's description and features, and what it inherits.
+pub mod settings;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -38,6 +45,7 @@ use toml_edit::{DocumentMut, Item as TomlItem, TableLike, Value as TomlValue};
 use crate::estimate::{self, Pricing};
 use crate::schema::is_date;
 use crate::tree::NodePath;
+use features::{Feature, Features};
 
 /// Name of the file a node declares itself in.
 pub const FILE: &str = "node.toml";
@@ -423,6 +431,9 @@ pub struct NodeFile {
     /// What the node is, in Markdown: its role, host repository, stack and
     /// sources of truth (ADR-0017); never inherited.
     pub description: Option<String>,
+    /// The features this file switches on or off, each key optional (ADR-0035).
+    #[serde(default)]
+    pub features: features::Declaration,
     /// Custom keys declared by this file.
     #[serde(default)]
     pub fields: BTreeMap<String, FieldDecl>,
@@ -476,6 +487,9 @@ pub struct Proxy {
 /// What applies to one node once its ancestors' files are combined.
 #[derive(Debug, Clone)]
 pub struct Effective {
+    /// The features of the node, inherited key by key, with the node each
+    /// comes from.
+    pub features: Features,
     /// Custom keys of the node and its ancestors; the nearest declaration wins.
     pub fields: BTreeMap<String, FieldDecl>,
     /// The nearest workflow, or the default one.
@@ -494,8 +508,13 @@ pub struct Effective {
     pub changelog: Changelog,
     /// People of the node and its ancestors, by handle; the nearest wins.
     pub people: BTreeMap<String, Person>,
-    /// Personas of the node and its ancestors, by id; the nearest wins.
+    /// Personas of the node and its ancestors, by id; the nearest wins. Empty
+    /// where `stories.personas` is off: they are not read there.
     pub personas: BTreeMap<String, Persona>,
+    /// The node each persona of `personas` comes from.
+    pub personas_from: BTreeMap<String, NodePath>,
+    /// The node each person of `people` comes from.
+    pub people_from: BTreeMap<String, NodePath>,
     /// The nearest tracker binding, if any.
     pub tracker: Option<toml::Table>,
     /// Node that declared the tracker binding.
@@ -608,11 +627,24 @@ impl Configs {
         pricing
     }
 
-    /// Combines the files from the home node down to `node` (SPEC.md §1.5): fields,
+    /// The features of `node`, from the `[features]` of its ancestors from
+    /// the root down, key by key, without combining the rest of the files.
+    pub fn features(&self, node: &NodePath) -> Features {
+        let mut features = Features::default();
+        for ancestor in node.ancestors_from_root() {
+            if let Some(file) = self.files.get(&ancestor) {
+                features.apply(&file.features, &ancestor);
+            }
+        }
+        features
+    }
+
+    /// Combines the files from the home node down to `node` (SPEC.md §1.5): features, fields,
     /// estimates, people and personas accumulate, the nearest workflow, release list and
-    /// tracker replace inherited ones.
+    /// tracker replace inherited ones. Personas are left out where `stories.personas` is off.
     pub fn effective(&self, node: &NodePath) -> Effective {
         let mut effective = Effective {
+            features: Features::default(),
             fields: BTreeMap::new(),
             workflow: default_workflow(),
             workflow_from: None,
@@ -622,6 +654,8 @@ impl Configs {
             changelog: Changelog::default(),
             people: BTreeMap::new(),
             personas: BTreeMap::new(),
+            personas_from: BTreeMap::new(),
+            people_from: BTreeMap::new(),
             tracker: None,
             tracker_from: None,
         };
@@ -629,6 +663,7 @@ impl Configs {
             let Some(file) = self.files.get(&ancestor) else {
                 continue;
             };
+            effective.features.apply(&file.features, &ancestor);
             effective.fields.extend(
                 file.fields
                     .iter()
@@ -636,16 +671,16 @@ impl Configs {
             );
             effective.estimates.apply(&file.estimates);
             effective.changelog.apply(&file.changelog);
-            effective.people.extend(
-                file.people
-                    .iter()
-                    .map(|(handle, person)| (handle.clone(), person.clone())),
-            );
-            effective.personas.extend(
-                file.personas
-                    .iter()
-                    .map(|(id, persona)| (id.clone(), persona.clone())),
-            );
+            for (handle, person) in &file.people {
+                effective.people.insert(handle.clone(), person.clone());
+                effective
+                    .people_from
+                    .insert(handle.clone(), ancestor.clone());
+            }
+            for (id, persona) in &file.personas {
+                effective.personas.insert(id.clone(), persona.clone());
+                effective.personas_from.insert(id.clone(), ancestor.clone());
+            }
             if let Some(workflow) = &file.workflow {
                 effective.workflow = workflow.clone();
                 effective.workflow_from = Some(ancestor.clone());
@@ -658,6 +693,10 @@ impl Configs {
                 effective.tracker = Some(tracker.clone());
                 effective.tracker_from = Some(ancestor.clone());
             }
+        }
+        if !effective.features.is_on(Feature::StoriesPersonas) {
+            effective.personas.clear();
+            effective.personas_from.clear();
         }
         effective
     }
@@ -713,10 +752,15 @@ pub fn edit<E>(
 /// Sets `key` of `table` to `new`, keeping the spacing and the trailing
 /// comment of the value it replaces, so that only the value changes.
 pub fn set_value(table: &mut dyn TableLike, key: &str, mut new: TomlValue) {
-    if let Some(old) = table.get(key).and_then(TomlItem::as_value) {
-        *new.decor_mut() = old.decor().clone();
+    match table.get_mut(key) {
+        Some(TomlItem::Value(old)) => {
+            *new.decor_mut() = old.decor().clone();
+            *old = new;
+        }
+        _ => {
+            table.insert(key, TomlItem::Value(new));
+        }
     }
-    table.insert(key, TomlItem::Value(new));
 }
 
 /// Path of the `node.toml` a node would hold.
@@ -839,18 +883,31 @@ category = "done"
         let repo = Repo::new();
         repo.write(
             "hermes/node.toml",
-            "[personas.\"hermes:dev\"]\nname = \"Développeur Hermes\"\n\n[personas.\"user:rh\"]\nname = \"RH\"\n",
+            "[features.stories]\npersonas = true\n\n[personas.\"hermes:dev\"]\nname = \"Développeur Hermes\"\n\n[personas.\"user:rh\"]\nname = \"RH\"\n",
         )
         .write(
             "hermes/lib/node.toml",
             "[personas.\"user:rh\"]\nname = \"Responsable RH\"\n",
         )
-        .write("hermes/lib/stories/s.md", "# s\n");
+        .write("hermes/lib/stories/s.md", "# s\n")
+        .write(
+            "hermes/site/node.toml",
+            "[features.stories]\npersonas = false\n",
+        )
+        .write("hermes/site/stories/s.md", "# s\n");
         let tree = Tree::load(repo.root()).unwrap();
         assert!(tree.configs.errors.is_empty(), "{:?}", tree.configs.errors);
         let effective = tree.configs.effective(&NodePath::new("hermes/lib"));
         assert_eq!(effective.personas["hermes:dev"].name, "Développeur Hermes");
         assert_eq!(effective.personas["user:rh"].name, "Responsable RH");
+        assert_eq!(effective.personas_from["hermes:dev"], NodePath::new("hermes"));
+        assert_eq!(effective.personas_from["user:rh"], NodePath::new("hermes/lib"));
+        assert!(
+            tree.configs
+                .effective(&NodePath::new("hermes/site"))
+                .personas
+                .is_empty()
+        );
         assert!(
             tree.configs
                 .effective(&NodePath::new("p"))

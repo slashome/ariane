@@ -237,6 +237,7 @@ fn the_demo_uses_every_feature_of_node_toml_and_the_calendar() {
 
     for key in [
         "description",
+        "features",
         "fields",
         "workflow",
         "release",
@@ -260,6 +261,19 @@ fn the_demo_uses_every_feature_of_node_toml_and_the_calendar() {
             "no release declares {key}"
         );
     }
+    assert!(has(&|table| table
+        .get("features")
+        .and_then(|features| features.get("stories"))
+        .and_then(|stories| stories.get("personas"))
+        .and_then(toml::Value::as_bool)
+        .unwrap_or_default()));
+    assert!(has(&|table| table.get("features").is_some_and(
+        |features| features
+            .as_table()
+            .unwrap()
+            .values()
+            .any(|value| value.as_bool() == Some(false))
+    )));
     assert!(has(&|table| table
         .get("proxy")
         .is_some_and(toml::Value::is_array)));
@@ -345,7 +359,7 @@ fn every_read_command_answers_in_json_on_every_node_item_and_release() {
     .map(|command| command.iter().map(ToString::to_string).collect())
     .collect();
     for node in &nodes {
-        for command in ["roadmap", "calendar", "estimates", "questions"] {
+        for command in ["roadmap", "calendar", "estimates", "node", "questions"] {
             commands.push(vec![command.to_string(), node.clone()]);
         }
     }

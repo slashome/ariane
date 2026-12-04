@@ -3,14 +3,15 @@
 //! Four passes, each appending to one list of findings:
 //!
 //! 1. **structural**: unreadable files, invalid `node.toml`, leftover
-//!    `INDEX.md` files (ADR-0017), `[proxy]` tables that cannot become a route;
+//!    `INDEX.md` files (ADR-0017), `[proxy]` tables that cannot become a route,
+//!    `[personas]` declared where `stories.personas` is off (ADR-0035);
 //! 2. **per item**: the directory first (an item still in the former
 //!    `backlog/` is reported, and checked on), then the schema version (a file that needs `migrate` gets
 //!    that single finding and nothing else), then every core key by iterating
 //!    the declarative table [`CORE_KEYS`](crate::schema::CORE_KEYS), then the checks that depend on
 //!    context: `node` against the file's location, `status` against the node's
 //!    workflow, custom keys against the node's `node.toml`, the file name
-//!    against `id`;
+//!    against `id`, the kind against the node's features;
 //! 3. **across items**: ids duplicated within a node, and a `parent` that
 //!    points to an epic from an item that is not a story; then, across
 //!    releases, open work in a closed release and the `depends_on` of
@@ -27,6 +28,7 @@ use super::finding::{Check, Finding, Remedy, Severity};
 use crate::estimate::sizes_list;
 use crate::fix;
 use crate::item::{Header, Kind, SCHEMA_VERSION};
+use crate::node::features::{Feature, origin};
 use crate::node::{Effective, FILE as NODE_FILE, FieldDecl, FieldType};
 use crate::relations::Index;
 use crate::schema::{
@@ -214,6 +216,7 @@ fn structural(tree: &Tree, scope: Option<&NodePath>, found: &mut Vec<Finding>) {
             remedy: Remedy::migrate(node),
         });
     }
+    unread_personas(tree, scope, found);
     for (node, path) in &tree.leftover_indexes {
         if scope.is_some_and(|scope| !node.is_within(scope)) {
             continue;
@@ -240,6 +243,55 @@ fn structural(tree: &Tree, scope: Option<&NodePath>, found: &mut Vec<Finding>) {
             ]),
         });
     }
+}
+
+/// Reports the `[personas]` tables of the nodes where `stories.personas` is
+/// off: they are never read (ADR-0035).
+fn unread_personas(tree: &Tree, scope: Option<&NodePath>, found: &mut Vec<Finding>) {
+    for (node, file) in &tree.configs.files {
+        if file.personas.is_empty() || scope.is_some_and(|scope| !node.is_within(scope)) {
+            continue;
+        }
+        let features = tree.configs.features(node);
+        if features.is_on(Feature::StoriesPersonas) {
+            continue;
+        }
+        let shown = if node.is_home() { "." } else { node.as_str() };
+        found.push(Finding {
+            check: Check::UnreadPersonas,
+            severity: Severity::Warning,
+            node: Some(node.clone()),
+            path: Some(relative(tree, &tree.node_dir(node).join(NODE_FILE))),
+            message: format!(
+                "[personas] is declared, but {}: it is never read",
+                off_origin(node, &features, Feature::StoriesPersonas)
+            ),
+            remedy: Remedy::human([
+                format!(
+                    "turn the personas on: `ariane node set {shown} --feature stories.personas=on`"
+                ),
+                format!("remove the `[personas]` tables of this {NODE_FILE}"),
+            ]),
+        });
+    }
+}
+
+/// Why `feature` is off on `node`: where its value, or that of the feature
+/// it belongs to, comes from.
+fn off_origin(
+    node: &NodePath,
+    features: &crate::node::features::Features,
+    feature: Feature,
+) -> String {
+    let deciding = match feature.parent() {
+        Some(parent) if !features.is_on(parent) => parent,
+        _ => feature,
+    };
+    format!(
+        "`{}` is off ({})",
+        deciding.id(),
+        origin(node, features.source(deciding))
+    )
 }
 
 /// Checks one item. A missing or unreadable header, a missing or non-integer
@@ -319,6 +371,7 @@ fn check_item(
         },
     }
     let effective = tree.configs.effective(&item.node);
+    report.feature(&effective);
     for key in CORE_KEYS
         .iter()
         .filter(|key| key.value != ValueType::Version)
@@ -867,13 +920,64 @@ impl Reporter<'_> {
         );
     }
 
+    /// Warns about an item, outside `archives/`, of a kind whose feature is
+    /// off in its node (ADR-0035).
+    fn feature(&mut self, effective: &Effective) {
+        let Some(feature) = Feature::of_kind(self.item.kind) else {
+            return;
+        };
+        if self.item.archived || effective.features.is_on(feature) {
+            return;
+        }
+        let node = self.item.node.clone();
+        let shown = if node.is_home() { "." } else { node.as_str() };
+        let kind = kind_label(self.item);
+        self.push(
+            Check::FeatureOff,
+            Severity::Warning,
+            format!(
+                "a {kind} in a node where {}: the interface does not show it",
+                off_origin(&node, &effective.features, feature)
+            ),
+            Remedy::human([
+                format!(
+                    "turn the feature on: `ariane node set {shown} --feature {}=on`",
+                    feature.id()
+                ),
+                "move the item to a node where the feature is on".to_owned(),
+                "archive the item once it is closed".to_owned(),
+            ]),
+        );
+    }
+
     /// Checks that every id of `personas` is declared under `[personas]` of an
-    /// applicable `node.toml` (SPEC.md §1.5).
+    /// applicable `node.toml` (SPEC.md §1.5); where `stories.personas` is off,
+    /// warns instead that the key is not read.
     fn personas(&mut self, mapping: &Mapping, effective: &Effective) {
         let ids = mapping
             .get("personas")
             .and_then(string_list)
             .unwrap_or_default();
+        if ids.is_empty() {
+            return;
+        }
+        if !effective.features.is_on(Feature::StoriesPersonas) {
+            let node = self.item.node.clone();
+            let shown = if node.is_home() { "." } else { node.as_str() };
+            self.push(
+                Check::PersonasOff,
+                Severity::Warning,
+                format!(
+                    "`personas` is not read in a node where {}",
+                    off_origin(&node, &effective.features, Feature::StoriesPersonas)
+                ),
+                Remedy::human([
+                    format!("turn the personas on: `ariane node set {shown} --feature stories.personas=on`"),
+                    "remove `personas` from the header".to_owned(),
+                ]),
+            );
+            return;
+        }
         for id in ids
             .into_iter()
             .filter(|id| !effective.personas.contains_key(*id))

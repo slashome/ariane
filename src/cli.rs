@@ -133,6 +133,10 @@ pub enum Command {
         about = "What sizes cost on a node and where each value comes from; set or unset a key of its [estimates]"
     )]
     Estimates(EstimatesArgs),
+    #[command(
+        about = "A node's description, features and what it inherits; set its description or a feature"
+    )]
+    Node(NodeArgs),
     #[command(about = "Keep `ariane serve` running in the background (launchd, systemd)")]
     Service(ServiceArgs),
 }
@@ -757,6 +761,48 @@ pub enum EstimatesCommand {
     },
     #[command(about = "Remove a key of the node's [estimates]: it is inherited again")]
     Unset { node: String, key: String },
+}
+
+/// Arguments of `ariane node`: the node to describe, or a subcommand that
+/// changes its own settings, and `json` to print JSON.
+#[derive(Args)]
+#[command(args_conflicts_with_subcommands = true)]
+pub struct NodeArgs {
+    #[command(subcommand)]
+    pub command: Option<NodeCommand>,
+
+    #[arg(help = "The node to describe (default: the node of the current directory)")]
+    pub node: Option<String>,
+
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// The subcommands of `ariane node`, each writing the node's own `node.toml`.
+#[derive(Subcommand)]
+pub enum NodeCommand {
+    #[command(
+        about = "Set the node's description, or a feature: epics, stories, stories.personas, questions, reflexions, ressources"
+    )]
+    Set {
+        node: String,
+        #[arg(
+            long,
+            conflicts_with = "no_description",
+            help = "The node's description in Markdown; `-` reads it from standard input"
+        )]
+        description: Option<String>,
+        #[arg(long, help = "Remove the node's description")]
+        no_description: bool,
+        #[arg(
+            long = "feature",
+            value_name = "FEATURE=on|off|inherit",
+            help = "Switch a feature on or off, or inherit it again; repeat for several"
+        )]
+        features: Vec<String>,
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 /// The trackers Ariane has a connector for (ADR-0011).

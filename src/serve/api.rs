@@ -193,8 +193,9 @@ pub async fn show(Shared(state): Shared<Arc<State>>, Query(query): Query<ShowQue
     }
 }
 
-/// `GET /api/nodes`: every node with its own `description`, its item count, effective
-/// workflow, releases in delivery order (`[[release]]`, inherited, `null` when none applies) and the node that declares them, what sizes cost (`[estimates]`, inherited key by key) and the node each key comes from (`estimates_from`, `null` for the value of ADR-0025), people (`[people]`, inherited), personas (`[personas]`, inherited) and tracker binding (after `node.toml` inheritance, ADR-0008 and
+/// `GET /api/nodes`: every node with its own `description`, its item count, its features
+/// (`[features]`, inherited key by key) and the node each comes from (`features_from`, `null` for a
+/// default, ADR-0035), effective workflow, releases in delivery order (`[[release]]`, inherited, `null` when none applies) and the node that declares them, what sizes cost (`[estimates]`, inherited key by key) and the node each key comes from (`estimates_from`, `null` for the value of ADR-0025), people (`[people]`, inherited) and the node each comes from (`people_from`), personas (`[personas]`, inherited, empty where `stories.personas` is off) and the node each comes from (`personas_from`), and tracker binding (after `node.toml` inheritance, ADR-0008 and
 /// ADR-0011), the date of its latest commit, computed when the tree was
 /// loaded, and the columns of its size × impact matrix in weeks of its
 /// carrier's focused hours on the personal calendar (`matrix`, ADR-0033). The
@@ -228,6 +229,8 @@ pub async fn nodes(Shared(state): Shared<Arc<State>>) -> Response {
                     "path": node.path,
                     "description": tree.configs.description(&node.path),
                     "items": items,
+                    "features": effective.features.values(),
+                    "features_from": effective.features.sources(),
                     "workflow": effective.workflow,
                     "releases": effective.releases,
                     "releases_from": effective.releases_from,
@@ -235,7 +238,9 @@ pub async fn nodes(Shared(state): Shared<Arc<State>>) -> Response {
                     "estimates_from": crate::estimate::declare::sources(&tree.configs, &node.path),
                     "changelog": effective.changelog,
                     "people": effective.people,
+                    "people_from": effective.people_from,
                     "personas": effective.personas,
+                    "personas_from": effective.personas_from,
                     "tracker": effective.tracker,
                     "tracker_from": effective.tracker_from,
                     "last_change": dates.get(&node.path).cloned().flatten(),
@@ -651,6 +656,82 @@ pub async fn remove_calendar_entry(
         node: NodePath::new(request.node),
     };
     change_calendar(state, change).await
+}
+
+/// The body of `PATCH /api/nodes`.
+#[derive(Debug, Deserialize)]
+pub struct NodeRequest {
+    /// The node whose own `node.toml` changes.
+    pub node: String,
+    /// The new description; `null` or empty removes it; absent leaves it.
+    #[serde(default, deserialize_with = "present")]
+    pub description: Option<Option<String>>,
+    /// The features to change: a boolean sets one, `null` inherits it again.
+    #[serde(default)]
+    pub features: serde_json::Map<String, Value>,
+}
+
+impl NodeRequest {
+    /// The change as [`crate::node::settings::change`] takes it; refuses an
+    /// unknown feature and a value that is neither a boolean nor `null`.
+    fn change(&self) -> Result<crate::node::settings::Change, String> {
+        let features = self
+            .features
+            .iter()
+            .map(|(key, value)| {
+                let feature = crate::node::settings::feature(key)?;
+                match value {
+                    Value::Null => Ok((feature, None)),
+                    Value::Bool(on) => Ok((feature, Some(*on))),
+                    other => Err(format!("`{key}`: {other} is neither a boolean nor null")),
+                }
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        Ok(crate::node::settings::Change {
+            description: self.description.clone(),
+            features,
+        })
+    }
+}
+
+/// `PATCH /api/nodes`: sets a node's own `description` and features, as
+/// `ariane node set`, and answers as `ariane node <node> --json`. `400` for
+/// an unknown feature or a value of the wrong type, `422` for a refused
+/// change, nothing written.
+pub async fn change_node(
+    Shared(state): Shared<Arc<State>>,
+    Json(request): Json<NodeRequest>,
+) -> Response {
+    let change = match request.change() {
+        Ok(change) => change,
+        Err(malformed) => return error(StatusCode::BAD_REQUEST, &malformed),
+    };
+    exclusive(state, move |state| {
+        let node = NodePath::new(&request.node);
+        let outcome = match state.tree.read() {
+            Ok(tree) => crate::node::settings::change(&tree, &node, &change),
+            Err(_) => {
+                return error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "the tree lock is poisoned",
+                );
+            }
+        };
+        match outcome {
+            Err(failure) => {
+                return error(StatusCode::INTERNAL_SERVER_ERROR, &format!("{failure:#}"));
+            }
+            Ok(Err(refusal)) => return error(StatusCode::UNPROCESSABLE_ENTITY, &refusal),
+            Ok(Ok(())) => {}
+        }
+        if let Err(failure) = state.reload() {
+            return error(StatusCode::INTERNAL_SERVER_ERROR, &format!("{failure:#}"));
+        }
+        with_tree(state, |tree| {
+            crate::node::settings::report(tree, &node).json()
+        })
+    })
+    .await
 }
 
 /// The body of `PATCH /api/estimates`.
