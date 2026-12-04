@@ -21,30 +21,44 @@ use toml_edit::{DocumentMut, Item as TomlItem, Table, Value as TomlValue};
 use super::{Declaration, Pricing};
 use crate::cli::{EstimatesArgs, EstimatesCommand};
 use crate::node::{Configs, FILE as NODE_FILE, set_value};
+use crate::schema::SIZES;
 use crate::tree::{NodePath, Tree};
 
 /// Every key of `[estimates]`, in the order the schema lists them.
-pub const KEYS: [&str; 8] = ["XS", "S", "M", "L", "XL", "default", "test_ratio", "tester"];
+pub const KEYS: [&str; 9] = [
+    "1",
+    "2",
+    "3",
+    "5",
+    "8",
+    "13",
+    "default",
+    "test_ratio",
+    "tester",
+];
 
 /// The node each key of a node's [`Pricing`] comes from; `None` for the value
-/// of ADR-0025, which no node declares.
+/// of ADR-0025 and ADR-0033, which no node declares.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Sources {
-    /// Where the hours of an `XS` come from.
-    #[serde(rename = "XS")]
-    pub xs: Option<NodePath>,
-    /// Where the hours of an `S` come from.
-    #[serde(rename = "S")]
-    pub s: Option<NodePath>,
-    /// Where the hours of an `M` come from.
-    #[serde(rename = "M")]
-    pub m: Option<NodePath>,
-    /// Where the hours of an `L` come from.
-    #[serde(rename = "L")]
-    pub l: Option<NodePath>,
-    /// Where the hours of an `XL` come from.
-    #[serde(rename = "XL")]
-    pub xl: Option<NodePath>,
+    /// Where the hours of a size `1` come from.
+    #[serde(rename = "1")]
+    pub one: Option<NodePath>,
+    /// Where the hours of a size `2` come from.
+    #[serde(rename = "2")]
+    pub two: Option<NodePath>,
+    /// Where the hours of a size `3` come from.
+    #[serde(rename = "3")]
+    pub three: Option<NodePath>,
+    /// Where the hours of a size `5` come from.
+    #[serde(rename = "5")]
+    pub five: Option<NodePath>,
+    /// Where the hours of a size `8` come from.
+    #[serde(rename = "8")]
+    pub eight: Option<NodePath>,
+    /// Where the hours of a size `13` come from.
+    #[serde(rename = "13")]
+    pub thirteen: Option<NodePath>,
     /// Where the default size comes from.
     pub default: Option<NodePath>,
     /// Where the test ratio comes from.
@@ -54,15 +68,30 @@ pub struct Sources {
 }
 
 impl Sources {
+    /// Where the hours of the six sizes come from, smallest first.
+    fn sizes(&self) -> [&Option<NodePath>; 6] {
+        [
+            &self.one,
+            &self.two,
+            &self.three,
+            &self.five,
+            &self.eight,
+            &self.thirteen,
+        ]
+    }
+
     /// Marks every key `declaration` gives as coming from `node`.
     fn apply(&mut self, declaration: &Declaration, node: &NodePath) {
+        let [one, two, three, five, eight, thirteen] =
+            declaration.hours().map(|hours| hours.is_some());
         let pairs = [
-            (&mut self.xs, declaration.xs.is_some()),
-            (&mut self.s, declaration.s.is_some()),
-            (&mut self.m, declaration.m.is_some()),
-            (&mut self.l, declaration.l.is_some()),
-            (&mut self.xl, declaration.xl.is_some()),
-            (&mut self.default, declaration.default.is_some()),
+            (&mut self.one, one),
+            (&mut self.two, two),
+            (&mut self.three, three),
+            (&mut self.five, five),
+            (&mut self.eight, eight),
+            (&mut self.thirteen, thirteen),
+            (&mut self.default, declaration.default_size().is_some()),
             (&mut self.test_ratio, declaration.test_ratio.is_some()),
             (&mut self.tester, declaration.tester.is_some()),
         ];
@@ -127,12 +156,30 @@ pub fn change(
             "nothing to change: give a key of [estimates] and its value".to_owned(),
         ));
     }
-    if let Err(refusal) = validate(changes) {
+    let changes: Vec<(String, Option<toml::Value>)> = changes
+        .iter()
+        .map(|(key, value)| {
+            (
+                key.clone(),
+                value.clone().map(|value| as_written(key, value)),
+            )
+        })
+        .collect();
+    if let Err(refusal) = validate(&changes) {
         return Ok(Err(refusal));
     }
     crate::node::edit(&tree.node_dir(node).join(NODE_FILE), |document| {
-        write(document, changes)
+        write(document, &changes)
     })
+}
+
+/// `value` as `[estimates]` writes it: `default` names a size as text, such
+/// as `"3"`, even when given as a number.
+fn as_written(key: &str, value: toml::Value) -> toml::Value {
+    match (key, value) {
+        ("default", toml::Value::Integer(size)) => toml::Value::String(size.to_string()),
+        (_, value) => value,
+    }
 }
 
 /// Refuses an unknown key, and a value the `node.toml` parser would refuse.
@@ -262,20 +309,29 @@ fn describe(report: &Report) -> String {
     let pricing = &report.estimates;
     let from = &report.estimates_from;
     let hours = |value: f64| format!("{value} h");
-    let rows = [
-        ("XS", hours(pricing.xs), &from.xs),
-        ("S", hours(pricing.s), &from.s),
-        ("M", hours(pricing.m), &from.m),
-        ("L", hours(pricing.l), &from.l),
-        ("XL", hours(pricing.xl), &from.xl),
-        ("default", pricing.default.to_owned(), &from.default),
+    let mut rows: Vec<(String, String, &Option<NodePath>)> = SIZES
+        .iter()
+        .zip(pricing.hours())
+        .zip(from.sizes())
+        .map(|((size, value), source)| (size.to_string(), hours(value), source))
+        .collect();
+    rows.extend([
         (
-            "test_ratio",
+            "default".to_owned(),
+            pricing.default.to_string(),
+            &from.default,
+        ),
+        (
+            "test_ratio".to_owned(),
             pricing.test_ratio.to_string(),
             &from.test_ratio,
         ),
-        ("tester", pricing.tester.id().to_owned(), &from.tester),
-    ];
+        (
+            "tester".to_owned(),
+            pricing.tester.id().to_owned(),
+            &from.tester,
+        ),
+    ]);
     let shown = if report.node.is_home() {
         "(home)".to_owned()
     } else {
@@ -306,7 +362,7 @@ mod tests {
         let repo = Repo::new();
         repo.write(
             "p/node.toml",
-            "# p\ndescription = \"p\"\n\n# hours\n[estimates]\nM = 10 # a day and a bit\ntest_ratio = 0.5\n\n[[release]]\nname = \"1.0\"\n",
+            "# p\ndescription = \"p\"\n\n# hours\n[estimates]\n3 = 10 # a day and a bit\ntest_ratio = 0.5\n\n[[release]]\nname = \"1.0\"\n",
         )
         .write("p/c/node.toml", "description = \"c\"\n");
         let tree = Tree::load(repo.root()).unwrap();
@@ -332,11 +388,11 @@ mod tests {
     fn a_key_is_set_in_place_keeping_its_comment_and_the_rest_of_the_file() {
         let (repo, tree) = sample();
         let before = read(&repo, "p");
-        set(&tree, "p", "M", "12").unwrap();
-        assert_eq!(read(&repo, "p"), before.replace("M = 10 #", "M = 12 #"));
-        set(&tree, "p", "default", "S").unwrap();
+        set(&tree, "p", "3", "12").unwrap();
+        assert_eq!(read(&repo, "p"), before.replace("3 = 10 #", "3 = 12 #"));
+        set(&tree, "p", "default", "5").unwrap();
         assert!(
-            read(&repo, "p").contains("test_ratio = 0.5\ndefault = \"S\"\n"),
+            read(&repo, "p").contains("test_ratio = 0.5\ndefault = \"5\"\n"),
             "{}",
             read(&repo, "p")
         );
@@ -353,12 +409,29 @@ mod tests {
         let tree = Tree::load(repo.root()).unwrap();
         let report = report(&tree, &NodePath::new("p/c"));
         assert_eq!(
-            (report.estimates.m, report.estimates.test_ratio),
+            (report.estimates.three, report.estimates.test_ratio),
             (10.0, 0.1)
         );
-        assert_eq!(report.estimates_from.m, Some(NodePath::new("p")));
+        assert_eq!(report.estimates_from.three, Some(NodePath::new("p")));
         assert_eq!(report.estimates_from.test_ratio, Some(NodePath::new("p/c")));
-        assert_eq!(report.estimates_from.xs, None);
+        assert_eq!(report.estimates_from.one, None);
+    }
+
+    #[test]
+    fn a_default_given_as_a_number_is_written_as_text() {
+        let (repo, tree) = sample();
+        change(
+            &tree,
+            &NodePath::new("p"),
+            &[("default".to_owned(), Some(toml::Value::Integer(8)))],
+        )
+        .unwrap()
+        .unwrap();
+        assert!(
+            read(&repo, "p").contains("default = \"8\"\n"),
+            "{}",
+            read(&repo, "p")
+        );
     }
 
     #[test]
@@ -368,7 +441,7 @@ mod tests {
         change(
             &tree,
             &path,
-            &[("M".to_owned(), None), ("test_ratio".to_owned(), None)],
+            &[("3".to_owned(), None), ("test_ratio".to_owned(), None)],
         )
         .unwrap()
         .unwrap();
@@ -383,18 +456,20 @@ mod tests {
         let (repo, tree) = sample();
         let before = read(&repo, "p");
         for (key, text, said) in [
-            ("M", "0", "above zero"),
-            ("M", "lots", "not a number"),
+            ("3", "0", "above zero"),
+            ("3", "lots", "not a number"),
             ("test_ratio", "-1", "negative"),
             ("default", "XXL", "not one of the sizes"),
             ("tester", "nobody", "nobody"),
+            ("default", "4", "not one of the sizes"),
             ("XXL", "3", "not a key"),
+            ("M", "3", "not a key"),
         ] {
             let refusal = set(&tree, "p", key, text).unwrap_err();
             assert!(refusal.contains(said), "{key} = {text}: {refusal}");
         }
         assert_eq!(read(&repo, "p"), before);
-        assert!(set(&tree, "nowhere", "M", "3").is_err());
+        assert!(set(&tree, "nowhere", "3", "3").is_err());
     }
 
     #[test]
@@ -405,7 +480,7 @@ mod tests {
             &tree,
             &NodePath::new("p"),
             &[
-                ("S".to_owned(), Some(toml::Value::Integer(3))),
+                ("2".to_owned(), Some(toml::Value::Integer(3))),
                 ("tester".to_owned(), Some(toml::Value::String("x".into()))),
             ],
         )
@@ -417,11 +492,12 @@ mod tests {
     #[test]
     fn the_description_says_where_each_value_comes_from() {
         let (repo, tree) = sample();
-        set(&tree, "p/c", "XL", "40").unwrap();
+        set(&tree, "p/c", "13", "40").unwrap();
         let tree = Tree::load(repo.root()).unwrap();
         let text = describe(&report(&tree, &NodePath::new("p/c")));
-        assert!(text.contains("XL          40 h     own"), "{text}");
-        assert!(text.contains("M           10 h     from p"), "{text}");
-        assert!(text.contains("XS          2 h      default"), "{text}");
+        assert!(text.contains("13          40 h     own"), "{text}");
+        assert!(text.contains("3           10 h     from p"), "{text}");
+        assert!(text.contains("1           2 h      default"), "{text}");
+        assert!(text.contains("default     3        default"), "{text}");
     }
 }

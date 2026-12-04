@@ -25,11 +25,11 @@ impl Fixture {
             )
             .write(
                 "tree/p/stories/S1-s.md",
-                "---\nariane: 2\nnode: p\nid: S1\ntitle: S\nstatus: todo\n---\n",
+                "---\nariane: 3\nnode: p\nid: S1\ntitle: S\nstatus: todo\n---\n",
             )
             .write(
                 "tree/p/tasks/T1-a.md",
-                "---\nariane: 2\nnode: p\nid: T1\ntitle: A\nstatus: todo\n---\n",
+                "---\nariane: 3\nnode: p\nid: T1\ntitle: A\nstatus: todo\n---\n",
             );
         fixture
     }

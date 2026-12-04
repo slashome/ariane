@@ -34,8 +34,12 @@ use crate::estimate::{Pricing, TESTERS};
 use crate::item::{Kind, SCHEMA_VERSION};
 use crate::node::{Audience, Category, Language, Stage};
 
-/// Allowed values of `size`, smallest first.
-pub const SIZES: &[&str] = &["XS", "S", "M", "L", "XL"];
+/// Allowed values of `size`, smallest first: points of the Fibonacci
+/// sequence, each priced in hours by the node's `[estimates]` (ADR-0033).
+pub const SIZES: &[u64] = &[1, 2, 3, 5, 8, 13];
+/// The sizes of schema version 2, `XS` to `XL`, each standing for the size at
+/// the same place in [`SIZES`]: `XS` is `1`, `XL` is `8`.
+pub const LEGACY_SIZES: &[&str] = &["XS", "S", "M", "L", "XL"];
 /// Allowed values of `impact` and `priority`.
 pub const LEVELS: &[&str] = &["low", "medium", "high"];
 /// Why an item waits: for a `review` of its work, for the `validation` of its
@@ -104,6 +108,8 @@ pub enum ValueType {
     /// One string out of a fixed vocabulary. `&'static` means the vocabulary is
     /// compiled into the binary and lives for the whole run.
     Enum(&'static [&'static str]),
+    /// A size: an unquoted integer out of [`SIZES`].
+    Size,
     /// A question's `options`: a list of mappings, each `{id, label, summary}`
     /// (SPEC.md §1.3, ADR-0031). Only the shape (a list) is checked here; each
     /// entry, the uniqueness of its `id` and `recommended`/`answer` naming one
@@ -131,6 +137,7 @@ impl ValueType {
             ValueType::People => "list<person>",
             ValueType::Personas => "list<persona>",
             ValueType::Enum(_) => "enum",
+            ValueType::Size => "size",
             ValueType::Options => "list<option>",
         }
     }
@@ -153,6 +160,7 @@ impl ValueType {
             ValueType::People => "a list of handles declared under `[people]`",
             ValueType::Personas => "a list of persona ids declared under `[personas]`",
             ValueType::Enum(_) => "one of its vocabulary",
+            ValueType::Size => "an unquoted integer out of 1, 2, 3, 5, 8, 13",
             ValueType::Options => "a list of `{id, label, summary}`",
         }
     }
@@ -227,7 +235,7 @@ pub const CORE_KEYS: &[CoreKey] = &[
     key("depends_on", ValueType::References, Requirement::May),
     CoreKey {
         name: "size",
-        value: ValueType::Enum(SIZES),
+        value: ValueType::Size,
         requirement: Requirement::May,
         by_kind: &[(Kind::Question, Requirement::ShouldNot)],
     },
@@ -502,34 +510,39 @@ pub struct EstimateKey {
 /// one is optional.
 pub const ESTIMATE_KEYS: &[EstimateKey] = &[
     EstimateKey {
-        name: "XS",
+        name: "1",
         value: "number",
-        doc: "Hours of focused work of an `XS`, above zero.",
+        doc: "Hours of focused work of a size `1`, above zero.",
     },
     EstimateKey {
-        name: "S",
+        name: "2",
         value: "number",
-        doc: "Hours of focused work of an `S`, above zero.",
+        doc: "Hours of focused work of a size `2`, above zero.",
     },
     EstimateKey {
-        name: "M",
+        name: "3",
         value: "number",
-        doc: "Hours of focused work of an `M`, above zero.",
+        doc: "Hours of focused work of a size `3`, above zero.",
     },
     EstimateKey {
-        name: "L",
+        name: "5",
         value: "number",
-        doc: "Hours of focused work of an `L`, above zero.",
+        doc: "Hours of focused work of a size `5`, above zero.",
     },
     EstimateKey {
-        name: "XL",
+        name: "8",
         value: "number",
-        doc: "Hours of focused work of an `XL`, above zero.",
+        doc: "Hours of focused work of a size `8`, above zero.",
+    },
+    EstimateKey {
+        name: "13",
+        value: "number",
+        doc: "Hours of focused work of a size `13`, above zero.",
     },
     EstimateKey {
         name: "default",
         value: "enum",
-        doc: "The size an item without `size` counts as, one of the five sizes; its hours are an assumption.",
+        doc: "The size an item without `size` counts as, one of the six sizes written as text (`\"3\"`); its hours are an assumption.",
     },
     EstimateKey {
         name: "test_ratio",
@@ -654,6 +667,35 @@ pub fn is_valid_id(id: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '-')
 }
 
+/// The size `value` stands for, read tolerantly: an integer out of [`SIZES`],
+/// the same written as text, or a size of schema version 2 (`M` is `3`);
+/// `None` for anything else.
+pub fn read_size(value: &yaml_serde::Value) -> Option<u64> {
+    match value {
+        yaml_serde::Value::Number(number) => number.as_u64().filter(|size| SIZES.contains(size)),
+        yaml_serde::Value::String(text) => size_of_text(text),
+        _ => None,
+    }
+}
+
+/// The size `text` stands for: a number out of [`SIZES`] such as `5`, or a
+/// size of schema version 2 such as `M`.
+pub fn size_of_text(text: &str) -> Option<u64> {
+    let text = text.trim();
+    text.parse::<u64>()
+        .ok()
+        .filter(|size| SIZES.contains(size))
+        .or_else(|| legacy_size(text))
+}
+
+/// The size a size of schema version 2 stands for: `XS` is `1`, `XL` is `8`.
+pub fn legacy_size(text: &str) -> Option<u64> {
+    LEGACY_SIZES
+        .iter()
+        .position(|legacy| *legacy == text)
+        .map(|index| SIZES[index])
+}
+
 /// Tells whether `text` is a `YYYY-MM-DD` date with a month from 1 to 12 and a
 /// day from 1 to 31. It does not check that the day exists in that month.
 pub fn is_date(text: &str) -> bool {
@@ -715,8 +757,10 @@ pub fn export() -> Json {
                 "type": key.value.id(),
                 "requirement": by_kind,
             });
-            if let ValueType::Enum(values) = key.value {
-                entry["values"] = json!(values);
+            match key.value {
+                ValueType::Enum(values) => entry["values"] = json!(values),
+                ValueType::Size => entry["values"] = json!(SIZES),
+                _ => {}
             }
             entry
         })
@@ -900,12 +944,36 @@ mod tests {
     }
 
     #[test]
-    fn size_and_impact_are_optional_enums() {
+    fn size_and_impact_are_optional_on_every_work_kind() {
         for name in ["size", "impact"] {
             let key = core_key(name).unwrap();
-            assert_eq!(key.requirement_for(Kind::Task), Requirement::May);
-            assert!(matches!(key.value, ValueType::Enum(_)));
+            for kind in [Kind::Task, Kind::Story, Kind::Epic] {
+                assert_eq!(key.requirement_for(kind), Requirement::May);
+            }
         }
+        assert_eq!(core_key("size").unwrap().value, ValueType::Size);
+        assert!(matches!(
+            core_key("impact").unwrap().value,
+            ValueType::Enum(_)
+        ));
+    }
+
+    #[test]
+    fn a_size_is_read_as_an_integer_its_text_or_a_size_of_version_2() {
+        use yaml_serde::Value;
+        assert_eq!(SIZES, [1, 2, 3, 5, 8, 13]);
+        assert_eq!(read_size(&Value::from(5_u64)), Some(5));
+        assert_eq!(read_size(&Value::from(4_u64)), None);
+        assert_eq!(read_size(&Value::from("13")), Some(13));
+        let legacy: Vec<Option<u64>> = ["XS", "S", "M", "L", "XL", "XXL", "m"]
+            .iter()
+            .map(|text| read_size(&Value::from(*text)))
+            .collect();
+        assert_eq!(
+            legacy,
+            [Some(1), Some(2), Some(3), Some(5), Some(8), None, None]
+        );
+        assert_eq!(read_size(&Value::Null), None);
     }
 
     #[test]
@@ -1047,7 +1115,17 @@ mod tests {
             .collect();
         assert_eq!(
             names,
-            ["XS", "S", "M", "L", "XL", "default", "test_ratio", "tester"]
+            [
+                "1",
+                "2",
+                "3",
+                "5",
+                "8",
+                "13",
+                "default",
+                "test_ratio",
+                "tester"
+            ]
         );
         let defaults: Vec<&Json> = keys.iter().map(|key| &key["default"]).collect();
         assert_eq!(
@@ -1058,13 +1136,14 @@ mod tests {
                 &json!(12.0),
                 &json!(24.0),
                 &json!(48.0),
-                &json!("M"),
+                &json!(80.0),
+                &json!(3),
                 &json!(0.25),
                 &json!("owner"),
             ]
         );
-        assert_eq!(keys[5]["values"], json!(SIZES));
-        assert_eq!(keys[7]["values"], json!(["owner", "others"]));
+        assert_eq!(keys[6]["values"], json!(SIZES));
+        assert_eq!(keys[8]["values"], json!(["owner", "others"]));
         assert!(keys.iter().all(|key| key["requirement"] == json!("may")));
     }
 

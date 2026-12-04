@@ -30,6 +30,7 @@ use serde_json::Value as Json;
 use yaml_serde::{Mapping, Value};
 
 use crate::closed;
+use crate::estimate::sizes_list;
 use crate::item::{self, Document, Header, Kind};
 use crate::node::Category;
 use crate::rank;
@@ -334,14 +335,18 @@ fn settle_waiting(tree: &Tree, item: &Item, header: &mut Mapping) -> Result<(), 
     Ok(())
 }
 
-/// The value a header key holds, as JSON: a string, a list of strings, or
-/// `null` when absent.
+/// The value a header key holds, as JSON: a string, a list of strings, a
+/// size as the number it stands for, as `/api/items` gives it, or `null` when
+/// absent.
 ///
 /// Any other value (which `doctor` would already flag) is shown as its YAML
 /// text, so that the client can still send it back as `from`.
 fn current(header: &Mapping, key: &str) -> Json {
     match header.get(key) {
         None | Some(Value::Null) => Json::Null,
+        Some(value) if key == "size" && schema::read_size(value).is_some() => {
+            Json::from(schema::read_size(value))
+        }
         Some(Value::String(text)) => Json::String(text.clone()),
         Some(Value::Sequence(list)) if list.iter().all(Value::is_string) => Json::Array(
             list.iter()
@@ -359,11 +364,22 @@ fn current(header: &Mapping, key: &str) -> Json {
 }
 
 /// Reads a `to` value as the YAML value to write: a string, a list of strings
-/// for `waiting_for`, or `None` for `null` or an empty list; anything else is
-/// refused.
+/// for `waiting_for`, an integer out of the sizes for `size`, or `None` for
+/// `null` or an empty list; anything else is refused.
 fn wanted(key: &str, to: &Json) -> Result<Option<Value>, Refusal> {
     match (key, to) {
         (_, Json::Null) => Ok(None),
+        ("size", Json::Number(number)) => number
+            .as_u64()
+            .filter(|size| SIZES.contains(size))
+            .map(|size| Some(Value::from(size)))
+            .ok_or_else(|| {
+                Refusal::Invalid(format!("`size: {number}` is outside {}", sizes_list()))
+            }),
+        ("size", _) => Err(Refusal::Invalid(format!(
+            "`size` must be a number out of {}, or null",
+            sizes_list()
+        ))),
         ("waiting_for", Json::Array(list)) => {
             let handles: Option<Vec<Value>> = list
                 .iter()
@@ -388,11 +404,14 @@ fn wanted(key: &str, to: &Json) -> Result<Option<Value>, Refusal> {
 }
 
 /// Checks a wanted value against the schema and, for `status` and `release`,
-/// the node's workflow and release list.
+/// the node's workflow and release list; a `size` is checked as it is read.
 ///
 /// A status is required on tasks, stories, backlog items and reflexions, so it
 /// cannot be removed there; a ressource carries none (SPEC §1.3).
 fn validate(tree: &Tree, item: &Item, key: &str, wanted: Option<&Value>) -> Result<(), Refusal> {
+    if key == "size" {
+        return Ok(());
+    }
     if key == "waiting_for" {
         let people = tree.configs.effective(&item.node).people;
         let unknown: Vec<&str> = wanted
@@ -426,7 +445,6 @@ fn validate(tree: &Tree, item: &Item, key: &str, wanted: Option<&Value>) -> Resu
         };
     }
     let allowed: Vec<String> = match key {
-        "size" => SIZES.iter().map(|value| (*value).to_owned()).collect(),
         "impact" | "priority" => LEVELS.iter().map(|value| (*value).to_owned()).collect(),
         "waiting_on" => WAITING_REASONS
             .iter()
@@ -496,15 +514,15 @@ mod tests {
         )
         .write(
             "p/tasks/T001-a.md",
-            "---\nariane: 2\nnode: p\nid: T001\ntitle: A\nstatus: a-faire\nrelease: '1.0'\nmod: Forge\n---\n# A\n\nBody  with  spaces\n",
+            "---\nariane: 3\nnode: p\nid: T001\ntitle: A\nstatus: a-faire\nrelease: '1.0'\nmod: Forge\n---\n# A\n\nBody  with  spaces\n",
         )
         .write(
             "p/reflexions/R001-r.md",
-            "---\nariane: 2\nnode: p\nid: R001\ntitle: R\nstatus: open\n---\n# R\n",
+            "---\nariane: 3\nnode: p\nid: R001\ntitle: R\nstatus: open\n---\n# R\n",
         )
         .write(
             "p/ressources/D001-d.md",
-            "---\nariane: 2\nnode: p\nid: D001\ntitle: D\n---\n# D\n",
+            "---\nariane: 3\nnode: p\nid: D001\ntitle: D\n---\n# D\n",
         );
         repo
     }
@@ -515,7 +533,7 @@ mod tests {
         repo.write("w/node.toml", "[people.keyvan]\nname = \"Keyvan\"\n")
             .write(
                 "w/tasks/T1-a.md",
-                "---\nariane: 2\nnode: w\nid: T1\ntitle: A\nstatus: in_progress\n---\n# A\n",
+                "---\nariane: 3\nnode: w\nid: T1\ntitle: A\nstatus: in_progress\n---\n# A\n",
             );
         let path = "tree/w/tasks/T1-a.md";
         let tree = Tree::load(repo.root()).unwrap();
@@ -611,7 +629,7 @@ mod tests {
                 "tree/p/tasks/T001-a.md",
                 &[
                     ("status", json!("a-faire"), json!("valide")),
-                    ("size", Json::Null, json!("S")),
+                    ("size", Json::Null, json!(2)),
                     ("priority", Json::Null, json!("high")),
                 ],
             ),
@@ -620,7 +638,7 @@ mod tests {
         assert_eq!(
             read(&repo, "p/tasks/T001-a.md"),
             format!(
-                "---\nariane: 2\nnode: p\nid: T001\ntitle: A\nstatus: valide\nsize: S\npriority: high\nclosed: {}\nrelease: '1.0'\nmod: Forge\n---\n# A\n\nBody  with  spaces\n",
+                "---\nariane: 3\nnode: p\nid: T001\ntitle: A\nstatus: valide\nsize: 2\npriority: high\nclosed: {}\nrelease: '1.0'\nmod: Forge\n---\n# A\n\nBody  with  spaces\n",
                 closed::today()
             )
         );
@@ -631,11 +649,11 @@ mod tests {
         let repo = sample();
         repo.write(
             "p/tasks/T002-b.md",
-            "---\nariane: 2\nnode: p\nid: T002\ntitle: B\nstatus: valide\nclosed: 2026-01-02\n---\n# B\n",
+            "---\nariane: 3\nnode: p\nid: T002\ntitle: B\nstatus: valide\nclosed: 2026-01-02\n---\n# B\n",
         );
         let path = "tree/p/tasks/T002-b.md";
         let tree = Tree::load(repo.root()).unwrap();
-        apply(&tree, &patch(path, &[("size", Json::Null, json!("S"))])).unwrap();
+        apply(&tree, &patch(path, &[("size", Json::Null, json!(2))])).unwrap();
         assert!(read(&repo, "p/tasks/T002-b.md").contains("closed: 2026-01-02"));
         let tree = Tree::load(repo.root()).unwrap();
         apply(
@@ -666,7 +684,7 @@ mod tests {
         let repo = sample();
         repo.write(
             "p/tasks/T002-b.md",
-            "---\nariane: 2\nnode: p\nid: T002\ntitle: B\nstatus: a-faire\nimpact: low\npriority: high\ncreated: 2026-01-02\nmod: X\n---\n# B\n",
+            "---\nariane: 3\nnode: p\nid: T002\ntitle: B\nstatus: a-faire\nimpact: low\npriority: high\ncreated: 2026-01-02\nmod: X\n---\n# B\n",
         );
         let tree = Tree::load(repo.root()).unwrap();
         apply(
@@ -679,8 +697,25 @@ mod tests {
         .unwrap();
         assert_eq!(
             read(&repo, "p/tasks/T002-b.md"),
-            "---\nariane: 2\nnode: p\nid: T002\ntitle: B\nstatus: a-faire\npriority: high\ncreated: 2026-01-02\nmod: X\n---\n# B\n"
+            "---\nariane: 3\nnode: p\nid: T002\ntitle: B\nstatus: a-faire\npriority: high\ncreated: 2026-01-02\nmod: X\n---\n# B\n"
         );
+    }
+
+    #[test]
+    fn a_size_is_written_as_an_integer_and_read_back_as_the_size_it_stands_for() {
+        let repo = sample();
+        repo.write(
+            "p/tasks/T003-c.md",
+            "---\nariane: 2\nnode: p\nid: T003\ntitle: C\nstatus: a-faire\nsize: M\n---\n# C\n",
+        );
+        let path = "tree/p/tasks/T003-c.md";
+        let tree = Tree::load(repo.root()).unwrap();
+        for refused in [json!("5"), json!(4), json!(-1), json!(1.5)] {
+            let refusal = apply(&tree, &patch(path, &[("size", json!(3), refused)])).unwrap_err();
+            assert!(matches!(refusal, Refusal::Invalid(_)), "{refusal:?}");
+        }
+        apply(&tree, &patch(path, &[("size", json!(3), json!(13))])).unwrap();
+        assert!(read(&repo, "p/tasks/T003-c.md").contains("\nsize: 13\n"));
     }
 
     #[test]
@@ -694,7 +729,7 @@ mod tests {
                 "tree/p/tasks/T001-a.md",
                 &[
                     ("status", json!("valide"), json!("a-faire")),
-                    ("size", Json::Null, json!("S")),
+                    ("size", Json::Null, json!(2)),
                 ],
             ),
         )
@@ -777,11 +812,11 @@ mod tests {
         let repo = sample();
         repo.write(
             "p/tasks/T002-b.md",
-            "---\nariane: 2\nnode: p\nid: T002\ntitle: B\nstatus: a-faire\nrank: 1000\n---\n# B\n",
+            "---\nariane: 3\nnode: p\nid: T002\ntitle: B\nstatus: a-faire\nrank: 1000\n---\n# B\n",
         )
         .write(
             "p/tasks/T003-c.md",
-            "---\nariane: 2\nnode: p\nid: T003\ntitle: C\nstatus: a-faire\nrank: 2000\n---\n# C\n",
+            "---\nariane: 3\nnode: p\nid: T003\ntitle: C\nstatus: a-faire\nrank: 2000\n---\n# C\n",
         );
         repo
     }

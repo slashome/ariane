@@ -13,7 +13,7 @@ struct Fixture {
 }
 
 /// The estimates of `cmc`: sizes priced 1 to 16 hours, no testing.
-const ESTIMATES: &str = "[estimates]\nXS = 1\nS = 2\nM = 4\nL = 8\nXL = 16\ntest_ratio = 0\n";
+const ESTIMATES: &str = "[estimates]\n1 = 1\n2 = 2\n3 = 4\n5 = 8\n8 = 16\ntest_ratio = 0\n";
 
 impl Fixture {
     /// `cmc` with `cmc-lib` declaring `1.0.0` and `1.1.0`, and
@@ -85,7 +85,7 @@ impl Fixture {
 /// A task of `node` with `id`, to do, of size S, in `release`.
 fn task(node: &str, id: &str, release: &str) -> String {
     format!(
-        "---\nariane: 2\nnode: {node}\nid: {id}\ntitle: Title of {id}\nstatus: todo\nrelease: '{release}'\nsize: S\n---\n# {id}\n"
+        "---\nariane: 3\nnode: {node}\nid: {id}\ntitle: Title of {id}\nstatus: todo\nrelease: '{release}'\nsize: 2\n---\n# {id}\n"
     )
 }
 

@@ -319,7 +319,7 @@ mod tests {
         };
         let task = |status: &str| {
             format!(
-                "---\nariane: 2\nnode: p\nid: T1\ntitle: A\nstatus: {status}\n---\n# A\n\nA body long enough for git to follow the file through its move.\n"
+                "---\nariane: 3\nnode: p\nid: T1\ntitle: A\nstatus: {status}\n---\n# A\n\nA body long enough for git to follow the file through its move.\n"
             )
         };
         git(&["init", "-q"]);

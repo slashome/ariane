@@ -429,8 +429,8 @@ mod tests {
             "cmc/node.toml",
             "# the team\n[tracker]\nkind = \"monday\"\naccount = \"acme\"\nboard = 1\n\n[people.keyvan]\nname = \"Keyvan\"\nmonday = 42 # Keyvan's id\n",
         )
-        .write("cmc/lib/tasks/T1-a.md", "---\nariane: 2\nnode: cmc/lib\nid: T1\ntitle: A\nstatus: waiting\nwaiting_for: [keyvan]\nwaiting_on: review\n---\n# A\n")
-        .write("cmc/lib/tasks/T2-b.md", "---\nariane: 2\nnode: cmc/lib\nid: T2\ntitle: B\nstatus: todo\n---\n");
+        .write("cmc/lib/tasks/T1-a.md", "---\nariane: 3\nnode: cmc/lib\nid: T1\ntitle: A\nstatus: waiting\nwaiting_for: [keyvan]\nwaiting_on: review\n---\n# A\n")
+        .write("cmc/lib/tasks/T2-b.md", "---\nariane: 3\nnode: cmc/lib\nid: T2\ntitle: B\nstatus: todo\n---\n");
         repo
     }
 
@@ -516,7 +516,7 @@ mod tests {
         assert_eq!(unknown, 0);
         repo.write(
             "cmc/lib/tasks/T1-a.md",
-            "---\nariane: 2\nnode: cmc/lib\nid: T1\ntitle: A\nstatus: todo\n---\n",
+            "---\nariane: 3\nnode: cmc/lib\nid: T1\ntitle: A\nstatus: todo\n---\n",
         );
         let tree = Tree::load(repo.root()).unwrap();
         remove(&tree, &cmc, "kcoen").unwrap().unwrap();

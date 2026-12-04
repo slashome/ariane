@@ -637,7 +637,7 @@ mod tests {
 
     /// Releases `1.0`, `2.0` and a parking `later`, sizes priced 1 to 16
     /// hours, testing by the owner at half the hours.
-    const NODE: &str = "[[release]]\nname = \"1.0\"\ntarget = 2026-11-20\n\n[[release]]\nname = \"2.0\"\n\n[[release]]\nname = \"later\"\nparking = true\n\n[estimates]\nXS = 1\nS = 2\nM = 4\nL = 8\nXL = 16\ntest_ratio = 0.5\n";
+    const NODE: &str = "[[release]]\nname = \"1.0\"\ntarget = 2026-11-20\n\n[[release]]\nname = \"2.0\"\n\n[[release]]\nname = \"later\"\nparking = true\n\n[estimates]\n1 = 1\n2 = 2\n3 = 4\n5 = 8\n8 = 16\ntest_ratio = 0.5\n";
 
     /// Mondays 09:00–13:00 in Paris for node `p`.
     const CALENDAR: &str = "version = 1\ntimezone = \"Europe/Paris\"\n\n[node.\"p\"]\nblocks = [{ days = \"mon\", from = \"09:00\", to = \"13:00\" }]\n";
@@ -650,7 +650,7 @@ mod tests {
     /// An item of `node` with `id`, `status` and extra header lines.
     fn item(node: &str, id: &str, status: &str, extra: &str) -> String {
         format!(
-            "---\nariane: 2\nnode: {node}\nid: {id}\ntitle: Title of {id}\nstatus: {status}\n{extra}---\n# {id}\n"
+            "---\nariane: 3\nnode: {node}\nid: {id}\ntitle: Title of {id}\nstatus: {status}\n{extra}---\n# {id}\n"
         )
     }
 
@@ -671,7 +671,7 @@ mod tests {
             )
             .write(
                 "p/tasks/T1-a.md",
-                &item("p", "T1", "todo", "parent: S1\nsize: S\nrank: 1\n"),
+                &item("p", "T1", "todo", "parent: S1\nsize: 2\nrank: 1\n"),
             )
             .write(
                 "p/tasks/T2-b.md",
@@ -679,12 +679,12 @@ mod tests {
                     "p",
                     "T2",
                     "done",
-                    "parent: S1\nsize: XS\nclosed: 2026-11-02\nrank: 2\n",
+                    "parent: S1\nsize: 1\nclosed: 2026-11-02\nrank: 2\n",
                 ),
             )
             .write(
                 "p/q/tasks/T1-a.md",
-                &item("p/q", "T1", "todo", "parent: p#S1\nsize: M\n"),
+                &item("p/q", "T1", "todo", "parent: p#S1\nsize: 3\n"),
             )
             .write(
                 "p/q/tasks/T2-b.md",

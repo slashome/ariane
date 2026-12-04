@@ -89,6 +89,9 @@ pub enum Check {
     Unreadable,
     /// A `node.toml` that does not parse.
     InvalidNodeToml,
+    /// An `[estimates]` table still keyed by the sizes of schema version 2,
+    /// `XS` to `XL` (ADR-0033).
+    LegacyEstimates,
     /// An `INDEX.md` left in the tree, whose judgment belongs in the items (ADR-0017).
     LeftoverIndex,
     /// No front-matter, or no `ariane` key: the file predates the schema.

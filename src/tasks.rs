@@ -42,7 +42,9 @@ pub struct Row<'a> {
     pub status: Option<&'a str>,
     /// Category of that status in the node's effective workflow, if it is known there.
     pub category: Option<Category>,
-    pub size: Option<&'a str>,
+    /// The size, an integer out of `1, 2, 3, 5, 8, 13`; a size of schema
+    /// version 2 not migrated yet reads as the size it stands for (`M` is `3`).
+    pub size: Option<u64>,
     /// The hours of focused work the item weighs, with its testing and where
     /// they come from (ADR-0025); `None` for a reflexion or a ressource.
     pub estimate: Option<Estimate>,
@@ -181,7 +183,7 @@ pub fn row<'a>(tree: &'a Tree, item: &'a Item) -> Row<'a> {
         archived: item.archived,
         status,
         category,
-        size: document.text("size"),
+        size: document.size(),
         estimate: estimate::effective(tree, item),
         impact: document.text("impact"),
         priority: document.text("priority"),
@@ -279,7 +281,7 @@ mod tests {
         )
         .write(
             "slashome/pharmakon/tasks/T038-x.md",
-            "---\nariane: 2\nnode: slashome/pharmakon\nid: T038\ntitle: X\nstatus: valide\n---\n# X\n",
+            "---\nariane: 3\nnode: slashome/pharmakon\nid: T038\ntitle: X\nstatus: valide\n---\n# X\n",
         )
         .write("slashome/me/tasks/legacy.md", "# Legacy\n\n- **État** : ouvert\n");
         let tree = Tree::load(repo.root()).unwrap();
@@ -296,15 +298,15 @@ mod tests {
         let repo = Repo::new();
         repo.write(
             "p/tasks/T1-a.md",
-            "---\nariane: 2\nnode: p\nid: T1\ntitle: A\nstatus: todo\nparent: S1\nrelease: \"1.0\"\n---\n# A\n",
+            "---\nariane: 3\nnode: p\nid: T1\ntitle: A\nstatus: todo\nparent: S1\nrelease: \"1.0\"\n---\n# A\n",
         )
         .write(
             "p/stories/S1-s.md",
-            "---\nariane: 2\nnode: p\nid: S1\ntitle: S\nstatus: todo\n---\n# S\n",
+            "---\nariane: 3\nnode: p\nid: S1\ntitle: S\nstatus: todo\n---\n# S\n",
         )
         .write(
             "p/archives/stories/S2-old.md",
-            "---\nariane: 2\nnode: p\nid: S2\ntitle: Old\nstatus: done\n---\n",
+            "---\nariane: 3\nnode: p\nid: S2\ntitle: Old\nstatus: done\n---\n",
         );
         let tree = Tree::load(repo.root()).unwrap();
         let dates = History {
@@ -367,15 +369,15 @@ mod tests {
         let repo = Repo::new();
         repo.write(
             "p/tasks/T1-a.md",
-            "---\nariane: 2\nnode: p\nid: T1\ntitle: A\nstatus: done\nclosed: 2026-11-12\n---\n",
+            "---\nariane: 3\nnode: p\nid: T1\ntitle: A\nstatus: done\nclosed: 2026-11-12\n---\n",
         )
         .write(
             "p/archives/tasks/T2-b.md",
-            "---\nariane: 2\nnode: p\nid: T2\ntitle: B\nstatus: done\n---\n",
+            "---\nariane: 3\nnode: p\nid: T2\ntitle: B\nstatus: done\n---\n",
         )
         .write(
             "p/tasks/T3-c.md",
-            "---\nariane: 2\nnode: p\nid: T3\ntitle: C\nstatus: todo\n---\n",
+            "---\nariane: 3\nnode: p\nid: T3\ntitle: C\nstatus: todo\n---\n",
         );
         let tree = Tree::load(repo.root()).unwrap();
         let steps = |statuses: &[(&str, &str)]| {

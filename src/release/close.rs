@@ -375,7 +375,7 @@ mod tests {
     /// An item of `p` with `id`, `status` and extra header lines.
     fn item(id: &str, status: &str, extra: &str) -> String {
         format!(
-            "---\nariane: 2\nnode: p\nid: {id}\ntitle: {id} title\nstatus: {status}\n{extra}---\n# {id}\n"
+            "---\nariane: 3\nnode: p\nid: {id}\ntitle: {id} title\nstatus: {status}\n{extra}---\n# {id}\n"
         )
     }
 

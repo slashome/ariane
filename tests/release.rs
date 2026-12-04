@@ -59,7 +59,7 @@ impl Fixture {
 /// An item of `node` with `id` and extra header lines, to do.
 fn item(node: &str, id: &str, extra: &str) -> String {
     format!(
-        "---\nariane: 2\nnode: {node}\nid: {id}\ntitle: {id}\nstatus: todo\n{extra}---\n# {id}\n"
+        "---\nariane: 3\nnode: {node}\nid: {id}\ntitle: {id}\nstatus: todo\n{extra}---\n# {id}\n"
     )
 }
 
