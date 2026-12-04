@@ -1,0 +1,1476 @@
+//! `ariane doctor`: checks every item and node against SPEC.md §1.6.
+//!
+//! Doctor only observes (ADR-0004): there is no write path anywhere in this
+//! module or in `check`. It prints its findings grouped by node, or as JSON for
+//! agents and scripts, and its exit code says how much human involvement the
+//! repairs need:
+//!
+//! - `0` no error (warnings alone do not fail, unless `--strict`);
+//! - `1` every error is repaired by a command, `ariane migrate`;
+//! - `2` at least one error needs a human decision;
+//! - `3` the diagnosis could not run at all (returned by `main`).
+
+/// The checks themselves.
+mod check;
+/// The types of a finding and of its remedy.
+mod finding;
+
+use std::collections::BTreeMap;
+use std::process::ExitCode;
+
+use anyhow::Result;
+
+use crate::cli::DoctorArgs;
+use crate::tree::{NodePath, Tree};
+use finding::{Finding, Remedy, Severity};
+
+/// Runs `ariane doctor`: diagnoses the scope, prints the report and returns the
+/// exit code.
+///
+/// # Errors
+///
+/// Fails only if the findings cannot be serialized to JSON.
+pub fn run(tree: &Tree, args: &DoctorArgs, scope: Option<&NodePath>) -> Result<ExitCode> {
+    let findings = diagnose(tree, scope, args.strict);
+    if args.json {
+        println!("{}", serde_json::to_string_pretty(&findings)?);
+    } else {
+        print_report(&findings);
+    }
+    Ok(ExitCode::from(exit_code(&findings)))
+}
+
+/// Collects the findings of `scope`, promoting every warning to an error under `--strict`.
+pub(crate) fn diagnose(tree: &Tree, scope: Option<&NodePath>, strict: bool) -> Vec<Finding> {
+    let mut findings = check::findings(tree, scope);
+    if strict {
+        for finding in &mut findings {
+            finding.severity = Severity::Error;
+        }
+    }
+    findings
+}
+
+/// The exit code for these findings (see the module documentation).
+///
+/// `peekable()` lets the function look at the first error without consuming it,
+/// so the same iterator can then be checked with `all`.
+fn exit_code(findings: &[Finding]) -> u8 {
+    let mut errors = findings
+        .iter()
+        .filter(|finding| finding.severity == Severity::Error)
+        .peekable();
+    if errors.peek().is_none() {
+        0
+    } else if errors.all(|finding| finding.remedy.is_command()) {
+        1
+    } else {
+        2
+    }
+}
+
+/// Prints the findings grouped by node. Files that only need `ariane migrate`
+/// are folded into one line per node, so that a tree still on the legacy format
+/// does not bury the other findings.
+fn print_report(findings: &[Finding]) {
+    let mut by_node: BTreeMap<String, Vec<&Finding>> = BTreeMap::new();
+    for finding in findings {
+        let node = finding
+            .node
+            .as_ref()
+            .map_or_else(|| "(tree)".to_owned(), ToString::to_string);
+        by_node.entry(node).or_default().push(finding);
+    }
+    for (node, findings) in &by_node {
+        println!("{node}");
+        let (migrate, others): (Vec<&&Finding>, Vec<&&Finding>) =
+            findings.iter().partition(|finding| finding.needs_migrate());
+        if let Some(first) = migrate.first() {
+            println!(
+                "  {:7}  {} item{} without a current versioned header",
+                first.severity.label(),
+                migrate.len(),
+                if migrate.len() == 1 { "" } else { "s" },
+            );
+            print_remedy(&first.remedy);
+        }
+        for finding in others {
+            match &finding.path {
+                Some(path) => println!(
+                    "  {:7}  {path}: {}",
+                    finding.severity.label(),
+                    finding.message
+                ),
+                None => println!("  {:7}  {}", finding.severity.label(), finding.message),
+            }
+            print_remedy(&finding.remedy);
+        }
+    }
+    println!("{}", summary(findings));
+}
+
+/// Prints the remedy line under a finding.
+fn print_remedy(remedy: &Remedy) {
+    match remedy {
+        Remedy::Command { command } => println!("           → {command}"),
+        Remedy::Human { resolutions } => {
+            println!("           → either: {}", resolutions.join(" | "))
+        }
+    }
+}
+
+/// The closing line: errors, warnings, nodes concerned and files needing migration.
+fn summary(findings: &[Finding]) -> String {
+    if findings.is_empty() {
+        return "doctor: healthy".to_owned();
+    }
+    let errors = findings
+        .iter()
+        .filter(|finding| finding.severity == Severity::Error)
+        .count();
+    let warnings = findings.len() - errors;
+    let migrate = findings
+        .iter()
+        .filter(|finding| finding.needs_migrate())
+        .count();
+    let nodes = findings
+        .iter()
+        .map(|finding| finding.node.as_ref())
+        .collect::<std::collections::BTreeSet<_>>()
+        .len();
+    format!(
+        "doctor: {errors} error{}, {warnings} warning{} across {nodes} node{}; {migrate} item{} need `ariane migrate`",
+        plural(errors),
+        plural(warnings),
+        plural(nodes),
+        plural(migrate),
+    )
+}
+
+/// `"s"` unless `count` is one.
+fn plural(count: usize) -> &'static str {
+    if count == 1 { "" } else { "s" }
+}
+
+/// Unit tests of every SPEC.md §1.6 row, of scoping, `--strict` and exit codes.
+#[cfg(test)]
+mod tests {
+    use super::finding::Check;
+    use super::*;
+    use crate::tree::fixture::Repo;
+
+    /// A `node.toml` declaring custom fields and a pharmakon-like workflow.
+    const WORKFLOW: &str = r#"
+[fields.mod]
+type = "string"
+required = true
+
+[fields.tests]
+type = "list<string>"
+
+[fields.type]
+type = "enum"
+values = ["code", "test"]
+
+[[workflow]]
+id = "a-faire"
+label = "À faire"
+category = "todo"
+
+[[workflow]]
+id = "valide"
+label = "Validé"
+category = "done"
+"#;
+
+    /// The text of a version-3 task of `node` with id `id`, plus `extra` header lines.
+    fn task(node: &str, id: &str, extra: &str) -> String {
+        format!(
+            "---\nariane: 3\nnode: {node}\nid: {id}\ntitle: Title {id}\nstatus: a-faire\nmod: M\n{extra}---\n# {id}\n"
+        )
+    }
+
+    /// A repository with one node and its `node.toml`.
+    fn base() -> Repo {
+        let repo = Repo::new();
+        repo.write("p/node.toml", WORKFLOW);
+        repo
+    }
+
+    /// The checks that fire on the whole repository, sorted.
+    fn checks(repo: &Repo) -> Vec<Check> {
+        let tree = Tree::load(repo.root()).unwrap();
+        diagnose(&tree, None, false)
+            .into_iter()
+            .map(|finding| finding.check)
+            .collect()
+    }
+
+    /// Asserts that exactly one check fires, and that it is `expected`.
+    fn only(repo: &Repo, expected: Check) {
+        assert_eq!(checks(repo), vec![expected]);
+    }
+
+    #[test]
+    fn a_conforming_tree_is_healthy() {
+        let repo = base();
+        repo.write("p/tasks/T1-a.md", &task("p", "T1", "tests: [a]\ntype: code\nparent: T2\n"))
+            .write("p/tasks/T2-b.md", &task("p", "T2", "depends_on: [p#T1]\nsize: 1\nimpact: high\npriority: low\ncreated: 2026-10-20\nrelease: \"1.0\"\nexternal: [monday:12]\nrefs: [ADR-0008]\nbranches: [slashome/ariane:develop]\npull_requests: [https://github.com/slashome/ariane/pull/19]\n"))
+            .write("p/reflexions/R1-r.md", "---\nariane: 3\nnode: p\nid: R1\ntitle: R\nstatus: open\nmod: M\n---\n")
+            .write("p/ressources/S1-s.md", "---\nariane: 3\nnode: p\nid: S1\ntitle: S\nmod: M\n---\n")
+            .write("p/archives/tasks/T3-c.md", &task("p", "T3", "").replace("a-faire", "valide"));
+        assert_eq!(checks(&repo), vec![]);
+        let tree = Tree::load(repo.root()).unwrap();
+        assert_eq!(exit_code(&diagnose(&tree, None, false)), 0);
+    }
+
+    #[test]
+    fn a_branch_or_a_pull_request_in_the_wrong_form_is_reported() {
+        let repo = base();
+        repo.write(
+            "p/tasks/T1-a.md",
+            &task(
+                "p",
+                "T1",
+                "branches: [develop]\npull_requests: [https://github.com/x/y/pull/1]\n",
+            ),
+        );
+        only(&repo, Check::WrongType);
+        let repo = base();
+        repo.write(
+            "p/tasks/T1-a.md",
+            &task("p", "T1", "pull_requests: [\"#19\"]\n"),
+        );
+        only(&repo, Check::WrongType);
+    }
+
+    /// A node with the default workflow and two people.
+    fn waiting_base() -> Repo {
+        let repo = Repo::new();
+        repo.write(
+            "w/node.toml",
+            "[people.keyvan]\nname = \"Keyvan\"\nmonday = 1\n\n[people.doryan]\nname = \"Doryan\"\n",
+        );
+        repo
+    }
+
+    fn waiting_task(status: &str, extra: &str) -> String {
+        format!("---\nariane: 3\nnode: w\nid: T1\ntitle: A\nstatus: {status}\n{extra}---\n")
+    }
+
+    #[test]
+    fn a_waiting_item_names_declared_people() {
+        let repo = waiting_base();
+        repo.write(
+            "w/tasks/T1-a.md",
+            &waiting_task(
+                "waiting",
+                "waiting_for: [keyvan, doryan]\nwaiting_on: review\nwaiting_since: 2026-10-23\n",
+            ),
+        );
+        assert_eq!(checks(&repo), vec![]);
+        repo.write("w/tasks/T1-a.md", &waiting_task("waiting", ""));
+        only(&repo, Check::MissingKey);
+        repo.write(
+            "w/tasks/T1-a.md",
+            &waiting_task("waiting", "waiting_for: [keyvan, nobody]\n"),
+        );
+        only(&repo, Check::UnknownPerson);
+        repo.write(
+            "w/tasks/T1-a.md",
+            &waiting_task("waiting", "waiting_for: [keyvan]\nwaiting_on: soon\n"),
+        );
+        only(&repo, Check::OutOfVocabulary);
+    }
+
+    #[test]
+    fn a_proxy_table_needs_a_host_name_of_its_own() {
+        let repo = base();
+        repo.write(
+            "a/node.toml",
+            "[proxy]\nhost = \"app.local\"\nport = 3000\n",
+        )
+        .write(
+            "b/node.toml",
+            "[proxy]\nhost = \"app.local\"\nport = 3001\n",
+        );
+        only(&repo, Check::InvalidProxy);
+        repo.write(
+            "b/node.toml",
+            "[proxy]\nhost = \"App Local\"\nport = 3001\n",
+        );
+        only(&repo, Check::InvalidProxy);
+        repo.write("b/node.toml", "[proxy]\nhost = \"b.local\"\nport = 3001\n");
+        assert_eq!(checks(&repo), vec![]);
+    }
+
+    /// A node declaring two personas, with a story and a task of its own.
+    fn personas_base() -> Repo {
+        let repo = Repo::new();
+        repo.write(
+            "c/node.toml",
+            "[features.stories]\npersonas = true\n\n[personas.\"cmc:dev\"]\nname = \"Développeur CMC\"\n\n[personas.\"user:rh\"]\nname = \"RH\"\n",
+        );
+        repo
+    }
+
+    #[test]
+    fn personas_where_the_feature_is_off_are_never_read() {
+        let repo = personas_base();
+        repo.write(
+            "c/web/stories/S1-a.md",
+            &story("personas: [\"cmc:dev\", \"user:ceo\"]\n"),
+        )
+        .write("c/web/node.toml", "[features.stories]\npersonas = false\n");
+        only(&repo, Check::PersonasOff);
+        repo.write(
+            "c/node.toml",
+            "[personas.\"cmc:dev\"]\nname = \"Développeur CMC\"\n",
+        );
+        let tree = Tree::load(repo.root()).unwrap();
+        let findings = diagnose(&tree, None, false);
+        let found: Vec<Check> = findings.iter().map(|finding| finding.check).collect();
+        assert_eq!(
+            found,
+            [Check::UnreadPersonas, Check::PersonasOff],
+            "{findings:?}"
+        );
+        assert!(
+            findings
+                .iter()
+                .all(|finding| finding.severity == Severity::Warning)
+        );
+        assert!(
+            findings[0]
+                .message
+                .contains("`stories.personas` is off (default)"),
+            "{}",
+            findings[0].message
+        );
+    }
+
+    #[test]
+    fn an_item_of_a_kind_switched_off_is_a_warning_unless_archived() {
+        let repo = Repo::new();
+        repo.write("p/node.toml", "[features]\nreflexions = false\n")
+            .write(
+                "p/reflexions/R1-a.md",
+                "---\nariane: 3\nnode: p\nid: R1\ntitle: A\nstatus: open\n---\n",
+            );
+        only(&repo, Check::FeatureOff);
+        let tree = Tree::load(repo.root()).unwrap();
+        let findings = diagnose(&tree, None, false);
+        assert!(
+            findings[0].message.contains("`reflexions` is off (own)"),
+            "{}",
+            findings[0].message
+        );
+        assert!(
+            matches!(&findings[0].remedy, Remedy::Human { resolutions } if resolutions[0].contains("ariane node set p --feature reflexions=on"))
+        );
+        repo.write("p/node.toml", "[features]\nreflexions = true\n");
+        assert_eq!(checks(&repo), vec![]);
+        repo.write("p/node.toml", "[features]\nstories = false\n")
+            .write(
+                "p/archives/stories/S1-a.md",
+                "---\nariane: 3\nnode: p\nid: S1\ntitle: A\nstatus: done\n---\n",
+            );
+        assert_eq!(checks(&repo), vec![]);
+    }
+
+    fn story(extra: &str) -> String {
+        format!("---\nariane: 3\nnode: c/web\nid: S1\ntitle: A\nstatus: todo\n{extra}---\n")
+    }
+
+    #[test]
+    fn a_story_names_personas_declared_above_it() {
+        let repo = personas_base();
+        repo.write(
+            "c/web/stories/S1-a.md",
+            &story("personas: [\"cmc:dev\", \"user:rh\"]\n"),
+        );
+        assert_eq!(checks(&repo), vec![]);
+        repo.write(
+            "c/web/stories/S1-a.md",
+            &story("personas: [\"cmc:dev\", \"user:ceo\"]\n"),
+        );
+        only(&repo, Check::UnknownPersona);
+        repo.write("c/web/stories/S1-a.md", &story("personas: cmc:dev\n"));
+        only(&repo, Check::WrongType);
+    }
+
+    #[test]
+    fn personas_on_an_item_that_is_not_a_story_are_a_warning() {
+        let repo = personas_base();
+        repo.write(
+            "c/web/tasks/T1-a.md",
+            &story("personas: [\"cmc:dev\"]\n").replace("S1", "T1"),
+        );
+        let tree = Tree::load(repo.root()).unwrap();
+        let findings = diagnose(&tree, None, false);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert_eq!(findings[0].check, Check::DiscouragedKey);
+        assert_eq!(findings[0].severity, Severity::Warning);
+        assert!(
+            findings[0].message.contains("story"),
+            "{}",
+            findings[0].message
+        );
+    }
+
+    /// The text of a version-1 epic of node `p` with id `id`, plus `extra` header lines.
+    fn epic(id: &str, extra: &str) -> String {
+        format!(
+            "---\nariane: 3\nnode: p\nid: {id}\ntitle: Epic\nstatus: a-faire\nmod: M\n{extra}---\n"
+        )
+    }
+
+    #[test]
+    fn an_epic_groups_stories_and_has_no_parent() {
+        let repo = base();
+        repo.write("p/epics/E1-e.md", &epic("E1", ""))
+            .write("p/stories/S1-s.md", &task("p", "S1", "parent: E1\n"))
+            .write(
+                "p/tasks/T1-a.md",
+                &task("p", "T1", "tests: [a]\nparent: S1\n"),
+            );
+        assert_eq!(checks(&repo), vec![]);
+        repo.write("p/epics/E2-f.md", &epic("E2", "parent: E1\n"));
+        only(&repo, Check::ForbiddenKey);
+        repo.write("p/epics/E2-f.md", &epic("E2", "")).write(
+            "p/tasks/T1-a.md",
+            &task("p", "T1", "tests: [a]\nparent: E1\n"),
+        );
+        only(&repo, Check::ParentKind);
+    }
+
+    #[test]
+    fn waiting_keys_left_after_the_wait_are_a_warning() {
+        let repo = waiting_base();
+        repo.write(
+            "w/tasks/T1-a.md",
+            &waiting_task("in_progress", "waiting_for: [keyvan]\n"),
+        );
+        only(&repo, Check::StaleWaiting);
+        let tree = Tree::load(repo.root()).unwrap();
+        assert_eq!(diagnose(&tree, None, false)[0].severity, Severity::Warning);
+    }
+
+    #[test]
+    fn a_closing_date_on_an_item_that_is_not_done_is_a_warning() {
+        let repo = waiting_base();
+        repo.write(
+            "w/tasks/T1-a.md",
+            &waiting_task("in_progress", "closed: 2026-11-12\n"),
+        );
+        only(&repo, Check::StaleClosed);
+        let tree = Tree::load(repo.root()).unwrap();
+        let findings = diagnose(&tree, None, false);
+        assert_eq!(findings[0].severity, Severity::Warning);
+        repo.write(
+            "w/tasks/T1-a.md",
+            &waiting_task("done", "closed: 2026-11-12\n"),
+        );
+        let tree = Tree::load(repo.root()).unwrap();
+        assert!(diagnose(&tree, None, false).is_empty());
+        repo.write(
+            "w/tasks/T1-a.md",
+            &waiting_task("done", "closed: 12/11/2026\n"),
+        );
+        only(&repo, Check::OutOfVocabulary);
+    }
+
+    #[test]
+    fn an_item_of_the_home_node_carries_an_empty_node() {
+        let repo = Repo::new();
+        repo.write(
+            "reflexions/R1-r.md",
+            "---\nariane: 3\nnode: ''\nid: R1\ntitle: R\nstatus: open\n---\n",
+        );
+        assert_eq!(checks(&repo), vec![]);
+    }
+
+    #[test]
+    fn no_front_matter_needs_migrate_and_nothing_else() {
+        let repo = base();
+        repo.write("p/tasks/x.md", "# x\n\n- **État** : ouvert\n");
+        only(&repo, Check::NoHeader);
+    }
+
+    #[test]
+    fn a_front_matter_without_ariane_needs_migrate() {
+        let repo = base();
+        repo.write("p/tasks/x.md", "---\nnode: p\ntitre: x\n---\n");
+        only(&repo, Check::NoHeader);
+    }
+
+    #[test]
+    fn an_older_schema_needs_migrate() {
+        let repo = base();
+        repo.write("p/tasks/x.md", "---\nariane: 0\n---\n");
+        only(&repo, Check::OutdatedSchema);
+    }
+
+    #[test]
+    fn a_size_is_an_unquoted_integer_out_of_the_fibonacci_points() {
+        let repo = base();
+        repo.write("p/tasks/T1-a.md", &task("p", "T1", "size: 13\n"));
+        assert!(checks(&repo).is_empty());
+        for written in ["4", "M", "'5'", "XXL"] {
+            repo.write(
+                "p/tasks/T1-a.md",
+                &task("p", "T1", &format!("size: {written}\n")),
+            );
+            only(&repo, Check::OutOfVocabulary);
+        }
+        repo.write("p/tasks/T1-a.md", &task("p", "T1", "size: M\n"));
+        let tree = Tree::load(repo.root()).unwrap();
+        let findings = diagnose(&tree, None, false);
+        assert_eq!(
+            findings[0].remedy,
+            Remedy::human(["write `size: 3`".to_owned()])
+        );
+    }
+
+    #[test]
+    fn estimates_keyed_by_the_sizes_of_version_2_are_left_to_migrate() {
+        let repo = Repo::new();
+        repo.write(
+            "p/node.toml",
+            &format!("{WORKFLOW}\n[estimates]\nM = 10\ndefault = \"S\"\n"),
+        );
+        let tree = Tree::load(repo.root()).unwrap();
+        assert!(tree.configs.errors.is_empty(), "{:?}", tree.configs.errors);
+        assert_eq!(tree.configs.pricing(&NodePath::new("p")).three, 10.0);
+        let findings = diagnose(&tree, None, false);
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].check, Check::LegacyEstimates);
+        assert!(findings[0].message.contains("M, default"));
+        assert_eq!(
+            findings[0].remedy,
+            Remedy::Command {
+                command: "ariane migrate --node p".to_owned()
+            }
+        );
+    }
+
+    #[test]
+    fn a_version_1_milestone_is_left_to_migrate() {
+        let repo = base();
+        repo.write(
+            "p/tasks/T1-a.md",
+            &task("p", "T1", "release: '1.0'\nmilestone: '0.3'\n")
+                .replace("ariane: 3", "ariane: 1"),
+        );
+        let tree = Tree::load(repo.root()).unwrap();
+        let findings = diagnose(&tree, None, false);
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].check, Check::OutdatedSchema);
+        assert_eq!(
+            findings[0].remedy,
+            Remedy::Command {
+                command: "ariane migrate --node p".to_owned()
+            }
+        );
+    }
+
+    #[test]
+    fn a_milestone_left_on_a_version_2_item_is_an_undeclared_key() {
+        let repo = base();
+        repo.write("p/tasks/T1-a.md", &task("p", "T1", "milestone: '0.3'\n"));
+        let tree = Tree::load(repo.root()).unwrap();
+        let findings = diagnose(&tree, None, false);
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].check, Check::UndeclaredKey);
+        assert!(findings[0].message.contains("`milestone`"));
+    }
+
+    #[test]
+    fn a_newer_schema_means_the_cli_is_outdated() {
+        let repo = base();
+        repo.write("p/tasks/x.md", "---\nariane: 9\n---\n");
+        only(&repo, Check::FutureSchema);
+    }
+
+    #[test]
+    fn a_malformed_front_matter_is_reported() {
+        let repo = base();
+        repo.write("p/tasks/x.md", "---\n: [\n---\n");
+        only(&repo, Check::MalformedHeader);
+    }
+
+    #[test]
+    fn a_missing_required_core_key_is_reported() {
+        let repo = base();
+        repo.write(
+            "p/tasks/T1-a.md",
+            "---\nariane: 3\nnode: p\nid: T1\nstatus: a-faire\nmod: M\n---\n",
+        );
+        only(&repo, Check::MissingKey);
+    }
+
+    #[test]
+    fn a_node_that_does_not_match_the_location_is_reported() {
+        let repo = base();
+        repo.write("p/tasks/T1-a.md", &task("q", "T1", ""));
+        only(&repo, Check::NodeMismatch);
+    }
+
+    #[test]
+    fn an_invalid_id_is_reported() {
+        let repo = base();
+        repo.write("p/tasks/x.md", &task("p", "1-bad", ""));
+        only(&repo, Check::InvalidId);
+    }
+
+    #[test]
+    fn a_duplicated_id_is_reported_on_each_file() {
+        let repo = base();
+        repo.write("p/tasks/T1-a.md", &task("p", "T1", ""))
+            .write("p/tasks/T1-b.md", &task("p", "T1", ""));
+        assert_eq!(checks(&repo), vec![Check::DuplicateId, Check::DuplicateId]);
+    }
+
+    #[test]
+    fn a_status_outside_the_workflow_is_reported() {
+        let repo = base();
+        repo.write(
+            "p/tasks/T1-a.md",
+            &task("p", "T1", "").replace("a-faire", "todo"),
+        );
+        only(&repo, Check::UnknownStatus);
+    }
+
+    #[test]
+    fn a_release_must_be_declared_by_the_nearest_list_on_every_kind_once_a_list_applies() {
+        let repo = base();
+        repo.write("p/epics/E1-e.md", &epic("E1", "release: \"2.0\"\n"))
+            .write(
+                "p/stories/S1-s.md",
+                &task("p", "S1", "parent: E1\nrelease: \"2.0\"\n"),
+            )
+            .write(
+                "p/tasks/T1-a.md",
+                &task("p", "T1", "parent: S1\nrelease: \"0.3\"\n"),
+            );
+        assert_eq!(checks(&repo), vec![]);
+        repo.write(
+            "p/node.toml",
+            &format!(
+                "{WORKFLOW}\n[[release]]\nname = \"1.0\"\n\n[[release]]\nname = \"2.0\"\n\n[[release]]\nname = \"plus-tard\"\nparking = true\n"
+            ),
+        );
+        only(&repo, Check::UnknownRelease);
+        repo.write(
+            "p/tasks/T1-a.md",
+            &task("p", "T1", "parent: S1\nrelease: plus-tard\n"),
+        )
+        .write("p/epics/E1-e.md", &epic("E1", "release: \"3.0\"\n"));
+        only(&repo, Check::UnknownRelease);
+        repo.write("p/epics/E1-e.md", &epic("E1", ""))
+            .write("p/child/node.toml", "[[release]]\nname = \"mango\"\n")
+            .write(
+                "p/child/tasks/T1-a.md",
+                &task("p/child", "T1", "release: \"1.0\"\n"),
+            );
+        let tree = Tree::load(repo.root()).unwrap();
+        let findings = diagnose(&tree, None, false);
+        assert_eq!(findings.len(), 1);
+        let finding = &findings[0];
+        assert_eq!(finding.check, Check::UnknownRelease);
+        assert_eq!(finding.severity, Severity::Error);
+        assert_eq!(finding.node, Some(NodePath::new("p/child")));
+        assert!(
+            finding.message.contains("tree/p/child/node.toml (mango)"),
+            "{}",
+            finding.message
+        );
+        let Remedy::Human { resolutions } = &finding.remedy else {
+            panic!("a human chooses the release");
+        };
+        assert_eq!(resolutions[0], "set `release` to one of: mango");
+        assert_eq!(resolutions.len(), 3);
+    }
+
+    #[test]
+    fn a_release_list_that_does_not_parse_is_an_invalid_node_toml() {
+        let repo = base();
+        repo.write(
+            "p/node.toml",
+            &format!("{WORKFLOW}\n[[release]]\nname = \"1.0\"\n\n[[release]]\nname = \"1.0\"\n"),
+        )
+        .write("p/tasks/T1-a.md", &task("p", "T1", ""));
+        assert!(checks(&repo).contains(&Check::InvalidNodeToml));
+    }
+
+    /// `p` declares `1.0`, `2.0` with `depends_on` and a parking `later`;
+    /// `q` declares `0.1`, `r` declares nothing.
+    fn dependencies(depends_on: &str) -> Repo {
+        let repo = Repo::new();
+        repo.write(
+            "p/node.toml",
+            &format!(
+                "[[release]]\nname = \"1.0\"\n\n[[release]]\nname = \"2.0\"\ndepends_on = [{depends_on}]\n\n[[release]]\nname = \"later\"\nparking = true\n"
+            ),
+        )
+        .write("q/node.toml", "[[release]]\nname = \"0.1\"\n")
+        .write("r/node.toml", "description = \"R.\"\n");
+        repo
+    }
+
+    #[test]
+    fn a_release_may_depend_on_a_release_of_its_list_or_of_another_node() {
+        let repo = dependencies("\"@1.0\", \"q@0.1\", \"p@1.0\"");
+        assert_eq!(checks(&repo), Vec::<Check>::new());
+    }
+
+    #[test]
+    fn a_release_dependency_on_an_unknown_node_release_or_parking_one_needs_a_human() {
+        let repo = dependencies("\"nowhere@1.0\", \"q@9.9\", \"r@1.0\", \"@later\"");
+        let tree = Tree::load(repo.root()).unwrap();
+        let findings = diagnose(&tree, None, false);
+        let messages: Vec<&str> = findings
+            .iter()
+            .map(|finding| {
+                assert_eq!(finding.check, Check::UnknownReleaseDependency);
+                assert_eq!(finding.node, Some(NodePath::new("p")));
+                assert_eq!(finding.path.as_deref(), Some("tree/p/node.toml"));
+                finding.message.as_str()
+            })
+            .collect();
+        assert_eq!(messages.len(), 4, "{messages:?}");
+        assert!(messages[0].contains("`nowhere` is not a node"));
+        assert!(
+            messages[1].contains("`q`, whose list `q` plans against, declares no release `9.9`")
+        );
+        assert!(messages[2].contains("no release list applies to `r`"));
+        assert!(messages[3].contains("a parking release"));
+        assert_eq!(exit_code(&findings), 2);
+        assert!(diagnose(&tree, Some(&NodePath::new("q")), false).is_empty());
+    }
+
+    #[test]
+    fn a_cycle_of_releases_is_reported_once_with_its_path() {
+        let repo = dependencies("\"q@0.1\"");
+        repo.write(
+            "q/node.toml",
+            "[[release]]\nname = \"0.1\"\ndepends_on = [\"p@2.0\"]\n",
+        );
+        let tree = Tree::load(repo.root()).unwrap();
+        let findings = diagnose(&tree, None, false);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert_eq!(findings[0].check, Check::ReleaseDependencyCycle);
+        assert_eq!(
+            findings[0].message,
+            "releases wait for each other, so none can be delivered: p@2.0 -> q@0.1 -> p@2.0"
+        );
+        let Remedy::Human { resolutions } = &findings[0].remedy else {
+            panic!("a human breaks the cycle");
+        };
+        assert_eq!(
+            resolutions,
+            &[
+                "remove `q@0.1` from the `depends_on` of `p@2.0`",
+                "remove `p@2.0` from the `depends_on` of `q@0.1`",
+            ]
+        );
+        assert_eq!(exit_code(&findings), 2);
+        let scoped = diagnose(&tree, Some(&NodePath::new("q")), false);
+        assert_eq!(scoped.len(), 1);
+        let itself = dependencies("\"@2.0\"");
+        assert_eq!(checks(&itself), [Check::ReleaseDependencyCycle]);
+    }
+
+    #[test]
+    fn a_release_dependency_without_an_at_sign_is_an_invalid_node_toml() {
+        assert_eq!(checks(&dependencies("\"1.0\"")), [Check::InvalidNodeToml]);
+        assert_eq!(checks(&dependencies("\"q@\"")), [Check::InvalidNodeToml]);
+    }
+
+    #[test]
+    fn a_stage_unknown_or_outside_in_progress_is_an_invalid_node_toml() {
+        for (category, stage) in [("in_progress", "review"), ("todo", "testing")] {
+            let repo = base();
+            repo.write(
+                "p/node.toml",
+                &format!("{WORKFLOW}\n[[workflow]]\nid = \"a-tester\"\nlabel = \"À tester\"\ncategory = \"{category}\"\nstage = \"{stage}\"\n"),
+            )
+            .write("p/tasks/T1-a.md", &task("p", "T1", ""));
+            let tree = Tree::load(repo.root()).unwrap();
+            let findings = diagnose(&tree, None, false);
+            let invalid = findings
+                .iter()
+                .find(|finding| finding.check == Check::InvalidNodeToml)
+                .unwrap_or_else(|| panic!("{category} {stage}"));
+            assert_eq!(invalid.severity, Severity::Error);
+        }
+        let repo = base();
+        repo.write(
+            "p/node.toml",
+            &format!("{WORKFLOW}\n[[workflow]]\nid = \"a-tester\"\nlabel = \"À tester\"\ncategory = \"in_progress\"\nstage = \"testing\"\n"),
+        )
+        .write("p/tasks/T1-a.md", &task("p", "T1", ""));
+        assert_eq!(checks(&repo), vec![]);
+    }
+
+    #[test]
+    fn an_unknown_key_in_a_workflow_entry_or_a_field_declaration_is_an_invalid_node_toml() {
+        for table in [
+            "[[workflow]]\nid = \"a-tester\"\nlabel = \"À tester\"\ncategory = \"in_progress\"\nstge = \"testing\"\n",
+            "[fields.audit]\ntype = \"string\"\nrequierd = true\n",
+        ] {
+            let repo = base();
+            repo.write("p/node.toml", &format!("{WORKFLOW}\n{table}"))
+                .write("p/tasks/T1-a.md", &task("p", "T1", ""));
+            let tree = Tree::load(repo.root()).unwrap();
+            let findings = diagnose(&tree, None, false);
+            let invalid = findings
+                .iter()
+                .find(|finding| finding.check == Check::InvalidNodeToml)
+                .unwrap_or_else(|| panic!("{table}"));
+            assert_eq!(invalid.severity, Severity::Error);
+            assert!(
+                invalid.message.contains("unknown field"),
+                "{}",
+                invalid.message
+            );
+        }
+    }
+
+    #[test]
+    fn an_invalid_estimates_table_is_an_invalid_node_toml() {
+        for table in [
+            "[estimates]\nXXL = 96\n",
+            "[estimates]\n3 = 0\n",
+            "[estimates]\ndefault = \"XXL\"\n",
+            "[estimates]\ntest_ratio = -1\n",
+            "[estimates]\ntester = \"qa\"\n",
+        ] {
+            let repo = base();
+            repo.write("p/node.toml", &format!("{WORKFLOW}\n{table}"))
+                .write("p/tasks/T1-a.md", &task("p", "T1", ""));
+            let tree = Tree::load(repo.root()).unwrap();
+            let findings = diagnose(&tree, None, false);
+            let invalid = findings
+                .iter()
+                .find(|finding| finding.check == Check::InvalidNodeToml)
+                .unwrap_or_else(|| panic!("{table}"));
+            assert_eq!(invalid.severity, Severity::Error);
+        }
+        let repo = base();
+        repo.write(
+            "p/node.toml",
+            &format!("{WORKFLOW}\n[estimates]\n3 = 8\ndefault = \"2\"\ntest_ratio = 0\ntester = \"others\"\n"),
+        )
+        .write("p/tasks/T1-a.md", &task("p", "T1", ""));
+        assert_eq!(checks(&repo), vec![]);
+    }
+
+    #[test]
+    fn a_reflexion_only_accepts_open_or_settled() {
+        let repo = base();
+        repo.write(
+            "p/reflexions/R1-r.md",
+            "---\nariane: 3\nnode: p\nid: R1\ntitle: R\nstatus: a-faire\nmod: M\n---\n",
+        );
+        only(&repo, Check::UnknownStatus);
+    }
+
+    /// A node declaring one person, for questions to be asked to.
+    fn question_base() -> Repo {
+        let repo = Repo::new();
+        repo.write("p/node.toml", "[people.slashome]\nname = \"slashome\"\n");
+        repo
+    }
+
+    /// The text of a question of node `p` with `id`, `status` and extra header lines.
+    fn question(id: &str, status: &str, extra: &str) -> String {
+        format!(
+            "---\nariane: 3\nnode: p\nid: {id}\ntitle: Title {id}\nstatus: {status}\nasked_to: [slashome]\n{extra}---\n# {id}\n"
+        )
+    }
+
+    /// The text of a task or a story of node `p` with `id`, on the default
+    /// workflow, with extra header lines; for use alongside `question_base`,
+    /// which declares no custom workflow or fields.
+    fn work_item(id: &str, extra: &str) -> String {
+        format!(
+            "---\nariane: 3\nnode: p\nid: {id}\ntitle: Title {id}\nstatus: todo\n{extra}---\n# {id}\n"
+        )
+    }
+
+    #[test]
+    fn a_conforming_question_with_options_and_an_answer_is_healthy() {
+        let repo = question_base();
+        repo.write(
+            "p/questions/Q1-q.md",
+            &question(
+                "Q1",
+                "answered",
+                "options:\n  - id: uuid\n    label: UUID v7\n    summary: Triable.\n  - id: hash\n    label: Hash\nrecommended: uuid\nanswer: uuid\nanswered: 2026-11-26\noutcome: [T1]\ncreated: 2026-11-26\n",
+            ),
+        )
+        .write("p/tasks/T1-a.md", &work_item("T1", ""));
+        assert_eq!(checks(&repo), vec![]);
+    }
+
+    #[test]
+    fn a_question_only_accepts_open_answered_or_dropped() {
+        let repo = question_base();
+        repo.write("p/questions/Q1-q.md", &question("Q1", "todo", ""));
+        only(&repo, Check::UnknownStatus);
+    }
+
+    #[test]
+    fn a_question_without_asked_to_is_missing_a_key() {
+        let repo = question_base();
+        repo.write(
+            "p/questions/Q1-q.md",
+            "---\nariane: 3\nnode: p\nid: Q1\ntitle: Q\nstatus: open\n---\n",
+        );
+        only(&repo, Check::MissingKey);
+    }
+
+    #[test]
+    fn an_undeclared_asked_to_or_asked_by_handle_is_an_unknown_person() {
+        let repo = question_base();
+        repo.write(
+            "p/questions/Q1-q.md",
+            &question("Q1", "open", "asked_by: nobody\n")
+                .replace("[slashome]", "[slashome, nobody]"),
+        );
+        assert_eq!(checks(&repo), vec![Check::UnknownPerson; 2]);
+        let repo = question_base();
+        repo.write(
+            "p/questions/Q1-q.md",
+            &question("Q1", "open", "asked_by: agent\n"),
+        );
+        assert_eq!(checks(&repo), vec![]);
+    }
+
+    #[test]
+    fn an_answered_question_must_carry_its_answer_and_date() {
+        let repo = question_base();
+        repo.write("p/questions/Q1-q.md", &question("Q1", "answered", ""));
+        only(&repo, Check::QuestionAnswerState);
+        let repo = question_base();
+        repo.write(
+            "p/questions/Q1-q.md",
+            &question("Q1", "open", "answer: yes\nanswered: 2026-11-26\n"),
+        );
+        only(&repo, Check::QuestionAnswerState);
+        let repo = question_base();
+        repo.write(
+            "p/questions/Q1-q.md",
+            &question("Q1", "open", "outcome: [T1]\n"),
+        )
+        .write("p/tasks/T1-a.md", &work_item("T1", ""));
+        only(&repo, Check::QuestionAnswerState);
+    }
+
+    #[test]
+    fn options_are_well_formed_ids_unique_and_recommended_or_answer_name_one() {
+        let repo = question_base();
+        repo.write(
+            "p/questions/Q1-q.md",
+            &question("Q1", "open", "options:\n  - label: Missing id\n"),
+        );
+        only(&repo, Check::InvalidOption);
+        let repo = question_base();
+        repo.write(
+            "p/questions/Q1-q.md",
+            &question("Q1", "open", "options:\n  - id: a\n"),
+        );
+        only(&repo, Check::InvalidOption);
+        let repo = question_base();
+        repo.write(
+            "p/questions/Q1-q.md",
+            &question("Q1", "open", "options:\n  - id: Bad-ID\n    label: X\n"),
+        );
+        only(&repo, Check::InvalidOption);
+        let repo = question_base();
+        repo.write(
+            "p/questions/Q1-q.md",
+            &question(
+                "Q1",
+                "open",
+                "options:\n  - id: a\n    label: A\n  - id: a\n    label: Again\n",
+            ),
+        );
+        only(&repo, Check::InvalidOption);
+        let repo = question_base();
+        repo.write(
+            "p/questions/Q1-q.md",
+            &question(
+                "Q1",
+                "open",
+                "options:\n  - id: a\n    label: A\n    extra: nope\n",
+            ),
+        );
+        only(&repo, Check::InvalidOption);
+        let repo = question_base();
+        repo.write(
+            "p/questions/Q1-q.md",
+            &question("Q1", "open", "recommended: a\n"),
+        );
+        only(&repo, Check::InvalidOption);
+        let repo = question_base();
+        repo.write(
+            "p/questions/Q1-q.md",
+            &question(
+                "Q1",
+                "open",
+                "options:\n  - id: a\n    label: A\nrecommended: b\n",
+            ),
+        );
+        only(&repo, Check::InvalidOption);
+        let repo = question_base();
+        repo.write(
+            "p/questions/Q1-q.md",
+            &question(
+                "Q1",
+                "answered",
+                "options:\n  - id: a\n    label: A\nanswer: b\nanswered: 2026-11-26\n",
+            ),
+        );
+        only(&repo, Check::InvalidOption);
+    }
+
+    #[test]
+    fn work_and_waiting_keys_on_a_question_are_discouraged_and_question_keys_elsewhere_too() {
+        let repo = question_base();
+        repo.write("p/questions/Q1-q.md", &question("Q1", "open", "size: 3\n"));
+        let tree = Tree::load(repo.root()).unwrap();
+        let findings = diagnose(&tree, None, false);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert_eq!(findings[0].check, Check::DiscouragedKey);
+        assert_eq!(findings[0].severity, Severity::Warning);
+        let repo = question_base();
+        repo.write(
+            "p/tasks/T1-a.md",
+            &work_item("T1", "asked_to: [slashome]\n"),
+        );
+        let tree = Tree::load(repo.root()).unwrap();
+        let findings = diagnose(&tree, None, false);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert_eq!(findings[0].check, Check::DiscouragedKey);
+        assert_eq!(findings[0].severity, Severity::Warning);
+    }
+
+    #[test]
+    fn a_questions_parent_is_a_story_or_an_epic_and_nothing_names_a_question_as_parent() {
+        let repo = question_base();
+        repo.write("p/stories/S1-s.md", &work_item("S1", "")).write(
+            "p/questions/Q1-q.md",
+            &question("Q1", "open", "parent: S1\n"),
+        );
+        assert_eq!(checks(&repo), vec![]);
+        let repo = question_base();
+        repo.write("p/tasks/T1-a.md", &work_item("T1", "")).write(
+            "p/questions/Q1-q.md",
+            &question("Q1", "open", "parent: T1\n"),
+        );
+        only(&repo, Check::ParentKind);
+        let repo = question_base();
+        repo.write("p/questions/Q1-q.md", &question("Q1", "open", ""))
+            .write("p/tasks/T1-a.md", &work_item("T1", "parent: Q1\n"));
+        only(&repo, Check::ParentKind);
+    }
+
+    #[test]
+    fn an_open_question_in_archives_is_reported_but_answered_or_dropped_may_archive() {
+        let repo = question_base();
+        repo.write("p/archives/questions/Q1-q.md", &question("Q1", "open", ""));
+        only(&repo, Check::OpenInArchives);
+        let repo = question_base();
+        repo.write(
+            "p/archives/questions/Q1-q.md",
+            &question("Q1", "answered", "answer: yes\nanswered: 2026-11-26\n"),
+        )
+        .write(
+            "p/archives/questions/Q2-q.md",
+            &question("Q2", "dropped", ""),
+        );
+        assert_eq!(checks(&repo), vec![]);
+    }
+
+    #[test]
+    fn a_file_name_must_begin_with_the_id_and_a_slug() {
+        let repo = base();
+        repo.write("p/tasks/T1-a.md", &task("p", "T1", ""));
+        assert_eq!(checks(&repo), vec![]);
+        repo.write("p/tasks/alleger-la-doc.md", &task("p", "T2", ""));
+        only(&repo, Check::FileName);
+        let tree = Tree::load(repo.root()).unwrap();
+        let finding = diagnose(&tree, None, false).remove(0);
+        assert_eq!(finding.severity, Severity::Error);
+        assert_eq!(
+            finding.remedy,
+            Remedy::Command {
+                command: "ariane fix --node p".to_owned()
+            }
+        );
+    }
+
+    #[test]
+    fn an_item_of_the_former_backlog_directory_is_a_task_to_move() {
+        let repo = base();
+        repo.write("p/backlog/T1-a.md", &task("p", "T1", ""));
+        only(&repo, Check::LegacyDirectory);
+        let tree = Tree::load(repo.root()).unwrap();
+        let finding = diagnose(&tree, None, false).remove(0);
+        assert_eq!(finding.severity, Severity::Error);
+        assert_eq!(
+            finding.remedy,
+            Remedy::Command {
+                command: "ariane fix --node p".to_owned()
+            }
+        );
+        repo.write("p/archives/backlog/x.md", "# x\n");
+        assert_eq!(
+            checks(&repo),
+            vec![
+                Check::LegacyDirectory,
+                Check::NoHeader,
+                Check::LegacyDirectory
+            ]
+        );
+    }
+
+    #[test]
+    fn a_file_named_by_its_bare_id_or_another_id_is_reported() {
+        let repo = base();
+        repo.write("p/tasks/T1.md", &task("p", "T1", ""));
+        only(&repo, Check::FileName);
+        let tree = Tree::load(repo.root()).unwrap();
+        assert!(!diagnose(&tree, None, false)[0].remedy.is_command());
+        let repo = base();
+        repo.write("p/tasks/T10-a.md", &task("p", "T1", ""));
+        only(&repo, Check::FileName);
+    }
+
+    #[test]
+    fn a_reflexion_on_trial_is_live_but_not_closed() {
+        let repo = base();
+        let reflexion = "---\nariane: 3\nnode: p\nid: R1\ntitle: R\nstatus: trial\nmod: M\n---\n";
+        repo.write("p/reflexions/R1-r.md", reflexion);
+        assert_eq!(checks(&repo), vec![]);
+        repo.write(
+            "p/archives/reflexions/R2-r.md",
+            &reflexion.replace("R1", "R2"),
+        );
+        only(&repo, Check::OpenInArchives);
+    }
+
+    #[test]
+    fn core_keys_of_the_wrong_type_are_reported() {
+        let repo = base();
+        repo.write(
+            "p/tasks/T1-a.md",
+            &task(
+                "p",
+                "T1",
+                "release: 1.0\nrefs: ADR-0008\nexternal: [Monday 12]\n",
+            ),
+        );
+        assert_eq!(checks(&repo), vec![Check::WrongType; 3]);
+    }
+
+    #[test]
+    fn a_status_on_a_ressource_is_reported() {
+        let repo = base();
+        repo.write(
+            "p/ressources/S1-s.md",
+            "---\nariane: 3\nnode: p\nid: S1\ntitle: S\nstatus: open\nmod: M\n---\n",
+        );
+        only(&repo, Check::ForbiddenKey);
+    }
+
+    #[test]
+    fn an_open_item_in_archives_is_reported() {
+        let repo = base();
+        repo.write("p/archives/tasks/T1-a.md", &task("p", "T1", ""))
+            .write(
+                "p/archives/reflexions/R1-r.md",
+                "---\nariane: 3\nnode: p\nid: R1\ntitle: R\nstatus: open\nmod: M\n---\n",
+            );
+        assert_eq!(
+            checks(&repo),
+            vec![Check::OpenInArchives, Check::OpenInArchives]
+        );
+    }
+
+    #[test]
+    fn a_dangling_reference_is_reported() {
+        let repo = base();
+        repo.write(
+            "p/tasks/T1-a.md",
+            &task("p", "T1", "parent: T9\ndepends_on: [q#T1]\n"),
+        );
+        assert_eq!(
+            checks(&repo),
+            vec![Check::DanglingReference, Check::DanglingReference]
+        );
+    }
+
+    #[test]
+    fn values_outside_their_vocabulary_or_format_are_reported() {
+        let repo = base();
+        repo.write(
+            "p/tasks/T1-a.md",
+            &task(
+                "p",
+                "T1",
+                "size: XXL\nimpact: huge\npriority: 🔴\ncreated: 17/08/2026\n",
+            ),
+        );
+        assert_eq!(checks(&repo), vec![Check::OutOfVocabulary; 4]);
+    }
+
+    #[test]
+    fn a_rank_that_is_not_an_integer_is_reported() {
+        let repo = base();
+        repo.write("p/tasks/T1-a.md", &task("p", "T1", "rank: first\n"))
+            .write("p/tasks/T2-b.md", &task("p", "T2", "rank: -1500\n"));
+        only(&repo, Check::WrongType);
+    }
+
+    #[test]
+    fn a_custom_key_of_the_wrong_type_is_reported() {
+        let repo = base();
+        repo.write(
+            "p/tasks/T1-a.md",
+            &task("p", "T1", "tests: one\ntype: design\n"),
+        );
+        assert_eq!(checks(&repo), vec![Check::WrongType, Check::WrongType]);
+    }
+
+    #[test]
+    fn a_required_custom_key_missing_is_reported() {
+        let repo = base();
+        repo.write(
+            "p/tasks/T1-a.md",
+            &task("p", "T1", "").replace("mod: M\n", ""),
+        );
+        only(&repo, Check::MissingKey);
+    }
+
+    #[test]
+    fn an_undeclared_custom_key_is_a_warning() {
+        let repo = base();
+        repo.write("p/tasks/T1-a.md", &task("p", "T1", "owner: me\n"));
+        let tree = Tree::load(repo.root()).unwrap();
+        let findings = diagnose(&tree, None, false);
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].check, Check::UndeclaredKey);
+        assert_eq!(findings[0].severity, Severity::Warning);
+        assert_eq!(exit_code(&findings), 0);
+        assert_eq!(exit_code(&diagnose(&tree, None, true)), 2);
+    }
+
+    /// The calendar findings of `repo`, with `personal` as the personal repository.
+    fn calendar_findings(
+        repo: &Repo,
+        personal: &std::path::Path,
+        scope: Option<&str>,
+    ) -> Vec<Finding> {
+        let tree = Tree::load(repo.root()).unwrap();
+        let scope = scope.map(NodePath::new);
+        let mut found = Vec::new();
+        let personal = personal.canonicalize().unwrap();
+        check::calendar(&tree, scope.as_ref(), &personal, &mut found);
+        found
+    }
+
+    #[test]
+    fn the_personal_calendar_is_checked_and_a_missing_one_is_fine() {
+        let repo = base();
+        assert_eq!(calendar_findings(&repo, repo.root(), None), vec![]);
+        std::fs::write(
+            repo.root().join("calendar.toml"),
+            "version = 1\ntimezone = \"Europe/Paris\"\n\n[node.\"p\"]\nblocks = [{ days = \"mon-fri\", from = \"09:00\", to = \"18:00\" }]\n\n[node.\"q\"]\nfocus = 2\nblocks = [{ days = \"fri\", from = \"17:00\", to = \"19:00\" }]\n\n[node.\"p/r\"]\n",
+        )
+        .unwrap();
+        let found = calendar_findings(&repo, repo.root(), None);
+        let checks: Vec<(Check, Severity)> = found
+            .iter()
+            .map(|finding| (finding.check, finding.severity))
+            .collect();
+        assert_eq!(
+            checks,
+            [
+                (Check::UnknownCalendarNode, Severity::Warning),
+                (Check::UnusedCalendarNode, Severity::Warning),
+                (Check::UnknownCalendarNode, Severity::Warning),
+                (Check::InvalidCalendar, Severity::Error),
+                (Check::CalendarOverlap, Severity::Error),
+            ]
+        );
+        assert!(
+            found
+                .iter()
+                .all(|finding| finding.path.as_deref() == Some("calendar.toml"))
+        );
+        assert_eq!(exit_code(&found), 2);
+        let scoped: Vec<Check> = calendar_findings(&repo, repo.root(), Some("q"))
+            .into_iter()
+            .map(|finding| finding.check)
+            .collect();
+        assert_eq!(
+            scoped,
+            [
+                Check::UnknownCalendarNode,
+                Check::InvalidCalendar,
+                Check::CalendarOverlap
+            ]
+        );
+    }
+
+    #[test]
+    fn an_overlap_is_reported_once_and_in_the_scope_of_either_of_its_nodes() {
+        let repo = Repo::new();
+        repo.write("a/node.toml", "")
+            .write("a/b/node.toml", "")
+            .write("c/node.toml", "")
+            .write("d/node.toml", "");
+        std::fs::write(
+            repo.root().join("calendar.toml"),
+            "version = 1\ntimezone = \"Europe/Paris\"\n\n[node.\"a/b\"]\nblocks = [{ days = \"mon\", from = \"09:00\", to = \"12:00\" }]\n\n[node.\"c\"]\nblocks = [{ days = \"mon\", from = \"11:00\", to = \"13:00\" }]\n\n[node.\"d\"]\nblocks = [{ days = \"mon\", from = \"13:00\", to = \"14:00\" }]\n",
+        )
+        .unwrap();
+        let overlaps = |scope: Option<&str>| {
+            calendar_findings(&repo, repo.root(), scope)
+                .into_iter()
+                .filter(|finding| finding.check == Check::CalendarOverlap)
+                .count()
+        };
+        assert_eq!(overlaps(None), 1);
+        assert_eq!(overlaps(Some("a/b")), 1);
+        assert_eq!(overlaps(Some("a")), 1);
+        assert_eq!(overlaps(Some("c")), 1);
+        assert_eq!(overlaps(Some("d")), 0);
+    }
+
+    #[test]
+    fn an_unknown_calendar_node_is_a_warning_whose_blocks_still_overlap() {
+        let repo = base();
+        std::fs::write(
+            repo.root().join("calendar.toml"),
+            "version = 1\ntimezone = \"Europe/Paris\"\n\n[node.\"p\"]\nblocks = [{ days = \"tue\", from = \"09:00\", to = \"12:00\" }]\n\n[node.\"renamed\"]\nblocks = [{ days = \"tue\", from = \"10:00\", to = \"11:00\" }]\n",
+        )
+        .unwrap();
+        let found = calendar_findings(&repo, repo.root(), None);
+        let checks: Vec<(Check, Severity)> = found
+            .iter()
+            .map(|finding| (finding.check, finding.severity))
+            .collect();
+        assert_eq!(
+            checks,
+            [
+                (Check::UnknownCalendarNode, Severity::Warning),
+                (Check::CalendarOverlap, Severity::Error),
+            ]
+        );
+        assert!(
+            found[0].message.contains("renamed or moved"),
+            "{}",
+            found[0].message
+        );
+        assert_eq!(
+            calendar_findings(&repo, repo.root(), Some("p")).len(),
+            1,
+            "the overlap, in the scope of p"
+        );
+    }
+
+    #[test]
+    fn a_calendar_outside_the_personal_repository_is_reported_and_never_read() {
+        let personal = Repo::new();
+        let team = base();
+        std::fs::write(team.root().join("calendar.toml"), "not toml at all [").unwrap();
+        let found = calendar_findings(&team, personal.root(), None);
+        assert_eq!(found.len(), 1);
+        assert_eq!(
+            (found[0].check, found[0].severity),
+            (Check::ForeignCalendar, Severity::Warning)
+        );
+        assert_eq!(calendar_findings(&team, personal.root(), Some("p")), vec![]);
+    }
+
+    #[test]
+    fn an_invalid_node_toml_is_reported() {
+        let repo = Repo::new();
+        repo.write("q/node.toml", "[[workflow]]\nid = 3\n").write(
+            "q/tasks/T1-a.md",
+            &task("q", "T1", "").replace("a-faire", "todo"),
+        );
+        let found = checks(&repo);
+        assert!(found.contains(&Check::InvalidNodeToml));
+    }
+
+    #[test]
+    fn a_node_needs_no_index_and_a_leftover_one_is_a_warning() {
+        let repo = base();
+        repo.write("p/tasks/T1-a.md", &task("p", "T1", "tests: [a]\n"));
+        assert_eq!(checks(&repo), vec![]);
+        repo.write("p/INDEX.md", "# p\n\nWhy T1 comes first.\n");
+        let tree = Tree::load(repo.root()).unwrap();
+        let findings = diagnose(&tree, None, false);
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].check, Check::LeftoverIndex);
+        assert_eq!(findings[0].severity, Severity::Warning);
+        assert_eq!(findings[0].path.as_deref(), Some("tree/p/INDEX.md"));
+        assert!(
+            matches!(&findings[0].remedy, Remedy::Human { resolutions } if resolutions.iter().all(|resolution| resolution.contains("INDEX.md")))
+        );
+        assert_eq!(exit_code(&findings), 0);
+    }
+
+    #[test]
+    fn exit_code_is_one_when_every_error_is_repaired_by_migrate() {
+        let repo = base();
+        repo.write("p/tasks/a.md", "# a\n")
+            .write("p/tasks/b.md", "---\nariane: 0\n---\n");
+        let tree = Tree::load(repo.root()).unwrap();
+        assert_eq!(exit_code(&diagnose(&tree, None, false)), 1);
+    }
+
+    #[test]
+    fn exit_code_is_two_when_a_human_decision_is_needed() {
+        let repo = base();
+        repo.write("p/tasks/a.md", "# a\n")
+            .write("p/tasks/T1-a.md", &task("q", "T1", ""));
+        let tree = Tree::load(repo.root()).unwrap();
+        assert_eq!(exit_code(&diagnose(&tree, None, false)), 2);
+    }
+
+    #[test]
+    fn the_scope_limits_the_diagnosis_to_a_node_and_its_descendants() {
+        let repo = base();
+        repo.write("p/tasks/a.md", "# a\n")
+            .write("p/child/tasks/b.md", "# b\n")
+            .write("r/tasks/c.md", "# c\n");
+        let tree = Tree::load(repo.root()).unwrap();
+        let scoped = diagnose(&tree, Some(&NodePath::new("p")), false);
+        let nodes: Vec<_> = scoped
+            .iter()
+            .map(|finding| finding.node.as_ref().unwrap().as_str().to_owned())
+            .collect();
+        assert_eq!(nodes, vec!["p/child", "p"]);
+    }
+
+    #[test]
+    fn every_human_remedy_enumerates_at_least_one_resolution() {
+        let repo = base();
+        repo.write(
+            "p/tasks/T1-a.md",
+            &task("q", "1x", "size: XXL\nowner: me\nparent: T9\n"),
+        );
+        let tree = Tree::load(repo.root()).unwrap();
+        for finding in diagnose(&tree, None, false) {
+            if let Remedy::Human { resolutions } = &finding.remedy {
+                assert!(!resolutions.is_empty(), "{finding:?}");
+            }
+        }
+    }
+}

@@ -1,0 +1,16 @@
+---
+ariane: 3
+node: hermes/express/courier-app
+id: T002
+title: Background location permission screen
+status: in_progress
+type: code
+size: 2
+impact: high
+release: '1.4'
+created: 2026-10-21
+branches:
+- 'hermes/express:feat/location-permission'
+---
+
+# T002 — Background location permission screen

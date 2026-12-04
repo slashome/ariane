@@ -1,0 +1,36 @@
+description = """
+The workshop of Daedalus, independent developer in Crete: his own repositories, his clients' and the public tools he contributes to.
+"""
+
+[fields.type]
+type = "enum"
+values = ["code", "design", "docs", "bug", "fix", "removal", "ops"]
+
+[estimates]
+1 = 2
+2 = 4
+3 = 12
+5 = 24
+8 = 48
+13 = 80
+default = "3"
+test_ratio = 0.25
+tester = "owner"
+
+[people.daedalus]
+name = "Daedalus"
+
+[people.icarus]
+name = "Icarus"
+
+[people.minos]
+name = "King Minos"
+
+[people.hermes]
+name = "Hermes"
+
+[people.hephaestus]
+name = "Hephaestus"
+
+[people.slashome]
+name = "slashome"

@@ -1,0 +1,656 @@
+# Ariane — Specification
+
+> This document states what the method **requires**. It progressively supersedes [`PLAN.md`](PLAN.md), one concept at a time, starting with the item header. Where the two disagree on a concept specified here, this document is authoritative. The reasons behind each rule live in [`docs/adr/`](docs/adr/).
+
+The core keys of this section, and the keys of a `[[release]]` entry and of the `[estimates]` table of `node.toml` with their inheritance and defaults, are also published by `ariane schema --json`, generated from the same tables the CLI validates against, and so are the keys of the work calendar (§2).
+
+The key words **MUST**, **MUST NOT**, **SHOULD**, **SHOULD NOT** and **MAY** are to be interpreted as described in [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119).
+
+## 1. Item header
+
+Decided in [ADR-0008](docs/adr/0008-give-every-item-a-versioned-front-matter.md). Migration between versions is governed by ADR-0009.
+
+### 1.1 Scope
+
+A **node** is a directory under `tree/` that has a `node.toml` (§1.5) or holds items; `tree/` itself is the home node. A node has no index file: its judgment — its role, the reasons for its priorities, its rules — lives in its items, in the item it concerns or in a ressource of the node ([ADR-0017](docs/adr/0017-keep-a-nodes-judgment-in-its-items.md)).
+
+An **item** is a Markdown file inside one of a node's item directories (`tasks/`, `epics/`, `stories/`, `questions/`, `reflexions/`, `ressources/`, `archives/` and their subdirectories). `HANDOFF.md` and `README.md` are not items, and neither is a leftover `INDEX.md`, which `doctor` reports (§1.6).
+
+The **kind** of an item is given by its directory. The header MUST NOT carry it.
+
+An **epic** (`epics/`) is a large piece of work that groups stories; a story groups tasks ([ADR-0019](docs/adr/0019-group-stories-into-epics.md)). A story names its epic in `parent`, and a task keeps its story for `parent`, never the epic.
+
+A **question** (`questions/`) is a decision put to someone: whom it is asked to, its options and the recommended one, then its answer ([ADR-0031](docs/adr/0031-record-pending-decisions-as-questions.md)). It is not work: it weighs no hours, and work that cannot proceed before its answer names it in `depends_on` (§3.3). A question holds one decision and lives in the node whose work it decides.
+
+A backlog item is a task whose status belongs to the `backlog` category (§1.5), not a kind of its own. `backlog/` is a former item directory: an item found there MUST be moved into `tasks/` (`archives/backlog/` into `archives/tasks/`). Until it is, tools read it as a task.
+
+### 1.2 Form
+
+An item MUST begin with a YAML front-matter block delimited by lines containing exactly `---`. The block MUST be a mapping.
+
+Keys MUST be written in English, in lower case, with `_` as the word separator. Values that belong to a vocabulary defined by this specification MUST use that vocabulary verbatim. Free-text values (`title`, workflow labels) MAY be written in any language.
+
+### 1.3 Core keys
+
+| Key | Type | Required | Values |
+|---|---|---|---|
+| `ariane` | integer | **MUST** | The schema version of this file. This specification defines version `3`; version `1` also carried `milestone`, which `ariane migrate` turns into `release` ([ADR-0024](docs/adr/0024-remove-milestone-from-the-header.md)), and version `2` wrote sizes `XS` to `XL`, which `ariane migrate` turns into `1` to `8` ([ADR-0033](docs/adr/0033-size-in-fibonacci-points-and-place-epics-on-the-matrix.md)). |
+| `node` | string | **MUST** | The logical path of the node holding the file, e.g. `cmc/cmc-lib`. MUST equal the file's location under `tree/`; for an item of the home node, directly under `tree/`, it is the empty string `''`. |
+| `id` | string | **MUST** | Matches `^[A-Za-z][A-Za-z0-9-]*$`. Unique within the node. |
+| `title` | string | **MUST** | Non-empty. |
+| `status` | string | MUST for tasks, epics and stories; MUST for reflexions and questions; MUST NOT for ressources | A status id from the node's workflow (§1.5). Reflexions use `open`, `trial` (a decision applied on trial, not yet confirmed) or `settled`. Questions use `open`, `answered` or `dropped`. |
+| `type` | string | MAY | A classification declared by the node (`[fields.type]` in `node.toml`); free when undeclared. The changelog entry reads three values: `bug` and `fix` go to `Fixed`, `removal` to `Removed` (§1.5). |
+| `personas` | list of strings | MAY for stories; SHOULD NOT otherwise | The personas the story is written for, each an id declared under `[personas]` (§1.5), e.g. `cmc:dev`. |
+| `parent` | reference | MAY; MUST NOT for epics | One item reference (§1.4). Only a story or a question may name an epic; a question names a story or an epic, and no item names a question. |
+| `depends_on` | list of references | MAY | Item references (§1.4). |
+| `size` | integer | MAY | `1`, `2`, `3`, `5`, `8`, `13`, points of the Fibonacci sequence written unquoted (`size: 5`): hours of focused work, priced by the node's `[estimates]` (§1.5). On a story or an epic, a provisional estimate that yields to the sum of its tasks once it has some ([ADR-0025](docs/adr/0025-estimate-in-hours-of-focused-work-per-node.md), [ADR-0033](docs/adr/0033-size-in-fibonacci-points-and-place-epics-on-the-matrix.md)). A size of version `2` (`XS`, `S`, `M`, `L`, `XL`) is still read as the size at the same place (`1`, `2`, `3`, `5`, `8`) until `ariane migrate` rewrites it. |
+| `impact` | string | MAY | `low`, `medium`, `high`. Allowed on every kind of work: a small task outside any epic can matter a lot. The size × impact matrix reads it only on the units it places (§4). |
+| `priority` | string | MAY | `low`, `medium`, `high`. |
+| `rank` | integer | MAY; SHOULD NOT for ressources | The item's place in the manual order of its node and kind, negative values included (ADR-0022). |
+| `created` | date | SHOULD | ISO 8601 calendar date, `YYYY-MM-DD`. |
+| `closed` | date | MAY for tasks, epics and stories; SHOULD NOT for reflexions; MUST NOT for ressources | When the item last entered a status of the `done` category, `YYYY-MM-DD` ([ADR-0027](docs/adr/0027-record-when-an-item-closes.md)). Written by the tool that changes the status, never by hand from memory. |
+| `release` | string | MAY | The release the item is delivered in, a `name` of the node's effective `[[release]]` list (§1.5); free when no list applies. On a task it is the decision; on a story or an epic, a provisional forecast for its tasks that carry none ([ADR-0023](docs/adr/0023-plan-by-releases-declared-in-order-per-node.md)). |
+| `target` | date | MAY | The desired date of a task, a story or an epic, `YYYY-MM-DD`. The forecast checks it and never reorders for it (§3, [ADR-0028](docs/adr/0028-compute-the-forecast-in-one-place.md)). |
+| `refs` | list of strings | MAY | Pointers to ADRs, pull requests, documents. |
+| `external` | list of strings | MAY | Links to external trackers, each of the form `<connector>:<id>`, e.g. `monday:2955884643` (ADR-0011). |
+| `branches` | list of strings | MAY | The git branches the item's work lives in, each of the form `<owner>/<repo>:<branch>`, e.g. `slashome/ariane:feat/web-node-select`; a task may span several repositories. |
+| `pull_requests` | list of strings | MAY | The pull requests of the item's work, as `https://` URLs. |
+| `waiting_for` | list of strings | MUST when the status is in the `waiting` category; MUST NOT otherwise | The people the item waits for, each a handle declared under `[people]` (§1.5). |
+| `waiting_on` | string | MAY when waiting; MUST NOT otherwise | Why it waits: `review` (a review of its work), `validation` (of its result, by a product manager or a client), `answer` (a reply, a decision, an information) or `other`. |
+| `waiting_since` | date | SHOULD when waiting; MUST NOT otherwise | When the wait began, `YYYY-MM-DD`. |
+| `asked_to` | list of strings | MUST for questions; MUST NOT otherwise | The people who must answer, each a handle declared under `[people]` (§1.5). |
+| `asked_by` | string | MAY for questions; MUST NOT otherwise | Who needs the answer: a handle declared under `[people]`, or `agent` when an agent raised the question. |
+| `options` | list of mappings | MAY for questions; MUST NOT otherwise | The choices offered, in the order shown. Each has `id` (MUST, matching `^[a-z][a-z0-9-]*$`, unique in the list), `label` (MUST, non-empty) and `summary` (MAY, free text). No other key. |
+| `recommended` | string | MAY for questions with `options`; MUST NOT otherwise | The `id` of the recommended option. |
+| `answer` | string | MUST when a question is `answered`; MUST NOT otherwise | The `id` of the option chosen when the question has `options`; free text otherwise. An answer outside the options is added to them first. |
+| `answered` | date | MUST when a question is `answered`; MUST NOT otherwise | When it was answered, `YYYY-MM-DD`. Written by the tool that records the answer. |
+| `outcome` | list of references | MAY for `answered` questions; MUST NOT otherwise | The items the answer produced — reflexions, tasks, stories — as references (§1.4), including the tasks planned when answering. ADRs and pull requests go into `refs`. |
+
+**Order of items.** Items are ordered per node and per kind; the ranks of two nodes or two kinds are never compared. Within one node and kind, items carrying `rank` come first, by ascending `rank`; the others follow, by descending `priority` (`high`, `medium`, `low`, then none). Ties fall back to the ids in natural order (`T9` before `T10`). An item under `archives/` keeps its `rank` but the order ignores it. A tool that lists items across nodes keeps the nodes in tree order and applies this order within each. A tool that writes `rank` spaces ranks by 1000, takes the middle of the gap when an item is moved between two ranked items, re-spaces only the neighbours of the drop point when the gap is exhausted, and ranks every unranked item of the node and kind, in their displayed order, when an item is moved below one of them. A tool MUST NOT give an item a `rank` the user did not ask for.
+
+**Closing date.** Every tool that changes the status of a task, an epic or a story — the CLI, the interface, a tracker connector, a host repository's script, an agent editing the header — MUST write `closed` with the current date when the new status is in the `done` category and the former one was not, MUST remove `closed` when the new status is in another category, and MUST keep it when both are in `done`. A reopened and re-closed item keeps only its last date. Nothing back-fills the key: for an item in `done` without `closed`, `ariane tasks --dates --json`, `ariane show --json` and the interface give `closed_approx`, the date of the commit where git last saw its status enter the `done` category, renames followed and the status read under the legacy key `statut` for the versions before the migration to version 1; it is an approximation, shown as such and never written to the file, and it is absent when git gives nothing.
+
+**Effective release.** The release an item is planned in is its own `release`; for a task without one, its story's; for a task or a story still without one, the epic's. The nearest declaration wins: task, then story, then epic. Other kinds only have their own. `ariane tasks --json`, `ariane show --json` and the interface give each item its `effective_release`: the `name`, its `source` (`own`, `story` or `epic`), the item it comes `from` as `<node>#<id>`, its `position` in the delivery order of the item's node (from 0, `null` when the list lacks it or none applies) and whether it is `parking`; `null` when no header of the chain carries a release.
+
+**Questions.** A question carries, besides its own keys above, only `ariane`, `node`, `id`, `title`, `status`, `created`, `parent` (a story or an epic, so the questions of a piece of work show with it), `priority`, `impact`, `rank`, `depends_on` (another question it waits for), `refs` and `external`; the other core keys describe work or a wait on work. A tool that groups items by category reads `open` as `waiting`, `answered` as `done` and `dropped` as `dropped`. Recording an answer — `ariane answer`, the interface, an agent editing the header — writes `status: answered`, `answer` and `answered` together, and the reasoning of the answer goes into a `## Réponse` section of the body, in the content's language. Recording an answer then **offers to plan the tasks it leads to**, and creates none without the user's confirmation: each task is created in the question's node, under the question's `parent` story when it has one, with the question in its `refs`, and is listed in the question's `outcome` ([ADR-0031](docs/adr/0031-record-pending-decisions-as-questions.md)). The interface offers it as an optional field under the answer; an agent asks it through the user's interactive questionnaire. A question with no `answer` to give is `dropped`, the reason in its body.
+
+**Asking and answering.** The CLI and the interface run the same code, write at once and never commit:
+
+- `ariane questions [node]` lists the questions of a node, `--all` of the tree, open first, each with whom it is asked to, since when (`created`), its recommendation and the items that depend on it; `--status <s>` and `--asked-to <handle>` filter; `--json` gives the same.
+- `ariane ask <node> <title>` creates a question, its id the next `Q` of the node, with `--to <handle>` (repeated, at least one), `--by <handle|agent>`, `--option <id>=<label>[:<summary>]` (repeated), `--recommend <id>` and `--blocks <ref>` (repeated), which adds the question to each blocked item's `depends_on`. An undeclared handle, a duplicate option id or a `--recommend` naming no option is refused.
+- `ariane answer <node>#<id> <option-id>`, or `--text <answer>` for a question without options, or `--other <id>=<label>` to add the option and choose it, with `--reason <text>` for the `## Réponse` section and `--outcome <ref>` (repeated); `--drop` sets `dropped` instead. It then asks « Créer des tâches à partir de cette réponse ? » when interactive; `--task "<title>"` (repeated) creates them without asking, `--no-tasks` skips the offer. An unknown option id, or a question that is not `open`, is refused.
+
+Any other key is a **custom key**. A custom key SHOULD be declared in the node's `node.toml` (§1.5). A tool that reads an item MUST preserve every key it does not know, unchanged, when it writes the item back.
+
+The body of the item MUST NOT restate in prose a fact the header carries.
+
+### 1.4 Identifiers and references
+
+- An `id` identifies an item **within its node**.
+- Inside the same node, an item is referenced by its bare id: `T022`.
+- Across nodes, an item is referenced as `<node>#<id>`: `slashome/pharmakon#T022`.
+- A file name MUST begin with the item's id followed by `-` and a slug: `T022-tirage-du-temperament.md`.
+- An id SHOULD start with the prefix of its kind followed by a number: `T` for tasks, `E` for epics, `S` for stories, `Q` for questions, `R` for reflexions, `D` for ressources (`T038`, `E002`, `S004`, `Q003`, `R012`, `D002`). `ariane migrate` allocates ids this way, per node and per prefix.
+
+### 1.5 `node.toml`
+
+A node MAY carry a `node.toml` file at the root of its directory. It describes the node, says which kinds of items it uses, declares custom fields, the status workflow, the releases, what sizes cost, how a release's changelog is written, the people items wait for and the personas stories are written for, and may name the node's development server.
+
+**Description.** A top-level `description` key MAY describe the node: its role, its host repository, its stack, its sources of truth. It is a Markdown string, multi-line with TOML's `"""`, and it is **not inherited**: it describes the node whose `node.toml` holds it ([ADR-0017](docs/adr/0017-keep-a-nodes-judgment-in-its-items.md), amended). Durable rules and conventions of the node belong in its ressources, not here.
+
+```toml
+description = """
+Shared front-end library of the `cmc` apps, hosted in `choosemycompany/cmc-lib`.
+
+- Stack: Vue 3, TypeScript, Vite.
+- Sources of truth: the design system named **flow** by ChooseMyCompany; the CI of the other repositories is aligned on this one.
+"""
+```
+
+**Features.** A `[features]` table says which kinds of items the node uses ([ADR-0035](docs/adr/0035-switch-features-on-per-node.md)). Every key is optional and inherited on its own (below):
+
+- `epics`, `stories`, `questions`, `reflexions` and `ressources` are booleans, `true` when no node above declares them. Tasks are always used and have no key.
+- `stories.personas` says whether stories are written for personas; it is `false` when no node above declares it, and counts as on only where `stories` is on too. It is written in a `[features.stories]` table, whose `enabled` key is then the value of `stories`: `stories = false` and `[features.stories]` with `enabled = false` say the same.
+
+No other key is allowed, in `[features]` or in `[features.stories]`.
+
+```toml
+[features]
+reflexions = false
+
+[features.stories]
+personas = true
+```
+
+Personas were read wherever they were declared before this table existed: `ariane migrate` writes `[features.stories] personas = true` in each node that declares `[personas]` and inherits the feature off, once per branch, so that they still are.
+
+A feature switched off hides its kind from the interface's menu on the node; it never deletes nor invalidates an item, and `doctor` warns about the items it hides (§1.6). `ariane schema --json` lists the keys under `node_toml.features`, each with its `default`, the `kind` it switches and the feature it belongs to (`parent`).
+
+**Fields.** Each `[fields.<key>]` table declares one custom key:
+
+- `type` MUST be one of `string`, `integer`, `number`, `boolean`, `date`, `ref`, `list<string>`, `list<ref>`, `enum`.
+- When `type = "enum"`, `values` MUST list the allowed strings.
+- `required` MAY be `true`; it defaults to `false`.
+
+No other key is allowed.
+
+**Workflow.** Each `[[workflow]]` entry declares one status:
+
+- `id` MUST be unique within the workflow and match `^[a-z][a-z0-9-]*$`. It is the value written in items, and it is stable.
+- `label` is free text shown to humans. Changing it MUST NOT require any change to items.
+- `category` MUST be one of `backlog`, `todo`, `in_progress`, `waiting`, `blocked`, `done`, `dropped`. `waiting` is for an item that waits for someone — a review, an answer — named in `waiting_for`; `blocked`, for one that cannot move until something else happens.
+- `stage` MAY say where the work of the status stands within its category, for the forecast (§3). Its one value is `testing`, which only a status of the `in_progress` category MAY declare: the work is done, only its testing is left.
+
+No other key is allowed in an entry. The order of entries is the display order.
+
+```toml
+[[workflow]]
+id = "a-tester"
+label = "À tester"
+category = "in_progress"
+stage = "testing"
+```
+
+**Releases.** Each `[[release]]` entry declares one release of the node, a delivered version of the product, even internal ([ADR-0023](docs/adr/0023-plan-by-releases-declared-in-order-per-node.md)):
+
+- `name` MUST be given, non-blank and unique within the list; it is free (`1.8.0`, `0.3`, `mango`) and is the value items write in `release`.
+- `parking` MAY be `true` to mark a release that is never scheduled and never closed, such as `plus-tard`; it defaults to `false`.
+- `target` MAY give a desired date, `YYYY-MM-DD`, as a TOML date or a string. It only checks a forecast; it never changes the order.
+- `closed` MAY give the day the release was closed, `YYYY-MM-DD`, as a TOML date or a string. `ariane release close` writes it (§1.5 "Closing a release"); a parking release MUST NOT carry it. A closed release takes no more work ([ADR-0029](docs/adr/0029-close-a-release-in-node-toml-and-give-its-changelog.md)).
+- `depends_on` MAY list the releases that must be delivered before any work of this one starts ([ADR-0030](docs/adr/0030-let-a-release-depend-on-releases-of-other-nodes.md)), each written `<node>@<release>`: `<node>` is the path of a node and `<release>` a release of the list that node plans against, whichever node declares it, so `cmc/cmc-lib@1.1.0`. `@<release>`, the node left out, names a release of the same list. The text before the first `@` is the node, the rest the release, both trimmed; a reference without `@` or without a release is refused, so the `node.toml` does not parse.
+
+No other key is allowed. The order of entries is the delivery order, which `depends_on` may change only across the releases the forecast pools (§3.3).
+
+```toml
+[[release]]
+name = "1.0"
+target = 2027-03-01
+
+[[release]]
+name = "2.0"
+
+[[release]]
+name = "plus-tard"
+parking = true
+```
+
+```toml
+# tree/cmc/cmc-frontend/commercial/node.toml
+[[release]]
+name = "0.11.0"
+depends_on = ["cmc/cmc-lib@1.1.0"]
+```
+
+**Estimates.** An `[estimates]` table says what each size costs in hours of focused work, and how testing is added ([ADR-0025](docs/adr/0025-estimate-in-hours-of-focused-work-per-node.md)). Every key is optional:
+
+- `1`, `2`, `3`, `5`, `8`, `13` give the hours of that size, a number above zero. A key is a size, bare or quoted (`5 = 24` or `"5" = 24`); a table cannot add a seventh size.
+- `default` is the size an item without `size` counts as, one of the six, written as text (`default = "3"`); its hours are an assumption.
+- `test_ratio` is the hours of testing added after each hour of work, a number zero or above; `0` removes testing.
+- `tester` is who tests: `owner`, whose hours the testing consumes, or `others`, whose testing only delays the release.
+
+No other key is allowed. A node with no `[estimates]` anywhere above it uses:
+
+```toml
+[estimates]
+1 = 2
+2 = 4
+3 = 12
+5 = 24
+8 = 48
+13 = 80
+default = "3"
+test_ratio = 0.25
+tester = "owner"
+```
+
+Until `ariane migrate` renames them, the keys of version `2`, `XS` to `XL`, are read as the sizes `1` to `8`, and a `default` naming one of them as its new size; `doctor` reports them.
+
+The hours an item weighs are computed, never written: a task weighs the hours of its `size`, else those of `default`; a story with tasks weighs the sum of its tasks and an epic with stories the sum of its stories, their own `size` ignored; a story or an epic not split yet weighs its provisional `size`, else `default`. A question weighs nothing and counts in no sum. Dropped work counts in no sum, and a story or an epic whose children are all dropped weighs 0 hours. Finished work has nothing remaining; a task in a status of the `testing` stage has no hours of work remaining, and all its testing. Each piece of work adds `hours × test_ratio` of testing, priced by its own node. `ariane tasks --json`, `ariane show --json` and the interface give each task, story and epic its `estimate`: `hours` and `test_hours`, the `remaining_hours` and `remaining_test_hours` of the work neither done nor dropped, the `tester`, the `basis` (`size`, `provisional`, `default` or `tasks`), the `size` priced, and how many of the summed `parts` are `guessed` from a default or provisional size.
+
+**Changing estimates.** A key of `[estimates]` is always written in the node's own `node.toml`, through `ariane estimates` or the interface (`PATCH /api/estimates`), which run the same code, write at once and never commit. Since the table is inherited key by key, setting a key on a node that inherits the others writes only that key there; nothing is copied down:
+
+- `ariane estimates [node]` prints the nine values that apply to a node, by default the current directory's, each with where it comes from: the node itself (`own`), an ancestor, or the default above. `--json` gives `node`, `estimates` and `estimates_from`, which maps each key to the node that declares it, `null` for a default; `GET /api/nodes` gives `estimates_from` along with `estimates` for every node.
+- `ariane estimates set <node> <key> <value>` writes one key: the hours of a size and `test_ratio` are numbers, `default` a size and `tester` a word (`ariane estimates set slashome/ariane 5 24`). A value the rules above refuse, or another key, is refused and nothing is written.
+- `ariane estimates unset <node> <key>` removes it: the key is inherited again. Removing the last key removes the table.
+- `PATCH /api/estimates` takes `node` and `estimates`, an object of keys whose value sets the key, or `null` to remove it; all of them are written or none. It answers as `--json`.
+
+**Changelog.** A `[changelog]` table says how the changelog entry of a release is written ([ADR-0029](docs/adr/0029-close-a-release-in-node-toml-and-give-its-changelog.md)). Both keys are optional:
+
+- `language` is the language of the headings: `en` (the default) writes `Added` and `Fixed`, `fr` writes `Nouveautés` and `Corrections`.
+- `audience` names the reader the written changelog is for: `po`, `designer` or `user`. Only the skill that writes the changelog reads it; the raw entry of the CLI is the same for every reader.
+
+No other key is allowed.
+
+```toml
+[changelog]
+language = "fr"
+audience = "po"
+```
+
+**People.** Each `[people.<handle>]` table declares one person an item may wait for or a question may be asked to or by: `name` MUST be given, free text; every other key is the person's id in a tracker, such as `monday = 58294966`. A handle matches `^[a-z][a-z0-9-]*$`.
+
+**Personas.** Each `[personas."<id>"]` table declares one persona a story may be written for ([ADR-0018](docs/adr/0018-name-the-personas-a-story-is-written-for.md)): `name` MUST be given, free text, the readable label; no other key is allowed. An id SHOULD read `<group>:<role>`, such as `cmc:dev` or `user:rh`; it is a quoted TOML key because of its colon. Personas are read only where the feature `stories.personas` is on: elsewhere, a node has none, whatever its ancestors declare ([ADR-0035](docs/adr/0035-switch-features-on-per-node.md)).
+
+```toml
+[personas."cmc:dev"]
+name = "Développeur CMC"
+
+[personas."user:rh"]
+name = "Responsable RH"
+```
+
+**Inheritance.** A node inherits the `node.toml` of each of its ancestors, from the root down:
+
+- `[features]`, `[fields]`, `[estimates]`, `[changelog]`, `[people]` and `[personas]` accumulate key by key. A descendant MAY redeclare a key, a feature, an estimate, a person or a persona inherited from an ancestor, and the descendant's declaration wins: a feature switched off by an ancestor is switched on again by a descendant that sets it to `true`. Personas accumulate whether or not the feature is on, and are read where it is.
+- A `[[workflow]]` declared in a node replaces the inherited workflow **as a whole**; entries are never merged.
+- A `[[release]]` list declared in a node replaces the inherited list **as a whole**, the same way. A node with no list anywhere above it has none, and its items keep free `release` values.
+- `description` and `[proxy]` (or `[[proxy]]`) are never inherited.
+- A node with no workflow anywhere above it uses the **default workflow**: one status per category, whose `id` equals the category.
+
+**Changing a node.** A node's `description` and `[features]` are written in its own `node.toml`, through `ariane node set` or the interface (`PATCH /api/nodes`), which run the same code, write at once and never commit ([ADR-0036](docs/adr/0036-gather-node-settings-in-a-settings-section.md)):
+
+- `ariane node [node]` prints, for a node, by default the current directory's, the first line of its description, the value of each feature with where it comes from (`own`, `from <node>`, or `default`), and where its workflow, releases, tracker, people and personas come from. `--json` gives `node`, `description`, `features`, `features_from` (each feature's node, `null` for a default) and `inherited` (`workflow_from`, `releases_from`, `tracker_from`, `estimates_from`, `people_from` and `personas_from`, the last two by handle and id). `GET /api/nodes` gives `features`, `features_from`, `workflow_from`, `people_from` and `personas_from` for every node.
+- `ariane node set <node>` with `--description <text>` (`-` reads it from standard input; written between `"""` when it spans several lines), `--no-description`, and `--feature <key>=on|off|inherit`, repeated for several, sets the description, removes it, or sets a feature or removes it so that it is inherited again. `stories` stays a boolean while it is alone, and becomes the `[features.stories]` table, its value in `enabled`, once `personas` is set beside it. An unknown feature or value, an unknown node, or nothing to change is refused and nothing is written. Removing the last feature removes the table.
+- `PATCH /api/nodes` takes `node`, `description` (a string; `null` or empty removes it) and `features`, an object whose keys are features and whose values are booleans, or `null` to inherit again; all of it is written or none. It answers as `--json`.
+
+**Tracker.** A `[tracker]` table binds the node to an external tracker. Its content is specified with the connectors (ADR-0011) and is out of scope of this section.
+
+**Proxy.** A `[proxy]` table gives the node's development server a local name (ADR-0016): `host` MUST be a host name — labels of lowercase letters, digits and inner hyphens, separated by dots, such as `dreamcatchr.local` — and `port` MUST be the port it listens on, on `127.0.0.1`, from 1 to 65535. A node that runs several servers declares one `[[proxy]]` entry per server instead, each with its own `host` and `port`. No two entries of the tree MAY declare the same `host`. Routes are not inherited.
+
+**Changing releases.** A release list is changed only in the `node.toml` that declares it, through `ariane release` or the interface (`POST`, `PATCH` and `DELETE /api/releases`, and `release` in `PATCH /api/items`), which run the same code; both write at once and never commit:
+
+- `ariane release add <node> <name>` declares a release, last unless `--top`, `--before <release>` or `--after <release>` places it, with `--parking`, `--target YYYY-MM-DD` and `--depends-on <node>@<release>`, repeated for several. The name is trimmed; a blank name, a name the list already has or a target that is not a date is refused. A node with no list anywhere above it starts its own.
+- `ariane release move <node> <name>` with one of `--top`, `--bottom`, `--before <release>`, `--after <release>` changes its place in the delivery order.
+- `ariane release set <node> <name>` with `--parking` or `--no-parking`, `--target YYYY-MM-DD` or `--no-target`, and `--depends-on <node>@<release>` (repeated for several) or `--no-depends-on`, marks it as a parking release or not, sets or removes its target date, and replaces or removes the releases it waits for, the rest of its entry kept; at least one is required, and a target that is not a date is refused. `PATCH /api/releases` takes the same as `parking` (a boolean), `target` (a date, or `null` to remove it) and `depends_on` (a list, `[]` to remove it); `POST /api/releases` takes `depends_on` too.
+- A `depends_on` is refused, on an add as on a set, when one of its references is not `<node>@<release>`, names a node that does not exist, a release its list does not declare or a parking release, or would close a cycle of releases, which the refusal names. `--parking` is refused on a release another one waits for.
+- `ariane release rename <node> <old> <new>` renames it and rewrites `release` in every item, archived ones included, whose own value is the old name and whose node plans against that list, and the `depends_on` references to it in every `node.toml`, each keeping its node part.
+- `ariane release remove <node> <name>` removes it, and is refused while an item of that scope still names it, listing them, or while another release waits for it in `depends_on`, naming them. Removing the last entry removes the list: the node then plans against its ancestors' list, or none.
+- `ariane release assign <node>#<id> <name>` writes `release` on an epic, a story or a task that is not archived, and `--none` removes it. A name the item's effective list does not declare is refused, and so is a closed release, and any name when no list applies.
+- `ariane release set <node> <name> --parking` is refused on a closed release.
+
+A node that inherits its list cannot change it: the change is refused, naming the node that declares the list, rather than copying the list down. Every change of `node.toml` keeps its comments, the order of its tables and the keys Ariane does not know, touches only the lines it changes, and writes nothing when the result would not be a valid `node.toml`.
+
+**Closing a release.** `ariane release close <node> <name>`, or `POST /api/releases/close` with `node`, `name`, `carry_over` and `dry_run`, closes a delivered release of the list `node` declares ([ADR-0029](docs/adr/0029-close-a-release-in-node-toml-and-give-its-changelog.md)). It writes at once and never commits:
+
+1. It refuses an unknown, parking or already closed release, and a node that inherits its list.
+2. The **open work** of the release is every task, and every story or epic not split yet, outside `archives/`, whose effective release (§1.3) is the release and whose status is neither `done` nor `dropped`. While there is some, the close is refused and lists it (`409` with its `items` from the API). With `--carry-over`, each open item gets `release` set, on itself, to the next release of the list that is neither parking nor closed; there being none is refused.
+3. The **finished work** of the release (`done` and `dropped`, not archived) moves under `archives/tasks/`, `archives/stories/` or `archives/epics/` of its node. A story, then an epic, whose effective release is the release or one of whose children moves, follows when its own status is `done` or `dropped` and none of its children is left outside `archives/`; otherwise it stays, and the plan says why. Every Markdown file of the repository has its references to a moved file rewritten as `ariane fix` rewrites them, and a moved file has its relative link targets to files that stay rebased. A file already at the destination is refused.
+4. It writes `closed = <today>` on the release's entry of `node.toml`, the rest of the file kept.
+5. It prints the plan — the open work and where it goes, what moved and how many references were rewritten, the stories and epics kept and why — then the release's changelog entry. `--json` gives the same plan, with `blocked`, `carry_to` and the structured `changelog`.
+
+`--dry-run` (`dry_run`) computes the same plan and writes nothing; it does not refuse on open work, it reports it with `blocked` true, and the CLI then exits `2`. Nothing is written to the host repository.
+
+**Changelog entry.** `ariane release changelog <node> <name>` (and `--json`), or `GET /api/releases/changelog?node=&name=`, gives the raw changelog entry of a release at any time; closing prints the same. It lists the finished work whose effective release is the release, archived or not: tasks, and stories or epics not split yet, of the `done` category. Its format is shared by every node:
+
+```
+## 0.10.0
+
+### Added
+
+- **Company page**: about page of the organisation; parent and subsidiaries. (T014, T015)
+
+### Fixed
+
+- **Company page**: the certified results tabs are clickable. (T031)
+```
+
+- The title is the release's name, without a date.
+- A section is written only when it has lines: `Added`, then `Fixed`, which holds the work whose own `type` is `bug` or `fix`, then `Removed`, which holds the work whose own `type` is `removal`. The headings follow `[changelog] language` (`Nouveautés`, `Corrections` and `Retraits` in `fr`, where the subject is followed by ` : `).
+- One line per subject, in bold: the largest unit the release delivers in full. A story or an epic is delivered in full when every piece of work under it — its tasks, and its stories not split yet, archived ones included and `dropped` ones excluded — is `done` with the release as its effective release. A piece of work's subject is its epic when the release delivers all of it, else its story when the release delivers all of that, else the work itself, under its own title; a story or an epic not split yet is its own subject unless its epic is delivered in full. The titles of the work of a subject are joined by `; ` on its line, which ends with the ids of that work, bare for the node that declares the list and `<node>#<id>` for a descendant's. Lines come in the order of their subjects: epics, stories, then single pieces of work, each in the order of items (§1.3).
+
+**Changing a workflow.** Renaming a status id MUST go through `ariane status rename <node> <old> <new>`; removing a status still in use MUST go through `ariane status remove <node> <id> --into <other>`. Both commands rewrite `node.toml` and every affected item in one operation.
+
+### 1.6 Validation
+
+`ariane doctor` checks every item against this section. It never modifies a file (ADR-0004).
+
+| Finding | Severity |
+|---|---|
+| No front-matter, or `ariane` key absent | error — remedy: `ariane migrate` |
+| `ariane` lower than the version the CLI implements | error — remedy: `ariane migrate` |
+| `ariane` higher than the version the CLI implements | error — the CLI is outdated |
+| A required core key is missing | error |
+| A core key has a value of the wrong type (`rank` not an integer, `release` not a string, `refs` not a list, an `external` entry not `<connector>:<id>`, a `branches` entry not `<owner>/<repo>:<branch>`, a `pull_requests` entry not an `https://` URL) | error |
+| `node` does not match the file's location | error |
+| `id` duplicated within the node | error |
+| `status` not in the node's effective workflow | error |
+| `release` not a `name` of the node's effective `[[release]]` list, on any kind, when a list applies | error |
+| A status or `closed` present on a ressource | error |
+| An item in `archives/` whose status category is neither `done` nor `dropped`, a reflexion in `archives/` that is not `settled`, or a question in `archives/` that is `open` | error |
+| A question whose `status` is not `open`, `answered` or `dropped`, or without `asked_to` | error |
+| An `answered` question without `answer` or `answered`, or `answer`, `answered` or `outcome` on a question that is not `answered` | error |
+| An `options` entry without `id` or `label`, with another key, or whose `id` is malformed or repeated; a `recommended` or (with `options`) an `answer` naming no option; `recommended` without `options` | error |
+| An `asked_to` or `asked_by` handle declared under no applicable `[people]` (`agent` excepted for `asked_by`) | error |
+| `outcome` pointing to an item that does not exist | error |
+| On a question, a core key a question does not carry (§1.3 "Questions"); `asked_to`, `asked_by`, `options`, `recommended`, `answer`, `answered` or `outcome` on another kind | warning |
+| `parent` or `depends_on` points to an item that does not exist | error |
+| `parent` on an epic | error |
+| `parent` points to an epic from an item that is not a story or a question | error |
+| `parent` of a question that is not a story or an epic, or `parent` pointing to a question | error |
+| `size`, `impact`, `priority`, `created`, `closed` or `target` outside its vocabulary or format; `size` written as text (`'5'`) or as a size of version `2` (`M`) in a version `3` file | error — for a `size` that stands for a size, the remedy names the integer to write |
+| A custom key declared in `node.toml` has a value of the wrong type | error |
+| A status in the `waiting` category without `waiting_for` | error |
+| A `waiting_for` handle declared under no applicable `[people]` | error |
+| A `personas` id declared under no applicable `[personas]`, where `stories.personas` is on | error |
+| `personas` on an item of a node where `stories.personas` is off | warning (`personas_off`) — remedy: switch it on with `ariane node set <node> --feature stories.personas=on`, or remove the key |
+| An item outside `archives/` of a kind whose feature is off in its node | warning (`feature_off`) — remedy: switch the feature on with `ariane node set <node> --feature <feature>=on`, move the item to a node where it is on, or archive it once closed |
+| A `[personas]` table in a `node.toml` whose node has `stories.personas` off | warning (`unread_personas`) — it is never read; remedy: switch the feature on, or remove the tables |
+| `personas` on an item that is not a story, `rank` on a ressource, or `closed` on a reflexion | warning |
+| `waiting_for`, `waiting_on` or `waiting_since` on an item whose status is not in the `waiting` category | warning |
+| `closed` on a task, an epic or a story whose status is not in the `done` category | warning — remedy: remove `closed`, or set a status of the `done` category |
+| Open work (a task, or a story or an epic not split yet, outside `archives/`, neither `done` nor `dropped`) whose effective release is closed | warning — remedy: finish it and archive it, or plan it in a later release |
+| A `[[release]]` `depends_on` naming a node that does not exist, a release the named node's list does not declare (or a node no list applies to), or a parking release; reported in the scope of the node declaring the entry | error (`unknown_release_dependency`) — a human fixes the reference or removes it |
+| Releases whose `depends_on` loop back on themselves, a release depending on itself included; reported once, from the first release of the cycle in the order of node paths and names, with the path of the cycle (`a@1 -> b@2 -> a@1`), in the scope of any of its nodes | error (`release_dependency_cycle`) — a human removes one of the dependencies the remedy lists |
+| A required custom key is missing | error |
+| A file name that does not begin with the item's `id`, `-` and a slug | error — remedy: `ariane fix` (renames to `<id>-<current name>` and rewrites the links); a human when the name is the bare id |
+| An item in `backlog/` or `archives/backlog/` | error — remedy: `ariane fix` (moves it into `tasks/` or `archives/tasks/` and rewrites the links) |
+| A custom key not declared in any applicable `node.toml` | warning — `milestone` on a file of version `2` or later is one ([ADR-0024](docs/adr/0024-remove-milestone-from-the-header.md)) |
+| A `node.toml` that does not parse, among others a key that is not allowed — at the top level, in a `[fields.<key>]` table, a `[[workflow]]` or `[[release]]` entry, or the `[features]`, `[features.stories]`, `[changelog]`, `[personas."<id>"]` or `[proxy]` tables (the keys of `[people.<handle>]` other than `name` and of `[tracker]` are free) —, a feature that is not a boolean, a `stories` that is neither a boolean nor a table, an `[estimates]` key that is neither a size nor `default`, `test_ratio` or `tester`, hours zero or below, a `default` that is not a size, a negative `test_ratio` or an unknown `tester`, a workflow `category` or `stage` outside its vocabulary, or a `stage` on a status of a category other than the one it requires (`in_progress` for `testing`) | error — the node falls back on its inherited configuration until the file is fixed |
+| An `[estimates]` table still keyed by a size of version `2` (`XS` to `XL`), or whose `default` names one | error (`legacy_estimates`) — remedy: `ariane migrate`; the table is read meanwhile, each old key as its new size |
+| A `[proxy]` table or `[[proxy]]` entry whose `host` is not a host name, whose `port` is 0, or whose `host` another entry declares | error |
+| An `INDEX.md` anywhere in the tree | warning — remedy: move the node's description into the `description` of its `node.toml`, its judgment into the item it concerns, its rules into a ressource of the node, then delete the file |
+
+### 1.7 Examples
+
+An item, `tree/slashome/pharmakon/tasks/T038-blessure-au-couteau-et-compte-a-rebours.md`:
+
+```markdown
+---
+ariane: 3
+node: slashome/pharmakon
+id: T038
+title: Blessure au couteau et compte à rebours
+status: valide
+type: code
+parent: T035
+depends_on:
+  - T036
+size: 3
+impact: high
+created: 2026-09-12
+release: "0.1"
+refs:
+  - DR 0018
+branches:
+  - slashome/pharmakon:feat/knife-wound
+pull_requests:
+  - https://github.com/slashome/pharmakon/pull/12
+mod: NonLethalTakedowns
+tests:
+  - knife_wound
+  - bleed_out
+---
+
+# T038 — Blessure au couteau et compte à rebours
+
+…
+```
+
+A question, `tree/atlas-project/platform/pod/questions/Q001-identifiants-des-entites.md`, which `T003` of the same node names in its `depends_on`:
+
+```markdown
+---
+ariane: 3
+node: atlas-project/platform/pod
+id: Q001
+title: Comment identifier une entité ?
+status: answered
+asked_to:
+  - slashome
+asked_by: agent
+options:
+  - id: uuid
+    label: UUID v7
+    summary: Triable dans le temps, indépendant du contenu.
+  - id: content-hash
+    label: Empreinte BLAKE3 du contenu
+    summary: Aligné sur l'adressage du Blob ; change à chaque version.
+recommended: uuid
+answer: uuid
+answered: 2026-11-28
+outcome:
+  - T012
+created: 2026-11-26
+---
+
+# Q001 — Comment identifier une entité ?
+
+…
+
+## Réponse
+
+UUID v7 : une entité garde son identité d'une version à l'autre ; l'empreinte identifie la version, pas l'entité.
+```
+
+Its node, `tree/slashome/pharmakon/node.toml`:
+
+```toml
+[fields.mod]
+type = "string"
+required = true
+
+[fields.tests]
+type = "list<string>"
+
+[fields.type]
+type = "enum"
+values = ["code", "decision", "ecriture", "outil", "test"]
+
+[[workflow]]
+id = "a-faire"
+label = "À faire"
+category = "todo"
+
+[[workflow]]
+id = "en-cours"
+label = "En cours"
+category = "in_progress"
+
+[[workflow]]
+id = "a-tester"
+label = "À tester"
+category = "in_progress"
+
+[[workflow]]
+id = "valide"
+label = "Validé"
+category = "done"
+
+[[workflow]]
+id = "reporte"
+label = "Reporté"
+category = "backlog"
+
+[[workflow]]
+id = "abandonne"
+label = "Abandonné"
+category = "dropped"
+```
+
+## 2. Work calendar
+
+Decided in [ADR-0026](docs/adr/0026-keep-the-work-calendar-personal.md), busy slots in [ADR-0034](docs/adr/0034-take-recurring-busy-slots-out-of-the-work-calendar.md). The calendar says when the owner works on what; it turns hours of focused work (§1.5) into dates.
+
+### 2.1 Location
+
+The calendar is `calendar.toml`, at the root of the owner's **personal** content repository, next to `settings.toml`. The personal repository is the one the `repo` key of `config.toml` names (`ariane config get repo`); when that key is not set, the content repository being worked on is the personal one. A `calendar.toml` in any other content repository MUST NOT be read: `doctor` reports it. A missing calendar is not an error: the roadmap then has no dates.
+
+### 2.2 Form
+
+```toml
+version = 1
+timezone = "Europe/Paris"
+days_off = ["2026-12-24..2027-01-02"]
+busy = [
+  { days = "tue,thu", from = "19:00", to = "22:00", label = "Boxing" },
+  { days = "fri", from = "19:00", to = "22:00", every = 2, since = "2026-12-11", label = "Philosophy" },
+]
+
+[node."cmc"]
+focus = 0.6
+blocks = [{ days = "mon-fri", from = "09:00", to = "18:00" }]
+
+[node."slashome/pharmakon"]
+focus = 1.0
+days_off = ["2026-08-03..2026-08-14"]
+blocks = [
+  { days = "tue,thu", from = "20:00", to = "23:00" },
+  { days = "sat", from = "10:00", to = "13:00" },
+]
+```
+
+| Key | Type | Required | Rule |
+|---|---|---|---|
+| `version` | integer | MUST | `1`. Changed only by `ariane migrate`. |
+| `timezone` | string | MUST | An IANA time zone, such as `Europe/Paris`. Every block is written in it. |
+| `days_off` | list of strings | MAY | Days off of every node: dates `YYYY-MM-DD` and inclusive ranges `YYYY-MM-DD..YYYY-MM-DD`, the first day not after the last. |
+| `busy` | list of tables | MAY | Recurring busy slots of every node: the time a slot shares with any block, on a date it applies, is not worked. |
+| `busy[].days`, `busy[].from`, `busy[].to` | string | MUST | Written as the `days`, `from` and `to` of a block; a slot never crosses midnight. |
+| `busy[].label` | string | MAY | What the slot is, free text. |
+| `busy[].every` | integer | MAY | The slot applies one week in `every`, `1` or more. Default `1`. |
+| `busy[].since` | string | MAY, MUST when `every` > 1 | `YYYY-MM-DD`: the slot applies from that date on, in the weeks whose distance to the week of `since` is a multiple of `every`. Weeks start on Monday and are counted on civil dates in `timezone`. |
+| `node."<path>"` | table | MAY | One per node with hours of its own; `<path>` SHOULD be a node of the tree, quoted. |
+| `node."<path>".focus` | number | MAY | The share of the blocks that is focused work, above `0` and at most `1`. Default `1`. |
+| `node."<path>".blocks` | list of tables | MAY | The node's weekly blocks of work. |
+| `node."<path>".blocks[].days` | string | MUST | Days `mon` to `sun`, as single days, ranges and lists: `mon-fri`, `tue,thu`, `sat`, `mon,wed-fri`. A range does not wrap around the week. |
+| `node."<path>".blocks[].from` | string | MUST | `HH:MM`, `00:00` to `23:59`. |
+| `node."<path>".blocks[].to` | string | MUST | `HH:MM` after `from`, `24:00` at the latest. A block never crosses midnight: one that does is written as two. |
+| `node."<path>".days_off` | list of strings | MAY | Days off of this node only, written as the global `days_off`. |
+
+No other key is allowed. Adding `busy` did not change `version`: the key is optional and every earlier file keeps its meaning (ADR-0034). Writing the file keeps its comments and layout: `ariane calendar edit` saves the text exactly as the owner wrote it, and `ariane calendar set|unset` (§2.5) change only the keys they name.
+
+### 2.3 Resolution
+
+A node works on the blocks of the nearest node, itself or an ancestor, whose table has blocks: the **carrier**. Its descendants share the carrier's hours, its `focus` and its `days_off`, and the forecast runs on the carrier over every task below it ([ADR-0028](docs/adr/0028-compute-the-forecast-in-one-place.md)). A node with no carrier has no dates. The hours a carrier has per week are the sum of its blocks' lengths times their days, less the time the busy slots take out of them **on average over their recurrence** (a slot every two weeks covering three hours of blocks takes 1.5 h a week; a minute two slots cover counts once), and its **focused hours** are those times `focus`. The forecast does not average: it takes each slot out of the blocks of the dates it applies to (§3.4).
+
+`ariane calendar [node]` prints the blocks, focus, days off and busy slots that apply to a node, the carrier when they are inherited, and the hours per week, the busy hours shown apart when there are some; without a node, those of the current directory's node, else of every carrier. `ariane calendar edit` opens the file in `$VISUAL` or `$EDITOR` (`vi` otherwise), from `version` and the system's time zone when it does not exist; it saves the file only when it has no error, and otherwise opens the editor again on the same text with the errors on top. Leaving the text unchanged, or emptying it, leaves the file as it was. `ariane calendar --json` and `GET /api/calendar` give the calendar, its valid part and its problems.
+
+### 2.4 Validation
+
+`ariane doctor` checks the personal calendar along with the tree. The findings of a node's table belong to that node's scope, and an overlap between two nodes to the scope of each of them; the others are reported when the whole tree is checked. Each finding is reported once.
+
+| Finding | Severity |
+|---|---|
+| The file does not parse, has an unknown key, or lacks `version` or `timezone` | error |
+| `version` higher than the version the CLI implements | error — the CLI is outdated |
+| `timezone` that is not an IANA time zone | error |
+| A day off, `days`, `from` or `to` outside its format, or a block whose `to` is not after its `from` | error |
+| A busy slot outside its format, an `every` below `1`, an `every` above `1` without `since`, or a `since` that is not a date | error |
+| `focus` outside `]0, 1]` | error |
+| Two blocks of **different** nodes that share time on a day: an hour counts once | error |
+| Two blocks of one node that overlap; blocks MAY touch (`12:00` ends one, starts the other) | error |
+| A busy slot that overlaps a block, or another busy slot | not a finding — cutting blocks is what a slot is for |
+| A `node."<path>"` table that names no node of the tree, such as a node renamed or moved | warning — its blocks still count, and still take part in the overlap checks |
+| A `node."<path>"` table without blocks: its `focus` and `days_off` are never used | warning |
+| A `calendar.toml` in a content repository that is not the personal one | warning — it is never read |
+
+### 2.5 Writing the calendar
+
+Besides `ariane calendar edit`, the calendar is changed one node or one global key at a time, through `ariane calendar set|unset` or the interface (`PATCH` and `DELETE /api/calendar`), which run the same code, write at once and never commit:
+
+- `ariane calendar set <node>` with `--blocks "mon-fri 09:00-18:00; sat 10:00-13:00"` (the days, then the hours, blocks separated by `;`; empty for none) replaces the node's blocks, `--focus <0..1>` sets its focus and `--no-focus` removes it, `--days-off "2026-12-24..2027-01-02, 2027-05-01"` (separated by `,`; empty for none) replaces its own days off. The node's table is created, last, when it has none.
+- `ariane calendar set` without a node, with `--timezone <IANA>`, `--days-off` and `--busy "tue,thu 19:00-22:00 Boxing; fri 19:00-22:00 every 2 since 2026-12-11 Philosophy"` (per slot the days, the hours, then `every <weeks>` and `since <date>` in any order, then the label; slots separated by `;`; empty for none, which removes the key), sets the keys of every node. `--timezone` and `--busy` are refused with a node, `--blocks` and `--focus` without one.
+- `ariane calendar unset <node>` removes the node's table.
+- `PATCH /api/calendar` takes `node` with `blocks` (a list of `{days, from, to}`), `focus` (`null` removes it) and `days_off`, or no `node` with `timezone`, `days_off` and `busy` (a list of `{days, from, to, label?, every?, since?}`, replacing the old one); an absent key is left as it is. `DELETE /api/calendar` takes `node`. Both answer as `GET /api/calendar`.
+
+A missing file is created from `version` and the system's time zone. Every change is checked with the rules of §2.4 on the calendar it would leave, and written only when that calendar has no error: an overlap, a value out of its format or range, refuse the change and the file is left as it was, an error already in the file included, until a change fixes it. The command prints each error; the interface answers `422` with `error` and `problems`, where an overlap names its two nodes (`node`, `other`) and the position of each block in its node's list, from 0 (`block`, `other_block`). Warnings do not stop a change and are printed, or found in the answer's `problems`. A new table for a node the tree does not have is refused; an existing one can still be changed or removed. The rest of the file, its comments and its other tables, is kept.
+
+## 3. Forecast
+
+Decided in [ADR-0028](docs/adr/0028-compute-the-forecast-in-one-place.md). The forecast says when each release of a node should be delivered. One engine computes it, in the binary; every reader gets its result, and nothing it computes is written to a file.
+
+### 3.1 Scope
+
+The forecast of a node runs on the node's **carrier** (§2.3) over every task, story and epic below the carrier, archived ones included: one sequence, shared by its descendants. Without a carrier, it runs on the node itself and its descendants, in hours from now and without dates.
+
+### 3.2 Work
+
+- A **piece of work** is a task, or a story or an epic not split yet (a story without tasks, an epic without stories), which counts as one block at its provisional size, else at the default size (§1.5).
+- Its hours are those of §1.5: for open work its remaining hours and testing, the whole of them for work in progress, since partial progress is not recorded. Work in a status of the `testing` stage (§1.5) has done its work: it counts only its testing hours.
+- Its release is its effective release (§1.3). Work of a parking release, open work of a closed release, work without effective release, work whose release no applicable list declares and work that depends on an open question is listed as **unscheduled**, with the reason (`parking`, `closed_release`, `no_release`, `undeclared_release`, `open_question`), and never scheduled. A closed release keeps its place and gives its closing date in `closed_on`: it is delivered, its finished work is shown, and nothing is scheduled in it. When the carrier's descendants declare release lists of their own, a release is identified by its name and the node declaring its list; releases are ordered by their place in their list, then by the path of that node, then moved after the releases they depend on (§3.3).
+- A question is never a piece of work: it weighs no hours, is never scheduled, and counts in neither the estimate nor the progress of its `parent` ([ADR-0031](docs/adr/0031-record-pending-decisions-as-questions.md)).
+- Dropped work is left out. Finished work (`done` category) takes no hours: it is shown in its release at its `closed` date, else at the date approximated from git (§1.3, marked approximate), else without a date.
+
+### 3.3 Order
+
+Releases come in their declared order (§3.2), except that a release comes after the releases its `depends_on` names ([ADR-0030](docs/adr/0030-let-a-release-depend-on-releases-of-other-nodes.md)): the order is rebuilt by taking, each time, the first release of the declared order whose dependencies are all placed, so that without `depends_on` it is the declared order exactly. When none can be taken, the dependencies left loop: the first release left is placed anyway, its dependencies not placed yet are ignored, and the release is warned about as `dependency_cycle`. A dependency on a release the forecast does not schedule — of a list outside the carrier's scope, or parking — is ignored and warned about as `unscheduled_dependency`. Within a release, work is grouped by epic, then by story, each level and the work in the order of items (§1.3), nodes in the order of their paths; the work without epic, and within an epic the work without story, comes last.
+
+**Started work first.** Work of the `in_progress` category, `testing` stage included, is scheduled before all the rest, whatever its release, since the owner is on it now; among itself, in the order above, release first. Its release's span starts with it, so a later release can start before an earlier one. It still waits for its dependencies: one on work not started is scheduled in its own turn, never pulled forward.
+
+`depends_on` is a constraint, the grouping a preference: the scheduler always takes the first piece of work in that order whose dependencies are delivered, and passes over the ones that are not, so a group can show a gap. A dependency on a story or an epic is a dependency on all its work; the `depends_on` of a story and of an epic apply to every piece of work inside them. A dependency on finished work is met, and so is one on an `answered` or `dropped` question; work that depends on an `open` question, directly or through its story or epic, is unscheduled as `open_question`, and so is the work waiting on it. A dependency on open work that is never scheduled (parking, no release, out of scope) is ignored and warned about. Work caught in a dependency cycle, and work waiting on it, stays unscheduled, and the cycle is warned about.
+
+**Release dependencies are constraints too.** No piece of work of a release starts before every release it depends on is **delivered**: closed, or with all its scheduled work delivered (validation included), and the releases that one depends on in turn, up to a closed one. A release with no work left to schedule is delivered as soon as its own dependencies are. Started work waits like the rest; work handed to someone (waiting, or in testing by others) ignores release dependencies as it ignores its own. Work that waits, through its release, on work that can never be scheduled stays unscheduled, as `cycle` when it is part of the loop, else as `blocked_by_cycle`.
+
+### 3.4 Scheduling
+
+One person works in sequence, from now on. The scheduler counts in **focused hours from now**. A piece of work takes its hours, then its testing:
+
+- with `tester = "owner"`, the testing takes the owner's hours right after the work;
+- with `tester = "others"`, the testing is a **validation** that elapses from the end of the work, measured in the carrier's focused hours, while the owner goes on with the next piece of work; the work is delivered, and its release can end, only after it.
+
+Work in a status of the `waiting` category takes none of the owner's hours: it is a validation from now that lasts its testing hours. Work in a status of the `testing` stage has no hours of work left: with `tester = "owner"` its testing takes the owner's hours, in its turn among the started work; with `tester = "others"` it is, like waiting work, a validation from now that lasts its testing hours. Work handed to someone this way, waiting or tested by others, ignores its dependencies. Statuses of the `backlog`, `todo` and `blocked` categories are scheduled alike.
+
+With a carrier, focused hours become moments: the carrier's weekly blocks are laid out from now in the calendar's time zone, the global days off and the carrier's skipped, and on each date the time of the busy slots applying that day taken out of them (§2.2), each block worth its length times `focus`, the hours accruing evenly over the block. A piece of work spread over several blocks has one segment per block. Moments are written RFC 3339 with the offset of the calendar's time zone; work further than ten years ahead has hours and no moment.
+
+### 3.5 Result
+
+The result gives, per release in delivery order — with its `name`, the node `declared_by`, its `target`, its `closed_on` and its `depends_on`, the releases it waits for as `<node>@<release>` — its epics then their stories then their work, each with its hours left, its span (from the start of its first scheduled work to the delivery of its last) and the first and last closing dates of its finished work. Each piece of work has its `stage` (`open`, `in_progress`, `testing`, `waiting` or `done`), its place in the sequence, its start, its end, its delivery, its segments (work and testing) and its validation. Every moment carries its focused hours from now and, with a carrier, its date. Without a carrier the same sequence comes in hours only (“+36 h”).
+
+### 3.6 Reading the forecast
+
+`ariane roadmap [node]` prints the forecast of a node, by default the current directory's node: a header naming the node whose blocks give the dates (the node itself, or the carrier and the other nodes sharing its sequence), or saying there is none and that `ariane calendar edit` adds blocks; then the releases in delivery order, each followed by `(after <node>@<release>, …)` when it waits for others, their epics, stories and work indented, each with its hours left (work + testing), its span (dates in the calendar's time zone, or `+N h` from now without a carrier), its done and open counts or its stage, its `target` and `MISSED` when the forecast misses it; then the unscheduled work by reason and the warnings by kind, long lists cut with a count. `--release <name>` prints one release. `ariane roadmap <node> --json` and `GET /api/roadmap?node=<node>` give the same JSON: the engine's result, from `now` to the second.
+
+**A node below its carrier** reads its part of the carrier's pooled sequence. The sequence is computed over the whole carrier; the result keeps the work whose node is the node asked or one of its descendants, at the place and moments the pooled sequence gives it (its `sequence` keeps its rank in the whole sequence, so it can show gaps). Every summary — the totals, each release, epic and story — is computed again from that work only: a span is the span of the node's part. A release is kept when it holds some of that work or when its list is declared by the node, an ancestor or a descendant. Unscheduled work and warnings keep the items of the node and its descendants, and the release warnings of the releases kept; a release's missed target is judged on all its work. The JSON says the node asked in `node` and the node whose blocks give the dates in `carrier` (`null` without a carrier, when the sequence runs on the node asked alone).
+
+### 3.7 Warnings
+
+The forecast carries its own warnings, counted by kind with the items they concern; `doctor` reports none of them ([ADR-0028](docs/adr/0028-compute-the-forecast-in-one-place.md) §5):
+
+| Kind | Flags |
+|---|---|
+| `unsized` | A scheduled task without `size`, counted at the default size |
+| `provisional` | A scheduled story or epic not split yet, weighed by its provisional or the default size |
+| `without_story` | An open task without story |
+| `without_epic` | A story with open work and without epic |
+| `without_release` | Open work without effective release |
+| `undeclared_release` | Open work whose release no applicable list declares |
+| `missed_target` | Work, a story, an epic or a release whose `target` is earlier than its forecast delivery, or than its closing date for finished work; checked on future work only when dated |
+| `contradictory_target` | A `target` later than the `target` of the story, the epic or the release that contains the work, or a story's later than its epic's |
+| `dependency_cycle` | Work caught in a dependency cycle, left unscheduled; or `release <name>` whose `depends_on` would close a cycle of releases, the dependency ignored |
+| `unscheduled_dependency` | Work depending on open work that is never scheduled; or `release <name>` depending on a release the forecast does not schedule; the dependency is ignored |
+
+## 4. Size × impact matrix
+
+Decided in [ADR-0033](docs/adr/0033-size-in-fibonacci-points-and-place-epics-on-the-matrix.md). The matrix shows what is cheap and worth it, by hours and impact; the interface draws it, and the dashboard reads its quick wins from the same rule.
+
+### 4.1 Units
+
+The matrix places **units**, never archived:
+
+- every **epic**;
+- every **story without epic** (no `parent`);
+- every **task without story** (no `parent`).
+
+A task under a story is represented by its story, and a story under an epic by its epic, whether or not that story has an epic: the work carried by a placed unit is never placed again. `impact` stays allowed on every kind of work (§1.3), but the matrix reads it on units only; nothing derives an epic's impact from its children. Done and dropped units are left out unless the reader asks to see them.
+
+### 4.2 Columns
+
+A unit's column is read from its computed `estimate` (§1.5): its `remaining_hours`, or its `hours` when done and dropped units are shown. The columns hold, an estimate of exactly the bound included:
+
+| Column | At most |
+|---|---|
+| `≤ 1 week` | 1 week |
+| `≤ 2 weeks` | 2 weeks |
+| `≤ 1 month` | 4 weeks |
+| `≤ 1 quarter` | 13 weeks |
+| `more` | no bound |
+
+A week is the focused hours per week of the node's carrier (§2.3), its blocks, less its busy slots on average, times its `focus`; without a carrier, or when they come to zero, a week is 40 hours, so the bounds are 40, 80, 160 and 520 hours. `GET /api/nodes` gives each node its columns in `matrix`: the `carrier` (`null` without one), the `week_hours`, the `columns` smallest first, each with its `label`, its `weeks` and its upper bound in `hours` (`null` for the last), and `quick_win_columns`. The interface never computes them. When the units shown belong to nodes whose bounds differ, each unit is placed by its own node's bounds and the headers show no hours.
+
+### 4.3 Rows and edits
+
+Rows are the values of `impact`, highest first; a unit without `impact` waits in a tray below the matrix. Dropping a unit in a cell writes its `impact` only: the column follows the estimate, and a unit moves across by a change of its size, or of the sizes of its parts, never by a drop.
+
+### 4.4 Quick wins
+
+A **quick win** is an open unit (neither `done` nor `dropped`) of `high` impact in one of the `quick_win_columns` smallest columns, `2`: at most two weeks of the carrier's work. The matrix highlights those cells; the dashboard lists up to three per pinned node, in the order of items (§1.3).

@@ -1,0 +1,11 @@
+description = "The couriers' mobile app, in the `apps/courier` folder of the monorepo."
+
+[features.stories]
+personas = false
+
+[[release]]
+name = "1.4"
+target = 2027-01-29
+
+[[release]]
+name = "1.5"

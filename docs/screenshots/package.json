@@ -1,0 +1,12 @@
+{
+  "name": "ariane-screenshots",
+  "private": true,
+  "type": "module",
+  "description": "Captures the interface on the demo content repository for the README and docs/guide (ADR-0032).",
+  "scripts": {
+    "capture": "node capture.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.65.1"
+  }
+}

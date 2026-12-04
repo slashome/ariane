@@ -1,0 +1,35 @@
+description = """
+Firmware of the wings: wax, feathers and an altitude sensor. Hosted in `daedalus/icarus-wings`.
+
+- Stack: Rust on a microcontroller.
+- Rule of the node: nobody flies before the altitude alarm works.
+"""
+
+[features.stories]
+personas = true
+
+[personas."wings:pilot"]
+name = "Pilot"
+
+[[release]]
+name = "0.8"
+closed = 2026-10-30
+
+[[release]]
+name = "0.9"
+target = 2026-12-20
+
+[[release]]
+name = "1.0"
+target = 2027-03-20
+
+[[release]]
+name = "plus-tard"
+parking = true
+
+[changelog]
+audience = "user"
+
+[proxy]
+host = "wings.local"
+port = 5173

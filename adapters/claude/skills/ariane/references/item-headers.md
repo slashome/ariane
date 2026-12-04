@@ -1,0 +1,42 @@
+# Item header reference
+
+Read this before creating or editing any item's YAML front-matter. For the base shape and the worked example, see the "Item headers" section of `SKILL.md`.
+
+- `id`: `T` task, `E` epic, `S` story, `Q` question, `R` reflexion, `D` ressource, numbered after the highest id of that prefix in the node; unique within the node; referenced across nodes as `acme/web#T009`.
+- `parent`: a task names its story, a story its epic; an epic has none, and only a story or a question may point to an epic. A question may name a story or an epic; nothing names a question as its parent.
+- File name: the id, a `-` and a slug of the title — `T009-login-form.md`. Never rename by hand: after a new id (promotion), `ariane fix --apply` renames the file and rewrites the links to it.
+- `status`: an id of the node's workflow (its `node.toml`, inherited from ancestors, else the default `backlog`, `todo`, `in_progress`, `blocked`, `done`, `dropped`). Reflexions use `open`, `trial` or `settled`; questions `open`, `answered` or `dropped`; ressources have no status.
+- `size` `1`, `2`, `3`, `5`, `8` or `13` (Fibonacci points, an unquoted integer: `size: 5`), `impact` and `priority` `low`/`medium`/`high`, `created` `YYYY-MM-DD` — only when actually known, never from git.
+- `size` stands for hours of focused work, priced by the `[estimates]` table of the nearest `node.toml` (default `1` 2 h, `2` 4 h, `3` 12 h, `5` 24 h, `8` 48 h, `13` 80 h; an unsized item counts as `3`). A size of the former scale (`XS`…`XL`) is migrated by `ariane migrate`, never rewritten by hand. On a story or an epic it is a provisional estimate, ignored once it is split (a story with tasks, an epic with stories; all of them dropped weighs 0 h): `ariane tasks --json` gives each item its computed `estimate` (sum of tasks, default size assumed for an unsized task). Never write hours into an item.
+- `impact` is allowed on every kind of work, but the size × impact matrix and the dashboard's quick wins read it only on **epics, stories without epic and tasks without story**, placed by the hours of their computed `estimate` in weeks of the node's calendar (SPEC §4). Set an epic's impact by asking the user about the epic itself; never derive it from its children's.
+- `closed` (`YYYY-MM-DD`, tasks, stories and epics): when the item entered a status of the `done` category. Whenever you change a status by hand, write `closed:` with today's date if the new status is in `done` and the former one was not, remove it if the new status is in another category, keep it between two `done` statuses. Never back-fill it from git or memory: an older finished item without it gets `closed_approx` in `ariane tasks --dates --json`, an approximation never written. The interface writes it on its own.
+- `rank`: the item's place in the manual order of its node and kind, an integer. Never written at creation nor on your own initiative: when the user says what comes before what, run `ariane rank`. Ranked items come first, then the unranked ones by `priority`.
+- `external`: the item's own ticket, `monday:<pulse id>` — never a board id, never another item's ticket.
+- `branches` (`<owner>/<repo>:<branch>`) and `pull_requests` (URLs): where the item's work lives. Recorded by the hook after `ariane focus`, not by hand.
+- `waiting_for` (handles of the node's `[people]`), `waiting_on` (`review`, `validation`, `answer`, `other`) and `waiting_since` (`YYYY-MM-DD`): only while the status is in the `waiting` category, which requires `waiting_for`.
+- `personas` (stories only, where `stories.personas` is on): the ids of the personas the story is written for, e.g. `["cmc:dev", "user:rh"]`, each declared in an applicable `node.toml` as `[personas."cmc:dev"]` with `name = "Développeur CMC"`; inherited from the ancestors, the nearest declaration wins, but read only where the node's `stories.personas` feature is on (off by default; `[features.stories] personas = true`). A new persona goes into the `node.toml` of the highest node whose stories share it, its label asked of the user — and, if the feature is off there, whether to turn it on (`ariane node set <node> --feature stories.personas=on`) in the same question. `doctor` errors on an undeclared id, and warns when a non-story carries the key, when a story carries it where the feature is off, and when `[personas]` are declared where it is off.
+- `release`: the release the item is delivered in, a `name` of the `[[release]]` list of the nearest `node.toml` that declares one (quote numbers: `release: "1.0"`). Decided on a task; on a story or an epic it is a forecast its tasks without one inherit, the nearest winning (task, story, epic). `ariane tasks --json` gives each item its `effective_release` and where it comes from; `doctor` errors on a name absent from the applicable list. Free when no node above declares releases. There is no `milestone`: an intermediate target is a release of its own, declared in order.
+- **Question keys** (questions only): `asked_to` (required, handles of `[people]`; the user's handle is declared once at the root of the tree), `asked_by` (a handle, or `agent` when you raised it), `options` (a list of `{id, label, summary}`, `id` lowercase with `-`), `recommended` (an option id), and once answered `answer` (the chosen option id; free text only for a question without options) and `answered` (`YYYY-MM-DD`), plus `outcome` (the items the answer produced). A question also takes `title`, `status`, `created`, `parent`, `priority`, `impact`, `rank`, `depends_on`, `refs`, `external` — never `size`, `release`, `target`, `closed` nor `waiting_*`: it is not work, weighs no hours and is never scheduled. The reasoning of the answer goes into a `## Réponse` section of the body.
+
+  ```yaml
+  ---
+  ariane: 3
+  node: acme/web
+  id: Q001
+  title: Quel carrousel garder sur l'accueil ?
+  status: open
+  parent: S004
+  asked_to:
+  - slashome
+  asked_by: agent
+  options:
+  - id: none
+    label: Aucun
+    summary: Une image fixe, plus légère.
+  - id: swiper
+    label: Swiper
+  recommended: none
+  created: 2026-11-26
+  ---
+  ```
+- Unknown keys are preserved where they are.
