@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { changesFor, useRankItem, useUpdateItem } from '@/entities/item'
-import type { Item } from '@/shared/api'
-import type { Place, Size } from '../model/edits'
+import type { Item, Size } from '@/shared/api'
+import type { Place } from '../model/edits'
 
 export interface GanttEdits {
   move: (item: Item, other: Item, place: Place) => void

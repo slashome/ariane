@@ -13,7 +13,7 @@ describe('buildVocabulary', () => {
       { value: 'E1', label: 'Big' },
       { value: 'a#E1', label: 'Big' },
     ])
-    expect(rankOrders(vocabulary)).toEqual({ size: ['XS', 'S', 'M', 'L', 'XL'], impact: ['low', 'medium', 'high'], priority: ['low', 'medium', 'high'] })
+    expect(rankOrders(vocabulary)).toEqual({ size: ['1', '2', '3', '5', '8', '13'], impact: ['low', 'medium', 'high'], priority: ['low', 'medium', 'high'] })
   })
 })
 
@@ -21,7 +21,11 @@ describe('checkQuery', () => {
   const messages = (text: string) => checkQuery(parseQuery(text), vocabulary).map((issue) => [issue.start, issue.severity, issue.message])
 
   it('accepts known keys and values, whatever their case and accents', () => {
-    expect(messages('status:A-FAIRE category:todo is:Closed size:<=m epic:e1 @Keyvan free text')).toEqual([])
+    expect(messages('status:A-FAIRE category:todo is:Closed size:<=3 size:>4 epic:e1 @Keyvan free text')).toEqual([])
+  })
+
+  it('refuses a size that is not a number, and names the sizes', () => {
+    expect(messages('size:M')).toEqual([[0, 'error', 'size “M” is not a number — sizes: 1, 2, 3, 5, 8, 13']])
   })
 
   it('reports an unknown key, an unknown value, a missing value and a forbidden comparison', () => {

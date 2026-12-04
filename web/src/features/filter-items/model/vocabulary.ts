@@ -1,7 +1,7 @@
 import { enumValues } from '@/entities/schema'
 import type { Item, NodeSummary, Schema } from '@/shared/api'
 import { foldText } from '@/shared/lib'
-import { filterKeys, isRankedKey, isValues, rankedKeys, type Clause, type FilterKey, type ItemQuery, type RankedKey, type InputSelectionSpan } from './query'
+import { filterKeys, isRankedKey, isSizeNumber, isValues, rankedKeys, type Clause, type FilterKey, type ItemQuery, type RankedKey, type InputSelectionSpan } from './query'
 
 export interface Term {
   value: string
@@ -100,6 +100,11 @@ function issuesOf(clause: Clause, vocabulary: QueryVocabulary): Omit<Issue, 'sta
         return [{ severity: 'warning', message: `“${clause.key}:” needs a value` }]
       }
       const terms = valuesOf(vocabulary, clause.key)
+      if (clause.key === 'size') {
+        return clause.values
+          .filter((value) => !isSizeNumber(value))
+          .map((value) => ({ severity: 'error' as const, message: `size “${value}” is not a number — sizes: ${listed(terms) || 'none'}` }))
+      }
       return clause.values
         .filter((value) => !known(terms, value))
         .map((value) => ({ severity: 'error' as const, message: `no ${clause.key} “${value}” — known: ${listed(terms) || 'none'}` }))

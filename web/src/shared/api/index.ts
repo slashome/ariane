@@ -49,6 +49,7 @@ export {
 export { subscribeToChanges } from './events'
 export { queryKeys } from './keys'
 export type {
+  SizeKey,
   BlockSpec,
   Calendar,
   CalendarBlock,
@@ -161,3 +162,4 @@ export type {
   WorkflowStatus,
 } from './types'
 export { makeItem, makeQuestion } from './fixtures'
+export { hoursOfSize, isSize, sizeKey, sizes, type Size } from './sizes'

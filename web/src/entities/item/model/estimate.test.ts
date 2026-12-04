@@ -9,7 +9,7 @@ function makeEstimate(overrides: Partial<Estimate> = {}): Estimate {
     remaining_test_hours: 3,
     tester: 'owner',
     basis: 'size',
-    size: 'M',
+    size: 3,
     parts: 1,
     guessed: 0,
     ...overrides,
@@ -25,7 +25,7 @@ describe('estimate', () => {
   it('marks a default, provisional or partly guessed estimate as a guess', () => {
     expect(isGuessed(makeEstimate())).toBe(false)
     expect(isGuessed(makeEstimate({ basis: 'default' }))).toBe(true)
-    expect(isGuessed(makeEstimate({ basis: 'provisional', size: 'L' }))).toBe(true)
+    expect(isGuessed(makeEstimate({ basis: 'provisional', size: 5 }))).toBe(true)
     expect(isGuessed(makeEstimate({ basis: 'tasks', size: null, parts: 3, guessed: 0 }))).toBe(false)
     expect(isGuessed(makeEstimate({ basis: 'tasks', size: null, parts: 3, guessed: 1 }))).toBe(true)
     expect(estimateHours(makeEstimate({ basis: 'default' }))).toBe('~12 h')
@@ -39,55 +39,55 @@ describe('estimate', () => {
     expect(estimateBasis(makeEstimate({ basis: 'tasks', size: null, hours: 0, parts: 0 }))).toBe(
       'Every part is dropped: nothing left to do',
     )
-    expect(estimateBasis(makeEstimate({ basis: 'default' }))).toBe('No size: counted as the default size M')
+    expect(estimateBasis(makeEstimate({ basis: 'default' }))).toBe('No size: counted as the default size 3')
     expect(estimateTesting(makeEstimate({ tester: 'others' }))).toBe('+3 h of testing by others, as a delay')
     expect(estimateTesting(makeEstimate({ test_hours: 0 }))).toBeNull()
     expect(estimateSummary(makeEstimate({ remaining_hours: 4 }))).toBe(
-      '12 h of focused work\nSize M\n+3 h of testing by the owner\n4 h remaining',
+      '12 h of focused work\nSize 3\n+3 h of testing by the owner\n4 h remaining',
     )
   })
 })
 
 describe('resizedEstimate', () => {
-  const pricing: Pricing = { XS: 2, S: 4, M: 12, L: 24, XL: 48, default: 'M', test_ratio: 0.1, tester: 'others' }
+  const pricing: Pricing = { '1': 2, '2': 4, '3': 12, '5': 24, '8': 48, '13': 80, default: 3, test_ratio: 0.1, tester: 'others' }
 
   it('prices the new size of a task from its node', () => {
-    const item = makeItem({ size: 'M', estimate: makeEstimate() })
-    expect(resizedEstimate(item, 'L', pricing)).toEqual({
+    const item = makeItem({ size: 3, estimate: makeEstimate() })
+    expect(resizedEstimate(item, 5, pricing)).toEqual({
       hours: 24,
       remaining_hours: 24,
       test_hours: 2.4,
       remaining_test_hours: 2.4,
       tester: 'others',
       basis: 'size',
-      size: 'L',
+      size: 5,
       parts: 1,
       guessed: 0,
     })
   })
 
   it('falls back on the default size, as a guess, when the size is cleared', () => {
-    const resized = resizedEstimate(makeItem({ size: 'XS', estimate: makeEstimate({ hours: 2, remaining_hours: 2 }) }), null, pricing)
-    expect(resized).toMatchObject({ basis: 'default', size: 'M', hours: 12, guessed: 1 })
+    const resized = resizedEstimate(makeItem({ size: 1, estimate: makeEstimate({ hours: 2, remaining_hours: 2 }) }), null, pricing)
+    expect(resized).toMatchObject({ basis: 'default', size: 3, hours: 12, guessed: 1 })
   })
 
   it('keeps an unsplit story provisional', () => {
-    const story = makeItem({ kind: 'story', size: 'S', estimate: makeEstimate({ basis: 'provisional', size: 'S', guessed: 1 }) })
-    expect(resizedEstimate(story, 'XL', pricing)).toMatchObject({ basis: 'provisional', size: 'XL', hours: 48, guessed: 1 })
+    const story = makeItem({ kind: 'story', size: 2, estimate: makeEstimate({ basis: 'provisional', size: 2, guessed: 1 }) })
+    expect(resizedEstimate(story, 8, pricing)).toMatchObject({ basis: 'provisional', size: 8, hours: 48, guessed: 1 })
   })
 
   it('leaves nothing remaining on finished work, and only the testing on work in testing', () => {
-    const done = makeItem({ category: 'done', size: 'M', estimate: makeEstimate({ remaining_hours: 0, remaining_test_hours: 0 }) })
-    expect(resizedEstimate(done, 'S', pricing)).toMatchObject({ hours: 4, remaining_hours: 0, remaining_test_hours: 0 })
-    const testing = makeItem({ category: 'in_progress', size: 'M', estimate: makeEstimate({ remaining_hours: 0 }) })
-    expect(resizedEstimate(testing, 'S', pricing)).toMatchObject({ hours: 4, remaining_hours: 0, remaining_test_hours: 0.4 })
+    const done = makeItem({ category: 'done', size: 3, estimate: makeEstimate({ remaining_hours: 0, remaining_test_hours: 0 }) })
+    expect(resizedEstimate(done, 2, pricing)).toMatchObject({ hours: 4, remaining_hours: 0, remaining_test_hours: 0 })
+    const testing = makeItem({ category: 'in_progress', size: 3, estimate: makeEstimate({ remaining_hours: 0 }) })
+    expect(resizedEstimate(testing, 2, pricing)).toMatchObject({ hours: 4, remaining_hours: 0, remaining_test_hours: 0.4 })
   })
 
   it('keeps the sum of a split story, and the estimate when the node prices nothing', () => {
     const sum = makeEstimate({ basis: 'tasks', size: null, hours: 36, parts: 3 })
-    const story = makeItem({ kind: 'story', size: 'S', estimate: sum })
-    expect(resizedEstimate(story, 'XL', pricing)).toBe(sum)
-    const task = makeItem({ size: 'M', estimate: makeEstimate() })
-    expect(resizedEstimate(task, 'L', undefined)).toBe(task.estimate)
+    const story = makeItem({ kind: 'story', size: 2, estimate: sum })
+    expect(resizedEstimate(story, 8, pricing)).toBe(sum)
+    const task = makeItem({ size: 3, estimate: makeEstimate() })
+    expect(resizedEstimate(task, 5, undefined)).toBe(task.estimate)
   })
 })

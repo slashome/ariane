@@ -19,7 +19,7 @@ const schema: Schema = {
   keys: [
     { name: 'priority', type: 'enum', values: ['low', 'medium', 'high'] },
     { name: 'impact', type: 'enum', values: ['low', 'medium', 'high'] },
-    { name: 'size', type: 'enum', values: ['XS', 'S', 'M', 'L', 'XL'] },
+    { name: 'size', type: 'enum', values: [1, 2, 3, 5, 8, 13] },
   ],
   reflexion_statuses: ['open', 'trial', 'settled'],
 }

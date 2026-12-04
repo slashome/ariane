@@ -9,7 +9,7 @@ const item: Item = {
   archived: false,
   status: 'a-faire',
   category: 'todo',
-  size: 'M',
+  size: 3,
   impact: null,
   priority: null,
   rank: null,
@@ -36,11 +36,11 @@ const item: Item = {
 
 describe('item model', () => {
   it('records the current value as `from` for every changed field only', () => {
-    expect(changesFor(item, { size: 'XS', impact: 'high' })).toEqual({
-      size: { from: 'M', to: 'XS' },
+    expect(changesFor(item, { size: 1, impact: 'high' })).toEqual({
+      size: { from: 3, to: 1 },
       impact: { from: null, to: 'high' },
     })
-    expect(changesFor(item, { size: 'M' })).toEqual({})
+    expect(changesFor(item, { size: 3 })).toEqual({})
   })
 
   it('compares lists by value and treats an empty list as no value', () => {

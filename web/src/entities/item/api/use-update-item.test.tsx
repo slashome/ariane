@@ -16,7 +16,7 @@ const item: Item = {
   archived: false,
   status: 'a-faire',
   category: 'todo',
-  size: 'M',
+  size: 3,
   impact: null,
   priority: null,
   rank: null,
@@ -114,12 +114,12 @@ describe('useUpdateItem', () => {
     act(() => {
       result.current.mutate({
         item,
-        changes: changesFor(item, { size: 'XS' }),
-        optimistic: { size: 'XS' },
+        changes: changesFor(item, { size: 1 }),
+        optimistic: { size: 1 },
       })
     })
     await waitFor(() => expect(result.current.isError).toBe(true))
-    expect(client.getQueryData<Item[]>(queryKeys.items)?.[0]?.size).toBe('M')
+    expect(client.getQueryData<Item[]>(queryKeys.items)?.[0]?.size).toBe(3)
   })
 
   it('shows the change on the item page at once, and rolls it back on a refusal', async () => {
@@ -131,11 +131,11 @@ describe('useUpdateItem', () => {
     const { client, result } = setup(() => refusal as unknown as Response)
     client.setQueryData(queryKeys.item('game#T001'), detail)
     act(() => {
-      result.current.mutate({ item, changes: changesFor(item, { size: 'XS' }), optimistic: { size: 'XS' } })
+      result.current.mutate({ item, changes: changesFor(item, { size: 1 }), optimistic: { size: 1 } })
     })
-    await waitFor(() => expect(client.getQueryData<ItemDetail>(queryKeys.item('game#T001'))?.size).toBe('XS'))
+    await waitFor(() => expect(client.getQueryData<ItemDetail>(queryKeys.item('game#T001'))?.size).toBe(1))
     refuse()
     await waitFor(() => expect(result.current.isError).toBe(true))
-    expect(client.getQueryData<ItemDetail>(queryKeys.item('game#T001'))?.size).toBe('M')
+    expect(client.getQueryData<ItemDetail>(queryKeys.item('game#T001'))?.size).toBe(3)
   })
 })

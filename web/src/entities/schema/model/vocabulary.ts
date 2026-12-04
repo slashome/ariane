@@ -1,4 +1,4 @@
-import type { Category, Kind, Schema } from '@/shared/api'
+import { isSize, type Category, type Kind, type Schema, type Size } from '@/shared/api'
 
 export interface VocabularyOption<T extends string = string> {
   value: T
@@ -31,5 +31,9 @@ export function kindLabel(kind: Kind): string {
 }
 
 export function enumValues(schema: Schema | undefined, key: string): string[] {
-  return schema?.keys.find((entry) => entry.name === key)?.values ?? []
+  return (schema?.keys.find((entry) => entry.name === key)?.values ?? []).map(String)
+}
+
+export function sizeValues(schema: Schema | undefined): Size[] {
+  return (schema?.keys.find((entry) => entry.name === 'size')?.values ?? []).filter(isSize)
 }

@@ -30,7 +30,7 @@ function item(id: string, overrides: Partial<Item> = {}): Item {
   return makeItem({ id, kind, title: `Title ${id}`, path: `tree/p/${id}.md`, ...overrides })
 }
 
-const sized: Estimate = { hours: 6, remaining_hours: 6, test_hours: 0, remaining_test_hours: 0, tester: 'owner', basis: 'size', size: 'M', parts: 1, guessed: 0 }
+const sized: Estimate = { hours: 6, remaining_hours: 6, test_hours: 0, remaining_test_hours: 0, tester: 'owner', basis: 'size', size: 3, parts: 1, guessed: 0 }
 
 describe('the list a board shows', () => {
   it('names the node that declares it, and whether it is inherited', () => {

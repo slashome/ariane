@@ -1,10 +1,6 @@
 import { isClosed } from '@/entities/item'
-import type { Item, Pricing } from '@/shared/api'
+import { hoursOfSize, isSize, sizes, type Item, type Pricing, type Size } from '@/shared/api'
 import type { GanttRow } from './rows'
-
-export const sizes = ['XS', 'S', 'M', 'L', 'XL'] as const
-
-export type Size = (typeof sizes)[number]
 
 export type Place = 'before' | 'after'
 
@@ -80,13 +76,13 @@ export function stretchRefusal(row: GanttRow, item: Item | undefined): string | 
 }
 
 export function sizeHours(size: Size, pricing: Pricing): number {
-  return pricing[size]
+  return hoursOfSize(pricing, size)
 }
 
 export function snapSize(hours: number, pricing: Pricing): Size {
   let best: Size = sizes[0]
   for (const size of sizes) {
-    if (Math.abs(pricing[size] - hours) < Math.abs(pricing[best] - hours)) {
+    if (Math.abs(sizeHours(size, pricing) - hours) < Math.abs(sizeHours(best, pricing) - hours)) {
       best = size
     }
   }
@@ -99,7 +95,7 @@ export function stretchedHours(hours: number, width: number, delta: number): num
 
 export function currentSize(item: Pick<Item, 'size'>, pricing: Pricing): Size | null {
   const size = item.size ?? pricing.default
-  return (sizes as readonly string[]).includes(size) ? (size as Size) : null
+  return isSize(size) ? size : null
 }
 
 export function stepSize(item: Pick<Item, 'size'>, pricing: Pricing, step: -1 | 1): Size | null {

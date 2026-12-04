@@ -1,9 +1,5 @@
-import type { Estimate, Item, Pricing } from '@/shared/api'
+import { hoursOfSize, isSize, type Estimate, type Item, type Pricing } from '@/shared/api'
 import { isClosed } from './categories'
-
-const pricedSizes = ['XS', 'S', 'M', 'L', 'XL'] as const
-
-type PricedSize = (typeof pricedSizes)[number]
 
 export function formatHours(hours: number): string {
   return `${Number(hours.toFixed(2))} h`
@@ -55,23 +51,19 @@ export function estimateSummary(estimate: Estimate): string {
   return lines.join('\n')
 }
 
-function pricedSize(size: string | null): PricedSize | null {
-  return pricedSizes.find((known) => known === size) ?? null
-}
-
 function roundHours(hours: number): number {
   return Math.round(hours * 100) / 100
 }
 
-export function resizedEstimate(item: Item, size: string | null, pricing: Pricing | undefined): Estimate | null {
+export function resizedEstimate(item: Item, size: number | null, pricing: Pricing | undefined): Estimate | null {
   const { estimate } = item
   if (estimate === null || pricing === undefined || estimate.basis === 'tasks') {
     return estimate
   }
-  const own = pricedSize(size)
-  const priced = own ?? pricedSize(pricing.default) ?? 'M'
+  const own = isSize(size) ? size : null
+  const priced = own ?? (isSize(pricing.default) ? pricing.default : 3)
   const basis = own === null ? 'default' : item.kind === 'task' ? 'size' : 'provisional'
-  const hours = pricing[priced]
+  const hours = hoursOfSize(pricing, priced)
   const finished = isClosed(item.category)
   const working = !finished && (estimate.remaining_hours > 0 || estimate.hours === 0)
   return {

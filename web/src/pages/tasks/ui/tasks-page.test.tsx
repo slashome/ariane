@@ -16,7 +16,7 @@ const schema: Schema = {
     { id: 'dropped', label: 'Dropped' },
   ],
   id_prefixes: { epic: 'E', reflexion: 'R', ressource: 'D', story: 'S', task: 'T', question: 'Q', unknown: 'T' },
-  keys: [{ name: 'size', type: 'enum', values: ['XS', 'S', 'M', 'L', 'XL'] }],
+  keys: [{ name: 'size', type: 'enum', values: [1, 2, 3, 5, 8, 13] }],
   reflexion_statuses: ['open', 'trial', 'settled'],
 }
 
@@ -28,7 +28,7 @@ const base: Item = {
   archived: false,
   status: 'todo',
   category: 'todo',
-  size: 'XL',
+  size: 8,
   impact: null,
   priority: null,
   rank: null,
@@ -55,7 +55,7 @@ const base: Item = {
 
 const items: Item[] = [
   base,
-  { ...base, id: 'T002', title: 'Fix the gate', size: 'XS', status: 'blocked', category: 'blocked', path: 'tree/acme/web/tasks/T002.md' },
+  { ...base, id: 'T002', title: 'Fix the gate', size: 1, status: 'blocked', category: 'blocked', path: 'tree/acme/web/tasks/T002.md' },
   { ...base, node: 'acme/api', id: 'T003', title: 'Archived thing', archived: true, path: 'tree/acme/api/archives/tasks/T003.md' },
 ]
 

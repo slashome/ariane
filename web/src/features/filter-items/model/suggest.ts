@@ -19,7 +19,7 @@ const keyHints: Record<FilterKey, string> = {
   status: 'a status of the workflows',
   category: 'a status category',
   is: 'open or closed',
-  size: 'a size, or a comparison such as size:<=M',
+  size: 'a size, or a comparison such as size:<=3',
   impact: 'an impact, or a comparison such as impact:>=medium',
   priority: 'a priority, or a comparison such as priority:>low',
   epic: 'the epic of a story, or of a task’s story',

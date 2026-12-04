@@ -1,7 +1,7 @@
-import type { EstimateKey, EstimatesChange, Pricing } from '@/shared/api'
+import { isSize, sizeKey, sizes, type EstimateKey, type EstimatesChange, type Pricing, type SizeKey } from '@/shared/api'
 import { displayNode } from '@/shared/lib'
 
-export const sizeKeys = ['XS', 'S', 'M', 'L', 'XL'] as const
+export const sizeKeys: SizeKey[] = sizes.map(sizeKey)
 
 export const estimateKeys: EstimateKey[] = [...sizeKeys, 'default', 'test_ratio', 'tester']
 
@@ -15,11 +15,12 @@ export interface Origin {
 }
 
 export const estimateLabels: Record<EstimateKey, string> = {
-  XS: 'XS',
-  S: 'S',
-  M: 'M',
-  L: 'L',
-  XL: 'XL',
+  '1': 'Size 1',
+  '2': 'Size 2',
+  '3': 'Size 3',
+  '5': 'Size 5',
+  '8': 'Size 8',
+  '13': 'Size 13',
   default: 'Default size',
   test_ratio: 'Test ratio',
   tester: 'Tester',
@@ -47,8 +48,9 @@ export function estimateEdit(node: string, key: EstimateKey, raw: string, curren
     return null
   }
   if (key === 'default') {
-    return (sizeKeys as readonly string[]).includes(text)
-      ? { change: { node, estimates: { default: text } } }
+    const size = Number(text)
+    return isSize(size) && /^\d+$/.test(text)
+      ? { change: { node, estimates: { default: size } } }
       : { error: `The default size is one of ${sizeKeys.join(', ')}` }
   }
   if (key === 'tester') {
@@ -63,7 +65,7 @@ export function estimateEdit(node: string, key: EstimateKey, raw: string, curren
   if (key === 'test_ratio') {
     return value >= 0 ? { change: { node, estimates: { test_ratio: value } } } : { error: 'The test ratio is zero or above' }
   }
-  return value > 0 ? { change: { node, estimates: { [key]: value } } } : { error: `${key} is a number of hours above zero` }
+  return value > 0 ? { change: { node, estimates: { [key]: value } } } : { error: `${estimateLabels[key]} is a number of hours above zero` }
 }
 
 export function resetChange(node: string, key: EstimateKey): EstimatesChange {

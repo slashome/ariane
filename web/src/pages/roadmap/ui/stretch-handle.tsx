@@ -1,12 +1,12 @@
 import { useState, type PointerEvent } from 'react'
-import type { Pricing } from '@/shared/api'
+import type { Pricing, Size } from '@/shared/api'
 import { cn } from '@/shared/lib'
 import { Tooltip } from '@/shared/ui'
-import { snapSize, stretchedHours, type Size } from '../model/edits'
+import { sizeHours, snapSize, stretchedHours } from '../model/edits'
 
 export interface Stretch {
   refusal: string | null
-  size: string | null
+  size: number | null
   pricing: Pricing
   onResize: (size: Size) => void
 }
@@ -43,7 +43,7 @@ export function StretchHandle({
 }) {
   const [drag, setDrag] = useState<{ origin: number; delta: number } | null>(null)
   const snapped = drag === null ? null : snapSize(stretchedHours(hours, width, drag.delta), stretch.pricing)
-  const ghost = snapped === null || hours <= 0 ? width : (width * stretch.pricing[snapped]) / hours
+  const ghost = snapped === null || hours <= 0 ? width : (width * sizeHours(snapped, stretch.pricing)) / hours
 
   const start = (event: PointerEvent<HTMLButtonElement>) => {
     event.preventDefault()
@@ -77,7 +77,7 @@ export function StretchHandle({
             className="pointer-events-none absolute top-1/2 z-20 -translate-y-1/2 rounded bg-primary px-1.5 font-mono text-[10px] whitespace-nowrap text-primary-foreground"
             style={{ left: from + Math.max(ghost, 3) + 6 }}
           >
-            {`${stretch.size ?? `~${stretch.pricing.default}`} → ${snapped} · ${stretch.pricing[snapped]} h`}
+            {`${stretch.size ?? `~${stretch.pricing.default}`} → ${snapped} · ${sizeHours(snapped, stretch.pricing)} h`}
           </span>
         </>
       )}

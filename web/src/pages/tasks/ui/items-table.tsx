@@ -9,8 +9,8 @@ import { ItemDetails } from '@/widgets/item-details'
 
 type RankedKey = 'priority' | 'size' | 'impact'
 
-function rank(schema: Schema | undefined, key: RankedKey, value: string | null): number | null {
-  const index = value === null ? -1 : enumValues(schema, key).indexOf(value)
+function rank(schema: Schema | undefined, key: RankedKey, value: string | number | null): number | null {
+  const index = value === null ? -1 : enumValues(schema, key).indexOf(String(value))
   return index < 0 ? null : index
 }
 

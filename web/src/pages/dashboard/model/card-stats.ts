@@ -10,7 +10,7 @@ export interface CardStats {
   lastChange: string | null
 }
 
-const smallSizes = ['XS', 'S']
+const smallSizes = [1, 2]
 const inManualOrder = (items: Item[]) => sortByManualOrder(items, (item) => item)
 
 export function cardStats(items: Item[], nodes: NodeSummary[], path: string): CardStats {

@@ -1,6 +1,6 @@
 import { cn } from '@/shared/lib'
 
-export function Segmented({
+export function Segmented<T extends string | number>({
   label,
   values,
   value,
@@ -8,9 +8,9 @@ export function Segmented({
   focusable = true,
 }: {
   label: string
-  values: string[]
-  value: string | null
-  onChange: (value: string | null) => void
+  values: readonly T[]
+  value: T | null
+  onChange: (value: T | null) => void
   focusable?: boolean
 }) {
   return (
