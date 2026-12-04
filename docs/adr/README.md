@@ -68,6 +68,8 @@ A closing *Revisit if* section names the conditions under which the decision wou
 | [0032](0032-ship-a-demo-content-repository-in-the-binary.md) | Ship a demo content repository in the binary | Accepted | 2026-11-28 |
 | [0033](0033-size-in-fibonacci-points-and-place-epics-on-the-matrix.md) | Size in Fibonacci points, and place epics and loose work on the matrix | Accepted | 2026-12-04 |
 | [0034](0034-take-recurring-busy-slots-out-of-the-work-calendar.md) | Take recurring busy slots out of the work calendar | Accepted | 2026-12-04 |
+| [0035](0035-switch-features-on-per-node.md) | Switch features on and off per node, in an inherited `[features]` table | Accepted | 2026-12-04 |
+| [0036](0036-gather-node-settings-in-a-settings-section.md) | Gather a node's settings in a Settings section, and personas under Stories | Accepted | 2026-12-04 |
 
 ## Archived
 

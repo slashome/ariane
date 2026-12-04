@@ -41,6 +41,8 @@ There is no measured velocity yet. Whatever unit is chosen will be recalibrated 
 
 > **Amended 2026-12-04: the sizes are Fibonacci points** ([ADR-0033](0033-size-in-fibonacci-points-and-place-epics-on-the-matrix.md), `slashome/ariane#Q3`). `XS` to `XL` become `1`, `2`, `3`, `5`, `8`, and a sixth size `13` is added, 80 h by default; `[estimates]` is keyed by the points and `default = "3"` replaces `default = "M"`. Every size keeps its hours: §1's defaults read `1 = 2`, `2 = 4`, `3 = 12`, `5 = 24`, `8 = 48`, `13 = 80`. §6 now reads "the six sizes of SPEC §1.3". `ariane migrate` rewrites items and tables, schema version 3.
 
+> **Amended 2026-12-04: where sizes are priced in the interface** ([ADR-0036](0036-gather-node-settings-in-a-settings-section.md), `slashome/ariane#Q8`). The `[estimates]` editor moves from *Roadmap › Settings* to the *Sizes* tab of *Settings › Node*; `ariane estimates` and `PATCH /api/estimates` are unchanged.
+
 ## Consequences
 
 - Every unsized task still weighs something, so a forecast exists from the first day, and the warnings say how much of it is a guess.

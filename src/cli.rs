@@ -86,7 +86,7 @@ pub enum Command {
     )]
     Doctor(DoctorArgs),
     #[command(
-        about = "Bring items, and the [estimates] of node.toml files, to the current schema version"
+        about = "Bring items, and the [estimates] and personas of node.toml files, to the current schema version"
     )]
     Migrate(MigrateArgs),
     #[command(
