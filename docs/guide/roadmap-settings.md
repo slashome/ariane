@@ -11,7 +11,7 @@ Your personal work calendar and the node's shared estimates — the two settings
 
 - **Personal** (never committed, never shared): the path of your `calendar.toml`, the week grid of blocks that apply to the node chosen in the header, its `focus` and the line that turns the two into a weekly number (`24 h of blocks × 0.7 = 16.8 h of focused work per week`), and its days off, own and global.
 - When the node has no blocks of its own, a notice names the **carrier** node above it whose hours it shares, with a link to open it and a button to give the node its own blocks instead.
-- **Shared with the team** (`node.toml`, inherited by sub-nodes): the `[estimates]` table — `XS` to `XL` in hours, the `default` size, the `test_ratio` and the `tester` — each value tagged with where it comes from (`own`, `from <node>`, or `default`), and a summary of the node's releases in delivery order, linking to the Releases board.
+- **Shared with the team** (`node.toml`, inherited by sub-nodes): the `[estimates]` table — the sizes `1`, `2`, `3`, `5`, `8`, `13` in hours, the `default` size, the `test_ratio` and the `tester` — each value tagged with where it comes from (`own`, `from <node>`, or `default`), and a summary of the node's releases in delivery order, linking to the Releases board.
 - Any problem already in `calendar.toml` (an overlap, a bad value) is listed at the top, so it can be fixed before it is read as an error again.
 
 ## What you can do
@@ -26,7 +26,7 @@ Your personal work calendar and the node's shared estimates — the two settings
 
 ## How hours become dates
 
-Every task weighs **hours**: its own `size` priced by the node's `[estimates]`, or the `default` size when it has none. On the demo, the root of the tree prices `XS=2, S=4, M=12, L=24, XL=48` with `default = M` and `test_ratio = 0.25`, so an unsized task counts as 12 h of work plus 12 × 0.25 = 3 h of testing, 15 h in all — exactly the `15 h` shown on several unsized tasks of `hermes/express` in the Gantt, which also flags them under the `Unsized` warning. A story or an epic not yet split into tasks weighs its own provisional size the same way, hatched in the Gantt to show it is a guess.
+Every task weighs **hours**: its own `size` priced by the node's `[estimates]`, or the `default` size when it has none. On the demo, the root of the tree prices `1=2, 2=4, 3=12, 5=24, 8=48, 13=80` with `default = "3"` and `test_ratio = 0.25`, so an unsized task counts as 12 h of work plus 12 × 0.25 = 3 h of testing, 15 h in all — exactly the `15 h` shown on several unsized tasks of `hermes/express` in the Gantt, which also flags them under the `Unsized` warning. A story or an epic not yet split into tasks weighs its own provisional size the same way, hatched in the Gantt to show it is a guess.
 
 Testing is added after the work, and who does it changes how it counts: with `tester = owner` (the demo's default) the testing takes the same person's hours, right after the work, so a 24 h task with `test_ratio = 0.25` reserves 30 h of that person's time in a row; with `tester = others`, the testing instead runs as a **validation** that only elapses in the background — it never takes the owner's hours, but the release still cannot be delivered until it finishes.
 

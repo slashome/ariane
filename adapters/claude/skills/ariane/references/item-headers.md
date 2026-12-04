@@ -6,8 +6,8 @@ Read this before creating or editing any item's YAML front-matter. For the base 
 - `parent`: a task names its story, a story its epic; an epic has none, and only a story or a question may point to an epic. A question may name a story or an epic; nothing names a question as its parent.
 - File name: the id, a `-` and a slug of the title — `T009-login-form.md`. Never rename by hand: after a new id (promotion), `ariane fix --apply` renames the file and rewrites the links to it.
 - `status`: an id of the node's workflow (its `node.toml`, inherited from ancestors, else the default `backlog`, `todo`, `in_progress`, `blocked`, `done`, `dropped`). Reflexions use `open`, `trial` or `settled`; questions `open`, `answered` or `dropped`; ressources have no status.
-- `size` `XS`…`XL`, `impact` and `priority` `low`/`medium`/`high`, `created` `YYYY-MM-DD` — only when actually known, never from git.
-- `size` stands for hours of focused work, priced by the `[estimates]` table of the nearest `node.toml` (default `XS` 2, `S` 4, `M` 12, `L` 24, `XL` 48). On a story or an epic it is a provisional estimate, ignored once it is split (a story with tasks, an epic with stories; all of them dropped weighs 0 h): `ariane tasks --json` gives each item its computed `estimate` (sum of tasks, default size assumed for an unsized task). Never write hours into an item.
+- `size` `1`, `2`, `3`, `5`, `8` or `13` (Fibonacci points, an unquoted integer: `size: 5`), `impact` and `priority` `low`/`medium`/`high`, `created` `YYYY-MM-DD` — only when actually known, never from git.
+- `size` stands for hours of focused work, priced by the `[estimates]` table of the nearest `node.toml` (default `1` 2 h, `2` 4 h, `3` 12 h, `5` 24 h, `8` 48 h, `13` 80 h; an unsized item counts as `3`). A size of the former scale (`XS`…`XL`) is migrated by `ariane migrate`, never rewritten by hand. On a story or an epic it is a provisional estimate, ignored once it is split (a story with tasks, an epic with stories; all of them dropped weighs 0 h): `ariane tasks --json` gives each item its computed `estimate` (sum of tasks, default size assumed for an unsized task). Never write hours into an item.
 - `closed` (`YYYY-MM-DD`, tasks, stories and epics): when the item entered a status of the `done` category. Whenever you change a status by hand, write `closed:` with today's date if the new status is in `done` and the former one was not, remove it if the new status is in another category, keep it between two `done` statuses. Never back-fill it from git or memory: an older finished item without it gets `closed_approx` in `ariane tasks --dates --json`, an approximation never written. The interface writes it on its own.
 - `rank`: the item's place in the manual order of its node and kind, an integer. Never written at creation nor on your own initiative: when the user says what comes before what, run `ariane rank`. Ranked items come first, then the unranked ones by `priority`.
 - `external`: the item's own ticket, `monday:<pulse id>` — never a board id, never another item's ticket.
@@ -19,7 +19,7 @@ Read this before creating or editing any item's YAML front-matter. For the base 
 
   ```yaml
   ---
-  ariane: 2
+  ariane: 3
   node: acme/web
   id: Q001
   title: Quel carrousel garder sur l'accueil ?

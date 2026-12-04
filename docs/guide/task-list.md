@@ -16,7 +16,7 @@ Every task of a node, in one sortable, searchable table — the flat view behind
 ## What you can do
 
 - Filter by **Status**: pick one or several categories (backlog, to do, in progress, waiting, blocked, done, dropped).
-- Search, or type a filter: `status:`, `size:`, `impact:`, `priority:`, `epic:`, `is:open`/`is:closed`, `@handle` for who an item waits for, `"quoted text"`, a leading `-` to negate, and comparators on size, impact and priority (`size:<=M`). Suggestions and a vocabulary list open as you type.
+- Search, or type a filter: `status:`, `size:`, `impact:`, `priority:`, `epic:`, `is:open`/`is:closed`, `@handle` for who an item waits for, `"quoted text"`, a leading `-` to negate, and comparators on size, impact and priority (`size:<=3`, sizes compared as numbers). Suggestions and a vocabulary list open as you type.
 - Click a column header to sort by it, ascending then descending then back to unsorted.
 - Drag a row by its handle to reorder it manually — only while the table is sorted by **Order**, ascending or unsorted.
 - Click a row to open its details: edit its status, priority, size and impact, open its full page, or sync it to its tracker.

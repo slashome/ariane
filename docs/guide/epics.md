@@ -13,7 +13,7 @@ The epics of the tree, each with the progress of its own stories and, through th
 - A **Stories** progress bar and count (`0% · 0/2`) built from the stories whose `parent` is the epic, dropped ones aside.
 - A **Tasks of its stories** progress bar and count, built from every task of those stories — two levels down from the epic itself.
 - The header line: "N epics — progress counts the stories whose parent is the epic, then their tasks, dropped ones aside".
-- A search field with status queries (`size:<=M`, …) and the matching count beside the total in scope.
+- A search field with status queries (`size:<=3`, …) and the matching count beside the total in scope.
 - The empty state, when a scope holds none: "An epic is a Markdown file under `epics/`; its stories point to it with `parent`."
 
 ## What you can do
@@ -27,12 +27,12 @@ The epics of the tree, each with the progress of its own stories and, through th
 
 ```
 ---
-ariane: 2
+ariane: 3
 node: hermes/express
 id: E001
 title: Live tracking
 status: in_progress
-size: XL
+size: 8
 impact: high
 release: '2.4'
 created: 2026-10-01

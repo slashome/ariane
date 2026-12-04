@@ -23,7 +23,7 @@ Every item (a Markdown file under `tasks/`, `epics/`, `stories/`, `questions/`, 
 
 ```yaml
 ---
-ariane: 2
+ariane: 3
 node: acme/web
 id: T009
 title: Remplacer le carrousel de la page d'accueil
