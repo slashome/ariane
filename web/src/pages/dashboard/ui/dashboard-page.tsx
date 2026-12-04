@@ -3,17 +3,14 @@ import { arrayMove, rectSortingStrategy, SortableContext, sortableKeyboardCoordi
 import { Pencil, Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useItems } from '@/entities/item'
-import { findNode, sortNodes, useDashboard, useNodes, useSaveDashboard } from '@/entities/node'
+import { findNode, NodePicker, useDashboard, useNodes, useSaveDashboard } from '@/entities/node'
 import { useSchema } from '@/entities/schema'
 import type { Category } from '@/shared/api'
-import { displayNode } from '@/shared/lib'
-import { Button, NativeSelect } from '@/shared/ui'
+import { Button } from '@/shared/ui'
 import { cardStats } from '../model/card-stats'
 import { NodeCard } from './node-card'
 import { SortableCard } from './sortable-card'
 import { WaitingForYouPanel } from './waiting-for-you-panel'
-
-const noCandidate = 'none'
 
 export function DashboardPage() {
   const { data: dashboard, isPending } = useDashboard()
@@ -35,7 +32,7 @@ export function DashboardPage() {
     () => new Map(pinned.map((path) => [path, cardStats(items, nodes, path)])),
     [pinned, items, nodes],
   )
-  const unpinned = sortNodes(nodes).filter((node) => !pinned.includes(node.path))
+  const unpinned = nodes.filter((node) => !pinned.includes(node.path))
 
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     if (!over || active.id === over.id) {
@@ -66,20 +63,7 @@ export function DashboardPage() {
         </div>
         {editing ? (
           <div className="flex items-center gap-2">
-            <NativeSelect
-              aria-label="Node to pin"
-              value={candidate === null ? noCandidate : `node:${candidate}`}
-              onChange={(event) =>
-                setCandidate(event.target.value === noCandidate ? null : event.target.value.slice('node:'.length))
-              }
-            >
-              <option value={noCandidate}>Pin a node…</option>
-              {unpinned.map((node) => (
-                <option key={node.path} value={`node:${node.path}`}>
-                  {displayNode(node.path)}
-                </option>
-              ))}
-            </NativeSelect>
+            <NodePicker label="Node to pin" nodes={unpinned} value={candidate} onChange={setCandidate} placeholder="Pin a node…" className="w-72" />
             <Button
               variant="outline"
               disabled={candidate === null}

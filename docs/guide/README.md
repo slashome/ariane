@@ -6,6 +6,10 @@ Every screen of the Ariane interface, what it shows and what you can do on it. T
 ariane demo --open
 ```
 
+## The node picker
+
+The node in the header scopes every screen (`?node=`). Its picker draws the nodes as a tree, each with its count of items: click a name to choose it, click the chevron in front of a node to fold or unfold its sub-nodes. With the keyboard, Up and Down move, Right unfolds then steps into the sub-nodes, Left folds then steps back to the parent, Enter chooses, and typing the start of a name jumps to it, unfolding what hides it. The folded levels are remembered in this browser; the branch of the chosen node always opens unfolded. The same picker chooses a node in [Settings › Node](node-settings.md), when pinning a node on the [Dashboard](dashboard.md) and when adding a route in [Proxy](proxy.md).
+
 ## Home
 
 - [Dashboard](dashboard.md) — the pinned nodes: their progress, quick wins and blockers, and the questions waiting for your answer.
