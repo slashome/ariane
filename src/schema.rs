@@ -32,6 +32,7 @@ use crate::calendar::{
 };
 use crate::estimate::{Pricing, TESTERS};
 use crate::item::{Kind, SCHEMA_VERSION};
+use crate::node::features::Feature;
 use crate::node::{Audience, Category, Language, Stage};
 
 /// Allowed values of `size`, smallest first: points of the Fibonacci
@@ -785,8 +786,38 @@ pub fn export() -> Json {
             "release": release_declaration(),
             "estimates": estimates_declaration(),
             "changelog": changelog_declaration(),
+            "features": features_declaration(),
         },
         "calendar_toml": calendar_declaration(),
+    })
+}
+
+/// The `[features]` declaration as JSON (ADR-0035): each feature, its
+/// default, the kind of items it switches and the feature it belongs to.
+fn features_declaration() -> Json {
+    let keys: Vec<Json> = Feature::ALL
+        .iter()
+        .map(|feature| {
+            let kind = KINDS
+                .iter()
+                .find(|kind| Feature::of_kind(**kind) == Some(*feature))
+                .map(|kind| kind_id(*kind));
+            json!({
+                "name": feature.id(),
+                "type": "boolean",
+                "requirement": Requirement::May,
+                "default": feature.default_value(),
+                "kind": kind,
+                "parent": feature.parent().map(Feature::id),
+                "doc": feature.doc(),
+            })
+        })
+        .collect();
+    json!({
+        "table": "[features]",
+        "keys": keys,
+        "always_on": [kind_id(Kind::Task)],
+        "inheritance": "key",
     })
 }
 
@@ -1074,6 +1105,33 @@ mod tests {
 
     #[test]
     fn the_export_describes_the_changelog_table_and_its_vocabularies() {
+        let features = &export()["node_toml"]["features"];
+        assert_eq!(features["table"], "[features]");
+        assert_eq!(features["inheritance"], "key");
+        assert_eq!(features["always_on"], json!(["task"]));
+        let names: Vec<&str> = features["keys"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|key| key["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "epics",
+                "stories",
+                "stories.personas",
+                "questions",
+                "reflexions",
+                "ressources"
+            ]
+        );
+        let personas = &features["keys"][2];
+        assert_eq!(personas["default"], false);
+        assert_eq!(personas["parent"], "stories");
+        assert_eq!(personas["kind"], Json::Null);
+        assert_eq!(features["keys"][0]["kind"], "epic");
+        assert_eq!(features["keys"][0]["default"], true);
         let changelog = &export()["node_toml"]["changelog"];
         assert_eq!(changelog["table"], json!("[changelog]"));
         assert_eq!(changelog["inheritance"], json!("key"));

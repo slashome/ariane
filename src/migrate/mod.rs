@@ -16,10 +16,13 @@
 //! its `node.toml` does not declare marked, so that the owner writes the
 //! `[[release]]` list by hand.
 //!
-//! A `node.toml` has no version. The only change ever made to one is that of
-//! migration 2 → 3 (ADR-0033): an `[estimates]` table still keyed by `XS` to
-//! `XL` has its keys renamed to the sizes `1` to `8`, hours kept; it is
-//! planned, shown and written like an item file.
+//! A `node.toml` has no version. Two changes are ever made to one, each
+//! planned, shown and written like an item file: that of migration 2 → 3
+//! (ADR-0033), where an `[estimates]` table still keyed by `XS` to `XL` has
+//! its keys renamed to the sizes `1` to `8`, hours kept; and, since personas
+//! became a feature off by default (ADR-0035), `[features.stories]
+//! personas = true` written in a node that declares `[personas]` and inherits
+//! the feature off, so that its personas are still read.
 
 /// Migration 0 → 1: from the legacy prose headers and pharmakon's French keys to the version-1 header.
 mod v1;
@@ -37,6 +40,7 @@ use similar::TextDiff;
 
 use crate::cli::MigrateArgs;
 use crate::item::{Document, Header, SCHEMA_VERSION};
+use crate::node::features::Feature;
 use crate::tree::{Item, NodePath, Tree};
 
 /// What one migration produced for one file.
@@ -178,7 +182,8 @@ pub fn plan(tree: &Tree, scope: Option<&NodePath>) -> Result<Vec<Entry>> {
 }
 
 /// Plans the `node.toml` of `node`: its `[estimates]` keys renamed by
-/// migration 2 → 3, `None` when nothing changes.
+/// migration 2 → 3, and the personas of its stories switched on when it
+/// declares some; `None` when nothing changes.
 ///
 /// # Errors
 ///
@@ -187,7 +192,23 @@ fn node_file(tree: &Tree, node: &NodePath) -> Result<Option<Entry>> {
     let file = tree.node_dir(node).join(crate::node::FILE);
     let before =
         std::fs::read_to_string(&file).with_context(|| format!("reading {}", file.display()))?;
-    let outcome = v3::estimates(&before);
+    let mut notes = Vec::new();
+    let mut outcome = v3::estimates(&before);
+    if matches!(outcome, Ok(Some(_))) {
+        notes.push("[estimates] keys renamed to the sizes 1 to 8, hours kept".to_owned());
+    }
+    if let Ok(renamed) = &outcome
+        && needs_personas(tree, node)
+    {
+        let text = renamed.as_deref().unwrap_or(&before);
+        outcome = match crate::node::settings::with_feature(text, Feature::StoriesPersonas, true) {
+            Ok(after) => Ok(Some(after)),
+            Err(reason) => Err(vec![reason]),
+        };
+        notes.push(
+            "[features.stories] personas = true: the node declares personas, now read only where the feature is on".to_owned(),
+        );
+    }
     if matches!(outcome, Ok(None)) {
         return Ok(None);
     }
@@ -204,7 +225,7 @@ fn node_file(tree: &Tree, node: &NodePath) -> Result<Option<Entry>> {
         outcome: Outcome::Migrated,
         reasons: Vec::new(),
         inferred: Vec::new(),
-        notes: vec!["[estimates] keys renamed to the sizes 1 to 8, hours kept".to_owned()],
+        notes,
         release: None,
         after: None,
         file,
@@ -214,6 +235,26 @@ fn node_file(tree: &Tree, node: &NodePath) -> Result<Option<Entry>> {
         Ok(after) => Entry { after, ..entry },
         Err(reasons) => entry.needs_human(reasons),
     }))
+}
+
+/// Whether `node` declares personas that would no longer be read: it does
+/// not switch `stories.personas` itself, inherits it off, and no ancestor
+/// that declares personas is switched on by the same migration.
+fn needs_personas(tree: &Tree, node: &NodePath) -> bool {
+    let Some(file) = tree.configs.files.get(node) else {
+        return false;
+    };
+    if file.personas.is_empty() || file.features.get(Feature::StoriesPersonas).is_some() {
+        return false;
+    }
+    if tree.configs.features(node).value(Feature::StoriesPersonas) {
+        return false;
+    }
+    !node
+        .ancestors_from_root()
+        .iter()
+        .filter(|ancestor| *ancestor != node)
+        .any(|ancestor| needs_personas(tree, ancestor))
 }
 
 /// Plans one file: reads its version, then chains the migrations from that
@@ -536,6 +577,58 @@ mod tests {
                 .unwrap()
                 .hours,
             hours
+        );
+        assert!(
+            plan(&tree, None)
+                .unwrap()
+                .iter()
+                .all(|entry| entry.outcome == Outcome::Unchanged)
+        );
+    }
+
+    #[test]
+    fn a_node_declaring_personas_gets_the_feature_once_and_its_descendants_inherit_it() {
+        let repo = Repo::new();
+        let cmc = "# team\n[personas.\"cmc:dev\"]\nname = \"Dev\"\n";
+        repo.write("cmc/node.toml", cmc)
+            .write(
+                "cmc/lib/node.toml",
+                "[personas.\"lib:int\"]\nname = \"Int\"\n",
+            )
+            .write(
+                "cmc/lib/tasks/T001-a.md",
+                "---\nariane: 3\nnode: cmc/lib\nid: T001\ntitle: A\nstatus: todo\n---\n",
+            )
+            .write(
+                "p/node.toml",
+                "[features.stories]\npersonas = false\n\n[personas.\"p:x\"]\nname = \"X\"\n",
+            )
+            .write("q/node.toml", "description = \"q\"\n");
+        let tree = Tree::load(repo.root()).unwrap();
+        let entries = plan(&tree, None).unwrap();
+        let paths: Vec<&str> = entries
+            .iter()
+            .filter(|entry| entry.outcome == Outcome::Migrated)
+            .map(|entry| entry.path.as_str())
+            .collect();
+        assert_eq!(paths, ["tree/cmc/node.toml"]);
+        let entries: Vec<&Entry> = entries
+            .iter()
+            .filter(|entry| entry.outcome == Outcome::Migrated)
+            .collect();
+        assert!(entries[0].notes[0].contains("personas = true"));
+        let _ = run(&tree, &args(true), None).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(repo.root().join("tree/cmc/node.toml")).unwrap(),
+            format!("{cmc}\n[features.stories]\npersonas = true\n")
+        );
+        let tree = Tree::load(repo.root()).unwrap();
+        assert_eq!(
+            tree.configs
+                .effective(&NodePath::new("cmc/lib"))
+                .personas
+                .len(),
+            2
         );
         assert!(
             plan(&tree, None)

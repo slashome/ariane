@@ -276,7 +276,7 @@ mod tests {
         let repo = Repo::new();
         repo.write(
             "cmc/node.toml",
-            "# the team\n[tracker]\nkind = \"monday\"\naccount = \"acme\"\nboard = 1\n\n[personas.\"user:rh\"]\nname = \"RH\" # the HR\n",
+            "# the team\n[tracker]\nkind = \"monday\"\naccount = \"acme\"\nboard = 1\n\n[features.stories]\npersonas = true\n\n[personas.\"user:rh\"]\nname = \"RH\" # the HR\n",
         )
         .write("cmc/lib/stories/S1-a.md", "---\nariane: 3\nnode: cmc/lib\nid: S1\ntitle: A\nstatus: todo\npersonas: [\"user:rh\"]\n---\n# A\n")
         .write("cmc/lib/stories/S2-b.md", "---\nariane: 3\nnode: cmc/lib\nid: S2\ntitle: B\nstatus: todo\n---\n");

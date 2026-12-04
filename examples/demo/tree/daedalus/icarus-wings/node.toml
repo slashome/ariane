@@ -5,6 +5,9 @@ Firmware of the wings: wax, feathers and an altitude sensor. Hosted in `daedalus
 - Rule of the node: nobody flies before the altitude alarm works.
 """
 
+[features.stories]
+personas = true
+
 [personas."wings:pilot"]
 name = "Pilot"
 

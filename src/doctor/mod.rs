@@ -309,9 +309,73 @@ category = "done"
         let repo = Repo::new();
         repo.write(
             "c/node.toml",
-            "[personas.\"cmc:dev\"]\nname = \"Développeur CMC\"\n\n[personas.\"user:rh\"]\nname = \"RH\"\n",
+            "[features.stories]\npersonas = true\n\n[personas.\"cmc:dev\"]\nname = \"Développeur CMC\"\n\n[personas.\"user:rh\"]\nname = \"RH\"\n",
         );
         repo
+    }
+
+    #[test]
+    fn personas_where_the_feature_is_off_are_never_read() {
+        let repo = personas_base();
+        repo.write(
+            "c/web/stories/S1-a.md",
+            &story("personas: [\"cmc:dev\", \"user:ceo\"]\n"),
+        )
+        .write("c/web/node.toml", "[features.stories]\npersonas = false\n");
+        only(&repo, Check::PersonasOff);
+        repo.write(
+            "c/node.toml",
+            "[personas.\"cmc:dev\"]\nname = \"Développeur CMC\"\n",
+        );
+        let tree = Tree::load(repo.root()).unwrap();
+        let findings = diagnose(&tree, None, false);
+        let found: Vec<Check> = findings.iter().map(|finding| finding.check).collect();
+        assert_eq!(
+            found,
+            [Check::UnreadPersonas, Check::PersonasOff],
+            "{findings:?}"
+        );
+        assert!(
+            findings
+                .iter()
+                .all(|finding| finding.severity == Severity::Warning)
+        );
+        assert!(
+            findings[0]
+                .message
+                .contains("`stories.personas` is off (default)"),
+            "{}",
+            findings[0].message
+        );
+    }
+
+    #[test]
+    fn an_item_of_a_kind_switched_off_is_a_warning_unless_archived() {
+        let repo = Repo::new();
+        repo.write("p/node.toml", "[features]\nreflexions = false\n")
+            .write(
+                "p/reflexions/R1-a.md",
+                "---\nariane: 3\nnode: p\nid: R1\ntitle: A\nstatus: open\n---\n",
+            );
+        only(&repo, Check::FeatureOff);
+        let tree = Tree::load(repo.root()).unwrap();
+        let findings = diagnose(&tree, None, false);
+        assert!(
+            findings[0].message.contains("`reflexions` is off (own)"),
+            "{}",
+            findings[0].message
+        );
+        assert!(
+            matches!(&findings[0].remedy, Remedy::Human { resolutions } if resolutions[0].contains("ariane node set p --feature reflexions=on"))
+        );
+        repo.write("p/node.toml", "[features]\nreflexions = true\n");
+        assert_eq!(checks(&repo), vec![]);
+        repo.write("p/node.toml", "[features]\nstories = false\n")
+            .write(
+                "p/archives/stories/S1-a.md",
+                "---\nariane: 3\nnode: p\nid: S1\ntitle: A\nstatus: done\n---\n",
+            );
+        assert_eq!(checks(&repo), vec![]);
     }
 
     fn story(extra: &str) -> String {

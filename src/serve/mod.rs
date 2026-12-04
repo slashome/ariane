@@ -13,8 +13,9 @@
 //! item ([`mod@write`]), the theme and the dashboard pins in the content's
 //! `settings.toml` ([`crate::settings`]), the `[proxy]` table of a node's
 //! `node.toml` ([`crate::proxy::declare`]), its releases
-//! ([`crate::release::declare`]) and its `[estimates]`
-//! ([`crate::estimate::declare`]), the personal `calendar.toml`
+//! ([`crate::release::declare`]), its `[estimates]`
+//! ([`crate::estimate::declare`]), its description and `[features]`
+//! ([`crate::node::settings`]), the personal `calendar.toml`
 //! ([`crate::calendar::write`]), answers or drops a question
 //! ([`crate::question::answer::apply`], ADR-0031), and commits or pushes
 //! only when the owner asks ([`git`]). Writes and git actions
@@ -201,7 +202,7 @@ pub fn router(state: Arc<State>) -> Router {
         .route("/api/pull", post(api::pull))
         .route("/api/discard", post(api::discard))
         .route("/api/diff", get(api::diff))
-        .route("/api/nodes", get(api::nodes))
+        .route("/api/nodes", get(api::nodes).patch(api::change_node))
         .route("/api/schema", get(api::schema))
         .route("/api/doctor", get(api::doctor))
         .route("/api/repo", get(api::repo))
@@ -997,6 +998,82 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
         assert!(!repo.root().join("calendar.toml").exists());
+    }
+
+    #[tokio::test]
+    async fn a_node_s_description_and_features_are_set_and_each_feature_says_where_it_comes_from() {
+        let repo = sample();
+        repo.write("p/c/node.toml", "# kept\n");
+        let (status, body) = send(
+            &repo,
+            "PATCH",
+            "/api/nodes",
+            serde_json::json!({ "node": "p", "features": { "stories.personas": true, "epics": false } }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["features"]["stories.personas"], true);
+        assert_eq!(body["features_from"]["epics"], "p");
+        assert_eq!(body["description"], "The *p* project.");
+        let (status, body) = send(
+            &repo,
+            "PATCH",
+            "/api/nodes",
+            serde_json::json!({ "node": "p/c", "description": "A child.", "features": { "epics": true } }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["description"], "A child.");
+        assert_eq!(body["features"]["epics"], true);
+        assert_eq!(body["features_from"]["epics"], "p/c");
+        assert_eq!(body["features_from"]["stories.personas"], "p");
+        assert_eq!(body["features_from"]["questions"], serde_json::Value::Null);
+        assert!(
+            std::fs::read_to_string(repo.root().join("tree/p/c/node.toml"))
+                .unwrap()
+                .contains("# kept\n")
+        );
+        let (_, nodes, _) = get(&repo, "/api/nodes").await;
+        let child = json(&nodes)
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|node| node["path"] == "p/c")
+            .cloned()
+            .unwrap();
+        assert_eq!(child["features"]["epics"], true);
+        assert_eq!(child["features_from"]["epics"], "p/c");
+        let (status, body) = send(
+            &repo,
+            "PATCH",
+            "/api/nodes",
+            serde_json::json!({ "node": "p/c", "description": null, "features": { "epics": null } }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["description"], serde_json::Value::Null);
+        assert_eq!(body["features_from"]["epics"], "p");
+        for (request, expected) in [
+            (
+                serde_json::json!({ "node": "p", "features": { "tasks": false } }),
+                StatusCode::BAD_REQUEST,
+            ),
+            (
+                serde_json::json!({ "node": "p", "features": { "epics": "on" } }),
+                StatusCode::BAD_REQUEST,
+            ),
+            (
+                serde_json::json!({ "node": "nowhere", "features": { "epics": true } }),
+                StatusCode::UNPROCESSABLE_ENTITY,
+            ),
+            (
+                serde_json::json!({ "node": "p" }),
+                StatusCode::UNPROCESSABLE_ENTITY,
+            ),
+        ] {
+            let (status, body) = send(&repo, "PATCH", "/api/nodes", request).await;
+            assert_eq!(status, expected, "{body}");
+        }
     }
 
     #[tokio::test]

@@ -4,6 +4,10 @@ Talos, the bronze guardian of Crete, built in the workshop. Hosted in `daedalus/
 - One vein of ichor runs from the neck to the ankle, closed by a single bronze nail.
 """
 
+[features]
+epics = false
+stories = false
+
 [fields.alloy]
 type = "enum"
 values = ["bronze", "iron", "gold"]

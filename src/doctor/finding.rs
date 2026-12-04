@@ -143,6 +143,14 @@ pub enum Check {
     UnknownPerson,
     /// A `personas` id declared under no `[personas]` of the node.
     UnknownPersona,
+    /// An item, outside `archives/`, of a kind whose feature is off in its
+    /// node (ADR-0035).
+    FeatureOff,
+    /// `personas` on an item of a node where `stories.personas` is off.
+    PersonasOff,
+    /// A `[personas]` table in a node where `stories.personas` is off: it is
+    /// never read.
+    UnreadPersonas,
     /// A core key meant for other kinds, such as `personas` on a task.
     DiscouragedKey,
     /// `waiting_*` keys left on an item that no longer waits.
