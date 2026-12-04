@@ -9,7 +9,7 @@ Your personal work calendar and the node's shared estimates — the two settings
 
 ## What it shows
 
-- **Personal** (never committed, never shared): the path of your `calendar.toml`, the week grid of blocks that apply to the node chosen in the header, its `focus` and the line that turns the two into a weekly number (`24 h of blocks × 0.7 = 16.8 h of focused work per week`), and its days off, own and global.
+- **Personal** (never committed, never shared): the path of your `calendar.toml`, the week grid of blocks that apply to the node chosen in the header, its `focus` and the line that turns the two into a weekly number (`24 h of blocks × 0.7 = 16.8 h of focused work per week`), its days off, own and global, and the busy slots of every node.
 - When the node has no blocks of its own, a notice names the **carrier** node above it whose hours it shares, with a link to open it and a button to give the node its own blocks instead.
 - **Shared with the team** (`node.toml`, inherited by sub-nodes): the `[estimates]` table — the sizes `1`, `2`, `3`, `5`, `8`, `13` in hours, the `default` size, the `test_ratio` and the `tester` — each value tagged with where it comes from (`own`, `from <node>`, or `default`), and a summary of the node's releases in delivery order, linking to the Releases board.
 - Any problem already in `calendar.toml` (an overlap, a bad value) is listed at the top, so it can be fixed before it is read as an error again.
@@ -20,6 +20,7 @@ Your personal work calendar and the node's shared estimates — the two settings
 - Set `focus` with the slider or the number field, from just above 0 to 1.
 - Give the node its own blocks, detaching it from its carrier, or drop them to share the carrier's hours again.
 - Add or remove days off, a single date or a range, global to every node or scoped to this one.
+- Add, edit or remove **busy slots**: evenings or hours taken every week, or one week in several from a start date (boxing on Tuesday and Thursday, a class one Friday in two). They apply to every node; the forecast works around them on the dates they fall on, and the weekly line takes them off on average (`9 h of blocks − 1.5 h busy on average × 1 = 7.5 h of focused work per week`). A slot repeating less than weekly needs its start date before **Save** is allowed.
 - Change the time zone every block is written in.
 - A save bar appears once something changes: **Save** is blocked, with the reason, while two blocks of different nodes still share time, until the overlap is gone; **Discard** drops the draft.
 - Edit any estimates value inline — a size's hours, the `default` size, `test_ratio`, `tester` — written at once to this node's own table; the ↺ button next to a value you set removes it so the node inherits it again.
@@ -41,6 +42,7 @@ ariane calendar hermes/express
 ariane calendar edit
 ariane calendar set hermes --blocks "mon-wed 09:00-17:00; sat 10:00-13:00" --focus 0.7
 ariane calendar set --days-off "2026-12-24..2027-01-02"
+ariane calendar set --busy "tue,thu 19:00-22:00 Boxing; fri 19:00-22:00 every 2 since 2026-12-11 Choirsophy"
 ariane estimates hermes/express
 ariane estimates set daedalus/icarus-wings L 30
 ariane estimates unset daedalus/icarus-wings L
@@ -53,4 +55,4 @@ ariane estimates unset daedalus/icarus-wings L
 - [Gantt](gantt.md) — the forecast these settings produce, on a timeline.
 - [Releases](releases.md) — order, parking, target, closed and `depends_on`, planned on a board.
 - [`SPEC.md` §2](../../SPEC.md#2-work-calendar) (calendar) and [§3](../../SPEC.md#3-forecast) (forecast); §1.5 for estimates and releases.
-- [ADR-0023](../adr/0023-plan-by-releases-declared-in-order-per-node.md), [ADR-0025](../adr/0025-estimate-in-hours-of-focused-work-per-node.md), [ADR-0026](../adr/0026-keep-the-work-calendar-personal.md), [ADR-0028](../adr/0028-compute-the-forecast-in-one-place.md), [ADR-0029](../adr/0029-close-a-release-in-node-toml-and-give-its-changelog.md), [ADR-0030](../adr/0030-let-a-release-depend-on-releases-of-other-nodes.md).
+- [ADR-0023](../adr/0023-plan-by-releases-declared-in-order-per-node.md), [ADR-0025](../adr/0025-estimate-in-hours-of-focused-work-per-node.md), [ADR-0026](../adr/0026-keep-the-work-calendar-personal.md), [ADR-0028](../adr/0028-compute-the-forecast-in-one-place.md), [ADR-0029](../adr/0029-close-a-release-in-node-toml-and-give-its-changelog.md), [ADR-0030](../adr/0030-let-a-release-depend-on-releases-of-other-nodes.md), [ADR-0034](../adr/0034-take-recurring-busy-slots-out-of-the-work-calendar.md).
