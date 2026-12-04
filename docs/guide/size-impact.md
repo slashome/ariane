@@ -1,6 +1,6 @@
 # Size × impact
 
-A matrix of a node's tasks by size and impact, to see what is cheap and worth it.
+A matrix of a node's epics, and of the work outside any epic, by hours and impact, to see what is cheap and worth it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../images/size-impact-dark.webp">
@@ -9,20 +9,21 @@ A matrix of a node's tasks by size and impact, to see what is cheap and worth it
 
 ## What it shows
 
-- Columns `XS` to `XL`, each with its hours when the scoped tasks share one node's pricing; rows `high`, `medium`, `low` impact.
-- One card per task placed in its size × impact cell. The cells for small, high-impact work (quick wins) are highlighted.
-- An **Unestimated** tray below, for tasks still missing a size or an impact.
-- An **Include done and dropped** toggle, off by default, and the search field with its count.
+- One card per **unit**: every epic, every story without epic, every task without story. A task under a story counts through its story, a story under an epic through its epic; their own impact is not read here.
+- Columns by the hours left of each unit's estimate — the sum of its stories for an epic, of its tasks for a story — in weeks of the node's work calendar: `≤ 1 week`, `≤ 2 weeks`, `≤ 1 month`, `≤ 1 quarter`, `more`. A week is the focused hours per week of the node's calendar blocks, or 40 h without a calendar; each header shows its bound in hours when the units shown share one calendar.
+- Rows `high`, `medium`, `low` impact. The cells of high impact in the two smallest columns (quick wins) are highlighted.
+- A **Without impact** tray below, for the units that have no impact yet.
+- An **Include done and dropped** toggle, off by default, which also places each unit by all its hours rather than the hours left; and the search field with its count.
 
 ## What you can do
 
-- Drag a task from the Unestimated tray, or from one cell, into another cell to set its size and impact at once.
-- Toggle **Include done and dropped** to see finished and abandoned work placed too.
+- Drag a unit from the tray, or from one cell, into another row to set its impact. The column follows the estimate: to move a unit across, change its size (the item's editors, the [Backlog](backlog.md), the [Gantt](gantt.md)) or split it.
+- Toggle **Include done and dropped** to see finished and abandoned units placed too.
 - Search the same way as the task list, and scope the matrix to one node from the node picker.
 
 ## From the command line
 
-What a size costs on a node — the hours the column headers show — is read and set with `ariane estimates`:
+What a size costs on a node — the hours an estimate adds up — is read and set with `ariane estimates`, and the week a column counts in comes from `ariane calendar <node>` (its focused hours per week):
 
 ```sh
 ariane demo
@@ -41,11 +42,12 @@ ariane estimates --repo <path> daedalus/talos
 ariane estimates set --repo <path> daedalus/talos 1 3
 ```
 
-Placing a task in a cell — its own `size` and `impact` — has no dedicated command: edit the task's header, by hand or through the interface; `ariane tasks --json` reads the result back.
+Setting a unit's `impact`, or a `size`, has no dedicated command: edit the item's header, by hand or through the interface; `ariane tasks --json` reads the result back, with each item's computed `estimate`.
 
 ## See also
 
-- [Task list](task-list.md), [Kanban](kanban.md), [Backlog](backlog.md) — the other views of the same tasks.
-- [Roadmap settings](roadmap-settings.md) — the work calendar and the sizes this matrix prices in hours.
-- [SPEC.md §1.3](../../SPEC.md) — the `size` and `impact` keys.
+- [Task list](task-list.md), [Kanban](kanban.md), [Backlog](backlog.md), [Epics](epics.md) — the other views of the same work.
+- [Roadmap settings](roadmap-settings.md) — the work calendar that sets a week, and what each size costs in hours.
+- [SPEC.md §1.3, §4](../../SPEC.md) — the `size` and `impact` keys, and the rule of this matrix.
 - [ADR-0025](../adr/0025-estimate-in-hours-of-focused-work-per-node.md) — estimating in hours of focused work per node.
+- [ADR-0033](../adr/0033-size-in-fibonacci-points-and-place-epics-on-the-matrix.md) — sizes in Fibonacci points, and this matrix of epics and loose work.

@@ -49,6 +49,8 @@ Two constraints are already settled elsewhere. ADR-0005 puts the CLI in Rust, as
 - **Kanban**, one column per status of the node's workflow (ADR-0008); on a multi-node view, one column per status category.
 - **Size × impact matrix**, sizes XS–XL by impact low/medium/high, for tasks and stories.
 
+> **Amended 2026-12-04: the matrix places epics and the work outside any epic** ([ADR-0033](0033-size-in-fibonacci-points-and-place-epics-on-the-matrix.md)). Its columns are no longer sizes but the hours of each unit's estimate, in weeks of the node's calendar (≤ 1 week, ≤ 2 weeks, ≤ 1 month, ≤ 1 quarter, more); it places epics, stories without epic and tasks without story, and dragging sets the impact only. The dashboard's quick wins are the high-impact units of its two smallest columns.
+
 > **Amended 2026-10-23.** Pins and their order, and the interface's theme, live in `settings.toml` at the root of the content repository, not in `config.toml`, which is versioned nowhere ([ADR-0013](0013-define-the-configuration-schema-in-code.md), amended). The interface's git actions cover `settings.toml` next to `tree/`.
 
 **Permanent availability.**
