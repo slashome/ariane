@@ -315,6 +315,17 @@ export interface DaysOff {
   to: string
 }
 
+export interface CalendarBusy {
+  days: string
+  weekdays: string[]
+  from: string
+  to: string
+  label: string | null
+  every: number
+  since: string | null
+  hours: number
+}
+
 export interface NodeCalendar {
   focus: number
   blocks: CalendarBlock[]
@@ -325,6 +336,7 @@ export interface Calendar {
   version: number
   timezone: string
   days_off: DaysOff[]
+  busy: CalendarBusy[]
   nodes: Record<string, NodeCalendar>
 }
 
@@ -352,6 +364,15 @@ export interface BlockSpec {
   to: string
 }
 
+export interface BusySpec {
+  days: string
+  from: string
+  to: string
+  label?: string
+  every?: number
+  since?: string
+}
+
 export interface NodeCalendarChange {
   node: string
   blocks?: BlockSpec[]
@@ -362,6 +383,7 @@ export interface NodeCalendarChange {
 export interface GlobalCalendarChange {
   timezone?: string
   days_off?: string[]
+  busy?: BusySpec[]
 }
 
 export type CalendarChange = NodeCalendarChange | GlobalCalendarChange

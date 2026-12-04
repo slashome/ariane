@@ -185,6 +185,8 @@ export function formatHours(hours: number): string {
   return String(Math.round(hours * 100) / 100)
 }
 
-export function focusSummary(hours: number, focus: number): string {
-  return `${formatHours(hours)} h of blocks × ${formatHours(focus)} = ${formatHours(hours * focus)} h of focused work per week`
+export function focusSummary(hours: number, focus: number, busy = 0): string {
+  const taken = busy > 0 ? ` − ${formatHours(busy)} h busy on average` : ''
+  const focused = Math.max(0, hours - busy) * focus
+  return `${formatHours(hours)} h of blocks${taken} × ${formatHours(focus)} = ${formatHours(focused)} h of focused work per week`
 }

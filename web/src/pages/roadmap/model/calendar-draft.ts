@@ -1,4 +1,5 @@
 import type { Calendar, CalendarChange, CalendarProblem, DaysOff, GlobalCalendarChange, NodeCalendarChange } from '@/shared/api'
+import { fromCalendarBusy, sameBusy, toBusySpec, type BusySlot } from './busy'
 import { fromCalendarBlock, toBlockSpec, type Block, type NodeBlocks } from './week-grid'
 
 export interface NodeDraft {
@@ -10,6 +11,7 @@ export interface NodeDraft {
 export interface CalendarDraft {
   timezone: string
   daysOff: string[]
+  busy: BusySlot[]
   node: NodeDraft | null
 }
 
@@ -48,6 +50,7 @@ export function savedDraft(calendar: Calendar, node: string | null): CalendarDra
   return {
     timezone: calendar.timezone,
     daysOff: calendar.days_off.map(formatDayOff),
+    busy: calendar.busy.map(fromCalendarBusy),
     node:
       table === undefined
         ? null
@@ -99,7 +102,12 @@ function sameNode(first: NodeDraft | null, second: NodeDraft | null): boolean {
 }
 
 export function sameDraft(first: CalendarDraft, second: CalendarDraft): boolean {
-  return first.timezone === second.timezone && sameList(first.daysOff, second.daysOff) && sameNode(first.node, second.node)
+  return (
+    first.timezone === second.timezone &&
+    sameList(first.daysOff, second.daysOff) &&
+    sameList(first.busy, second.busy, sameBusy) &&
+    sameNode(first.node, second.node)
+  )
 }
 
 export function requestsFor(saved: CalendarDraft, draft: CalendarDraft, node: string | null): CalendarRequest[] {
@@ -130,6 +138,9 @@ export function requestsFor(saved: CalendarDraft, draft: CalendarDraft, node: st
   }
   if (!sameList(saved.daysOff, draft.daysOff)) {
     globals.days_off = draft.daysOff
+  }
+  if (!sameList(saved.busy, draft.busy, sameBusy)) {
+    globals.busy = draft.busy.map(toBusySpec)
   }
   if (Object.keys(globals).length > 0) {
     requests.push({ kind: 'change', change: globals })

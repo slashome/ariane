@@ -6,6 +6,7 @@ const calendar: Calendar = {
   version: 1,
   timezone: 'Europe/Paris',
   days_off: [{ from: '2026-12-24', to: '2027-01-02' }],
+  busy: [{ days: 'fri', weekdays: ['fri'], from: '19:00', to: '22:00', label: 'Philo', every: 2, since: '2026-12-11', hours: 1.5 }],
   nodes: {
     cmc: {
       focus: 0.6,
@@ -25,6 +26,7 @@ describe('the saved calendar', () => {
     expect(savedDraft(calendar, 'slashome/pharmakon')).toEqual({
       timezone: 'Europe/Paris',
       daysOff: ['2026-12-24..2027-01-02'],
+      busy: [{ days: ['fri'], from: 1140, to: 1320, label: 'Philo', every: 2, since: '2026-12-11' }],
       node: { blocks: [{ days: ['tue', 'thu'], from: 1200, to: 1380 }], focus: 1, daysOff: ['2026-08-03'] },
     })
     expect(savedDraft(calendar, 'cmc/cmc-lib').node).toBeNull()
@@ -81,6 +83,24 @@ describe('the requests of a save', () => {
     expect(requestsFor(lib, draft, 'cmc/cmc-lib')).toEqual([
       { kind: 'change', change: { node: 'cmc/cmc-lib', blocks: [{ days: 'sat', from: '10:00', to: '12:00' }] } },
     ])
+  })
+
+  it('sends the busy slots of every node as a whole when one changes', () => {
+    const boxe = { days: ['tue' as const, 'thu' as const], from: 1140, to: 1320, label: ' Boxe ', every: 1, since: '' }
+    const draft = { ...saved, busy: [...saved.busy, boxe] }
+    expect(sameDraft(saved, draft)).toBe(false)
+    expect(requestsFor(saved, draft, 'slashome/pharmakon')).toEqual([
+      {
+        kind: 'change',
+        change: {
+          busy: [
+            { days: 'fri', from: '19:00', to: '22:00', label: 'Philo', every: 2, since: '2026-12-11' },
+            { days: 'tue,thu', from: '19:00', to: '22:00', label: 'Boxe' },
+          ],
+        },
+      },
+    ])
+    expect(requestsFor(saved, { ...saved, busy: [] }, null)).toEqual([{ kind: 'change', change: { busy: [] } }])
   })
 
   it('treats an empty own table as no table', () => {

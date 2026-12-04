@@ -21,8 +21,10 @@ import {
   type NodeDraft,
   type Refused,
 } from '../model/calendar-draft'
+import { busyBlocker, busyHours } from '../model/busy'
 import { describeOverlap, focusSummary, fromCalendarBlock, overlapsOf, saveBlocker, weeklyHours, type Block, type NodeBlocks } from '../model/week-grid'
 import { BlockList } from './block-list'
+import { BusyList } from './busy-list'
 import { DaysOffList } from './days-off-list'
 import { WeekGrid } from './week-grid'
 
@@ -231,7 +233,9 @@ function NodeHours({
   const blocks = own?.blocks ?? []
   const overlaps = overlapsOf(blocks, others)
   const overlapping = new Set(overlaps.flatMap((overlap) => (overlap.other === null ? [overlap.block, overlap.otherBlock] : [overlap.block])))
-  const hours = own !== null || inheritedFrom === null ? weeklyHours(blocks) : weeklyHours(carrierBlocks(calendar, inheritedFrom))
+  const counted = own !== null || inheritedFrom === null ? blocks : carrierBlocks(calendar, inheritedFrom)
+  const hours = weeklyHours(counted)
+  const busy = busyHours(counted, draft.busy)
   const carrierTable = inheritedFrom === null ? undefined : calendar.nodes[inheritedFrom]
   const focus = own?.focus ?? carrierTable?.focus ?? defaultFocus
   const change = (next: Partial<NodeDraft>) => onNode({ ...(own ?? emptyNode), ...next })
@@ -274,7 +278,7 @@ function NodeHours({
         </p>
       )}
       <p className="font-mono text-xs text-muted-foreground" data-testid="focus-summary">
-        {focusSummary(hours, focus)}
+        {focusSummary(hours, focus, busy)}
       </p>
       <DaysOffList
         label={`Days off of ${displayNode(own === null && inheritedFrom !== null ? inheritedFrom : node)}`}
@@ -295,7 +299,7 @@ function CalendarEditor({ overview, calendar, node }: { overview: CalendarOvervi
   const current = draft ?? saved
   const dirty = draft !== null && !sameDraft(saved, draft)
   const others = useMemo(() => otherBlocks(calendar, node), [calendar, node])
-  const blocker = node === null ? null : saveBlocker(current.node?.blocks ?? [], others)
+  const blocker = busyBlocker(current.busy) ?? (node === null ? null : saveBlocker(current.node?.blocks ?? [], others))
 
   const forgetRefusal = () => {
     setRefused(null)
@@ -337,6 +341,7 @@ function CalendarEditor({ overview, calendar, node }: { overview: CalendarOvervi
           <span className="text-xs text-muted-foreground">Every block is written in it.</span>
         </div>
         <DaysOffList label="Days off of every node" days={current.daysOff} editable onChange={(daysOff) => edit({ ...current, daysOff })} />
+        <BusyList slots={current.busy} onChange={(busy) => edit({ ...current, busy })} />
       </div>
       {dirty && <SaveBar pending={save.isPending} blocker={blocker} refusal={refusal} onSave={submit} onDiscard={discard} />}
     </div>
