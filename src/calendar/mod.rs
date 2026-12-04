@@ -360,7 +360,7 @@ impl Busy {
         (week - anchor).rem_euclid(every) == 0
     }
 
-    /// `tue,thu 19:00–22:00 every 2 weeks since 2026-12-11 (Choir)`.
+    /// `tue,thu 19:00–22:00 every 2 weeks since 2026-12-11 · Choir`.
     pub fn describe(&self) -> String {
         let mut text = format!("{} {}–{}", self.days, self.from, self.to);
         if self.every > 1 {
@@ -374,7 +374,7 @@ impl Busy {
             .as_deref()
             .filter(|label| !label.trim().is_empty())
         {
-            text.push_str(&format!(" ({label})"));
+            text.push_str(&format!(" · {label}"));
         }
         text
     }
@@ -1724,7 +1724,7 @@ blocks = [
         assert_eq!(choir.hours, 1.5);
         assert_eq!(
             choir.describe(),
-            "fri 19:00–22:00 every 2 weeks since 2026-12-11 (Choir)"
+            "fri 19:00–22:00 every 2 weeks since 2026-12-11 · Choir"
         );
     }
 
@@ -1849,11 +1849,11 @@ blocks = [
         let calendar = evenings("{ days = \"fri\", from = \"18:00\", to = \"23:00\" }");
         let text = describe(&resolve(&calendar, &NodePath::new("a")));
         assert!(
-            text.contains("busy        tue,thu 19:00–22:00 (Lyre) (every node)"),
+            text.contains("busy        tue,thu 19:00–22:00 · Lyre (every node)"),
             "{text}"
         );
         assert!(
-            text.contains("fri 19:00–22:00 every 2 weeks since 2026-12-11 (Choir)"),
+            text.contains("fri 19:00–22:00 every 2 weeks since 2026-12-11 · Choir"),
             "{text}"
         );
         assert!(
