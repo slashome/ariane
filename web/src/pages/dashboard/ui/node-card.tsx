@@ -69,7 +69,7 @@ export function NodeCard({
       )}
       <CategoryBar counts={stats.counts} labels={labels} />
       <div className="grid grid-cols-2 gap-3">
-        <Section title="Quick wins" items={stats.quickWins} empty="None — size 1 or 2 × impact high" />
+        <Section title="Quick wins" items={stats.quickWins} empty="None — an epic or work outside any epic, high impact, within two weeks of work" />
         <Section title="Blockers" items={stats.blockers} empty="Nothing blocked" />
       </div>
     </article>

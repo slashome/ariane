@@ -1,57 +1,71 @@
-import { enumValues, sizeValues } from '@/entities/schema'
-import { isClosed, isWorkItem } from '@/entities/item'
-import { hoursOfSize, isSize, type Item, type NodeSummary, type Pricing, type Schema, type Size } from '@/shared/api'
+import { isClosed, isMatrixUnit, isQuickWinCell, matrixColumn } from '@/entities/item'
+import { findNode } from '@/entities/node'
+import { enumValues } from '@/entities/schema'
+import type { Item, MatrixColumn, MatrixColumns, NodeSummary, Schema } from '@/shared/api'
 
 export interface Matrix {
-  sizes: Size[]
+  columns: MatrixColumn[]
+  shared: MatrixColumns | null
+  quickWinColumns: number
   impacts: string[]
   cells: Map<string, Item[]>
   unestimated: Item[]
 }
 
-export function cellId(impact: string, size: number): string {
-  return `cell:${impact}:${size}`
+export function cellId(impact: string, column: number): string {
+  return `cell:${impact}:${column}`
 }
 
-export function parseCellId(id: string): { impact: string; size: Size } | null {
+export function parseCellId(id: string): { impact: string; column: number } | null {
   const [prefix, impact, raw] = id.split(':')
-  const size = Number(raw)
-  return prefix === 'cell' && impact && isSize(size) ? { impact, size } : null
+  const column = Number(raw)
+  return prefix === 'cell' && impact && raw !== '' && Number.isInteger(column) ? { impact, column } : null
 }
 
-export function isQuickWin(matrix: Pick<Matrix, 'sizes' | 'impacts'>, impact: string, size: Size): boolean {
-  return matrix.sizes.slice(0, 2).includes(size) && matrix.impacts[0] === impact
+export function columnsOf(nodes: NodeSummary[], path: string): MatrixColumns | undefined {
+  return findNode(nodes, path)?.matrix
 }
 
-export function sharedPricing(nodes: NodeSummary[], items: Item[]): Pricing | null {
+export function sharedColumns(nodes: NodeSummary[], items: Item[]): MatrixColumns | null {
   const paths = new Set(items.map((item) => item.node))
-  const pricings = nodes.filter((node) => paths.has(node.path)).map((node) => node.estimates)
-  const [first] = pricings
-  if (!first || pricings.some((pricing) => !pricing || JSON.stringify(pricing) !== JSON.stringify(first))) {
+  const all = nodes.filter((node) => paths.has(node.path)).map((node) => node.matrix)
+  const [first] = all
+  if (!first || all.some((columns) => !columns || JSON.stringify(columns.columns) !== JSON.stringify(first.columns))) {
     return null
   }
   return first
 }
 
-export function sizeHours(pricing: Pricing | null, size: Size): number | null {
-  return pricing === null ? null : hoursOfSize(pricing, size)
+export function isQuickWin(matrix: Pick<Matrix, 'impacts' | 'quickWinColumns'>, impact: string, column: number): boolean {
+  return matrix.impacts[0] === impact && isQuickWinCell(impact, column, matrix.quickWinColumns)
 }
 
-export function placeItems(items: Item[], schema: Schema | undefined, includeClosed: boolean): Matrix {
-  const sizes = sizeValues(schema)
+function headerColumns(nodes: NodeSummary[], shared: MatrixColumns | null): MatrixColumn[] {
+  if (shared) {
+    return shared.columns
+  }
+  const any = nodes.find((node) => node.matrix)?.matrix
+  return (any?.columns ?? []).map((column) => ({ ...column, hours: null }))
+}
+
+export function placeItems(items: Item[], nodes: NodeSummary[], schema: Schema | undefined, includeClosed: boolean): Matrix {
   const impacts = [...enumValues(schema, 'impact')].reverse()
+  const units = items.filter((item) => isMatrixUnit(item) && (includeClosed || !isClosed(item.category)))
+  const shared = sharedColumns(nodes, units)
   const cells = new Map<string, Item[]>()
   const unestimated: Item[] = []
-  for (const item of items) {
-    if (item.archived || !isWorkItem(item) || (!includeClosed && isClosed(item.category))) {
+  for (const item of units) {
+    const column = matrixColumn(item, columnsOf(nodes, item.node), includeClosed)
+    if (column === null) {
       continue
     }
-    if (isSize(item.size) && item.impact !== null && sizes.includes(item.size) && impacts.includes(item.impact)) {
-      const id = cellId(item.impact, item.size)
+    if (item.impact !== null && impacts.includes(item.impact)) {
+      const id = cellId(item.impact, column)
       cells.set(id, [...(cells.get(id) ?? []), item])
     } else {
       unestimated.push(item)
     }
   }
-  return { sizes, impacts, cells, unestimated }
+  const quickWinColumns = nodes.find((node) => node.matrix)?.matrix?.quick_win_columns ?? 0
+  return { columns: headerColumns(nodes, shared), shared, quickWinColumns, impacts, cells, unestimated }
 }

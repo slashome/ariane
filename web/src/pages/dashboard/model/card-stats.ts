@@ -1,4 +1,5 @@
-import { categoryOrder, isClosed, sortByManualOrder } from '@/entities/item'
+import { categoryOrder, isQuickWin, sortByManualOrder } from '@/entities/item'
+import { findNode } from '@/entities/node'
 import type { Category, Item, NodeSummary } from '@/shared/api'
 import { isWithinNode } from '@/shared/lib'
 
@@ -10,7 +11,6 @@ export interface CardStats {
   lastChange: string | null
 }
 
-const smallSizes = [1, 2]
 const inManualOrder = (items: Item[]) => sortByManualOrder(items, (item) => item)
 
 export function cardStats(items: Item[], nodes: NodeSummary[], path: string): CardStats {
@@ -21,12 +21,7 @@ export function cardStats(items: Item[], nodes: NodeSummary[], path: string): Ca
       counts[item.category] += 1
     }
   }
-  const quickWins = inManualOrder(
-    live.filter(
-      (item) =>
-        item.size !== null && smallSizes.includes(item.size) && item.impact === 'high' && !isClosed(item.category),
-    ),
-  ).slice(0, 3)
+  const quickWins = inManualOrder(live.filter((item) => isQuickWin(item, findNode(nodes, item.node)?.matrix))).slice(0, 3)
   const blockers = inManualOrder(live.filter((item) => item.category === 'blocked')).slice(0, 3)
   const lastChange =
     nodes

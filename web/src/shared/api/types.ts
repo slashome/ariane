@@ -386,6 +386,20 @@ export interface NodeSummary {
   tracker_from?: string | null
   tracker?: Tracker | null
   last_change?: string | null
+  matrix?: MatrixColumns
+}
+
+export interface MatrixColumn {
+  label: string
+  weeks: number | null
+  hours: number | null
+}
+
+export interface MatrixColumns {
+  carrier: string | null
+  week_hours: number
+  quick_win_columns: number
+  columns: MatrixColumn[]
 }
 
 export interface SchemaKey {
