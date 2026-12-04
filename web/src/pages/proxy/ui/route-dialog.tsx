@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { useNodes } from '@/entities/node'
+import { NodePicker, useNodes } from '@/entities/node'
 import type { ProxyReport, ProxyRoute } from '@/shared/api'
 import { displayNode } from '@/shared/lib'
-import { Button, Dialog, Input, NativeSelect } from '@/shared/ui'
+import { Button, Dialog, Input } from '@/shared/ui'
 import { useSetRoute } from '../api/use-route-edits'
 import { needsSetup, parsePort, routeProblem, suggestHost } from '../model/route-form'
 
@@ -72,23 +72,14 @@ export function RouteDialog({
           submit()
         }}
       >
-        <label className="space-y-1 text-sm">
-          <span className="font-medium">Node</span>
+        <div className="space-y-1 text-sm">
+          <span className="block font-medium">Node</span>
           {route === null ? (
-            <NativeSelect className="w-full font-mono" value={node ?? ''} onChange={(event) => setNode(event.target.value === '' ? null : event.target.value)}>
-              <option value="" disabled>
-                Choose a node…
-              </option>
-              {nodes.map((entry) => (
-                <option key={entry.path} value={entry.path}>
-                  {displayNode(entry.path)}
-                </option>
-              ))}
-            </NativeSelect>
+            <NodePicker label="Node" nodes={nodes} value={node} onChange={setNode} className="w-full" />
           ) : (
             <span className="block font-mono text-sm">{displayNode(route.node ?? '')}</span>
           )}
-        </label>
+        </div>
         <label className="space-y-1 text-sm">
           <span className="font-medium">Host</span>
           <Input

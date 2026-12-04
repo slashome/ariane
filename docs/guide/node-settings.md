@@ -9,7 +9,7 @@ Settings › Node: everything a node declares in its `node.toml` and inherits fr
 
 ## What it shows
 
-- A **node picker**, bound to the node chosen in the header (`?node=`), and the path of the node's `node.toml`. Without a node, the page asks for one; the gear of a card on the [Dashboard](dashboard.md) opens it on that card's node.
+- A **node picker**, the same foldable tree as the [header's](README.md#the-node-picker), bound to the node chosen there (`?node=`), and the path of the node's `node.toml`. Without a node, the page asks for one; the gear of a card on the [Dashboard](dashboard.md) opens it on that card's node.
 - One tab per part of the file, `?tab=` naming the one open:
   - **General**: the node's **description**, in Markdown, never inherited; the **Features** table — `epics`, `stories`, `stories.personas`, `questions`, `reflexions`, `ressources` — each with its own setting (on, off or inherit), the result, and where it comes from (`own`, `from <node>`, `from the home node`, or `default`); and an **Inherited** summary: where the node takes its workflow, releases, sizes, tracker, people and, where they are on, personas from.
   - **Sizes**: the `[estimates]` table — the sizes `1`, `2`, `3`, `5`, `8`, `13` in hours, the `default` size, the `test_ratio` and the `tester` — each value tagged with where it comes from.

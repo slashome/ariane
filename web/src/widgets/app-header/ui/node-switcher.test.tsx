@@ -21,8 +21,8 @@ const items = [
 ]
 
 async function readNodeSelectOptions(): Promise<string[]> {
-  await userEvent.click(screen.getByRole('combobox', { name: 'Node' }))
-  const labels = (await screen.findAllByRole('option')).map((option) => option.textContent ?? '')
+  await userEvent.click(screen.getByRole('button', { name: 'Node' }))
+  const labels = (await screen.findAllByRole('treeitem')).map((option) => option.textContent ?? '')
   await userEvent.keyboard('{Escape}')
   return labels
 }
@@ -81,8 +81,8 @@ describe('NodeSwitcher', () => {
     expect(withSubNodes).toContain('cmc (3)')
     expect(withSubNodes).toContain('(home) (4)')
     expect(localStorage.getItem('ariane.scope.descendants')).toBe('1')
-    await userEvent.click(screen.getByRole('combobox', { name: 'Node' }))
-    await userEvent.click(await screen.findByRole('option', { name: 'All nodes' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Node' }))
+    await userEvent.click(await screen.findByRole('treeitem', { name: 'All nodes' }))
     expect(screen.queryByRole('switch', { name: 'Include the sub-nodes' })).not.toBeInTheDocument()
   })
 })

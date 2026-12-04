@@ -83,7 +83,10 @@ describe('the node settings', () => {
   it('asks for a node, and the picker scopes the page to it', async () => {
     const { router } = renderAt('/settings/node')
     expect(await screen.findByText('No node chosen')).toBeInTheDocument()
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Node' }), 'cmc/cmc-lib')
+    expect(screen.getByRole('button', { name: 'Node' })).toHaveTextContent('Choose a node…')
+    await userEvent.click(screen.getByRole('button', { name: 'Node' }))
+    expect(screen.queryByRole('treeitem', { name: 'All nodes' })).not.toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('treeitem', { name: 'cmc/cmc-lib' }))
     expect(new URLSearchParams(router.state.location.search).get('node')).toBe('cmc/cmc-lib')
   })
 
