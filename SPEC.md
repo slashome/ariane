@@ -441,7 +441,7 @@ category = "dropped"
 
 ## 2. Work calendar
 
-Decided in [ADR-0026](docs/adr/0026-keep-the-work-calendar-personal.md). The calendar says when the owner works on what; it turns hours of focused work (§1.5) into dates.
+Decided in [ADR-0026](docs/adr/0026-keep-the-work-calendar-personal.md), busy slots in [ADR-0034](docs/adr/0034-take-recurring-busy-slots-out-of-the-work-calendar.md). The calendar says when the owner works on what; it turns hours of focused work (§1.5) into dates.
 
 ### 2.1 Location
 
@@ -453,6 +453,10 @@ The calendar is `calendar.toml`, at the root of the owner's **personal** content
 version = 1
 timezone = "Europe/Paris"
 days_off = ["2026-12-24..2027-01-02"]
+busy = [
+  { days = "tue,thu", from = "19:00", to = "22:00", label = "Boxing" },
+  { days = "fri", from = "19:00", to = "22:00", every = 2, since = "2026-12-11", label = "Philosophy" },
+]
 
 [node."cmc"]
 focus = 0.6
@@ -472,6 +476,11 @@ blocks = [
 | `version` | integer | MUST | `1`. Changed only by `ariane migrate`. |
 | `timezone` | string | MUST | An IANA time zone, such as `Europe/Paris`. Every block is written in it. |
 | `days_off` | list of strings | MAY | Days off of every node: dates `YYYY-MM-DD` and inclusive ranges `YYYY-MM-DD..YYYY-MM-DD`, the first day not after the last. |
+| `busy` | list of tables | MAY | Recurring busy slots of every node: the time a slot shares with any block, on a date it applies, is not worked. |
+| `busy[].days`, `busy[].from`, `busy[].to` | string | MUST | Written as the `days`, `from` and `to` of a block; a slot never crosses midnight. |
+| `busy[].label` | string | MAY | What the slot is, free text. |
+| `busy[].every` | integer | MAY | The slot applies one week in `every`, `1` or more. Default `1`. |
+| `busy[].since` | string | MAY, MUST when `every` > 1 | `YYYY-MM-DD`: the slot applies from that date on, in the weeks whose distance to the week of `since` is a multiple of `every`. Weeks start on Monday and are counted on civil dates in `timezone`. |
 | `node."<path>"` | table | MAY | One per node with hours of its own; `<path>` SHOULD be a node of the tree, quoted. |
 | `node."<path>".focus` | number | MAY | The share of the blocks that is focused work, above `0` and at most `1`. Default `1`. |
 | `node."<path>".blocks` | list of tables | MAY | The node's weekly blocks of work. |
@@ -480,13 +489,13 @@ blocks = [
 | `node."<path>".blocks[].to` | string | MUST | `HH:MM` after `from`, `24:00` at the latest. A block never crosses midnight: one that does is written as two. |
 | `node."<path>".days_off` | list of strings | MAY | Days off of this node only, written as the global `days_off`. |
 
-No other key is allowed. Writing the file keeps its comments and layout: `ariane calendar edit` saves the text exactly as the owner wrote it, and `ariane calendar set|unset` (§2.5) change only the keys they name.
+No other key is allowed. Adding `busy` did not change `version`: the key is optional and every earlier file keeps its meaning (ADR-0034). Writing the file keeps its comments and layout: `ariane calendar edit` saves the text exactly as the owner wrote it, and `ariane calendar set|unset` (§2.5) change only the keys they name.
 
 ### 2.3 Resolution
 
-A node works on the blocks of the nearest node, itself or an ancestor, whose table has blocks: the **carrier**. Its descendants share the carrier's hours, its `focus` and its `days_off`, and the forecast runs on the carrier over every task below it ([ADR-0028](docs/adr/0028-compute-the-forecast-in-one-place.md)). A node with no carrier has no dates. The hours a carrier has per week are the sum of its blocks' lengths times their days, and its **focused hours** are those times `focus`.
+A node works on the blocks of the nearest node, itself or an ancestor, whose table has blocks: the **carrier**. Its descendants share the carrier's hours, its `focus` and its `days_off`, and the forecast runs on the carrier over every task below it ([ADR-0028](docs/adr/0028-compute-the-forecast-in-one-place.md)). A node with no carrier has no dates. The hours a carrier has per week are the sum of its blocks' lengths times their days, less the time the busy slots take out of them **on average over their recurrence** (a slot every two weeks covering three hours of blocks takes 1.5 h a week; a minute two slots cover counts once), and its **focused hours** are those times `focus`. The forecast does not average: it takes each slot out of the blocks of the dates it applies to (§3.4).
 
-`ariane calendar [node]` prints the blocks, focus and days off that apply to a node, the carrier when they are inherited, and the hours per week; without a node, those of the current directory's node, else of every carrier. `ariane calendar edit` opens the file in `$VISUAL` or `$EDITOR` (`vi` otherwise), from `version` and the system's time zone when it does not exist; it saves the file only when it has no error, and otherwise opens the editor again on the same text with the errors on top. Leaving the text unchanged, or emptying it, leaves the file as it was. `ariane calendar --json` and `GET /api/calendar` give the calendar, its valid part and its problems.
+`ariane calendar [node]` prints the blocks, focus, days off and busy slots that apply to a node, the carrier when they are inherited, and the hours per week, the busy hours shown apart when there are some; without a node, those of the current directory's node, else of every carrier. `ariane calendar edit` opens the file in `$VISUAL` or `$EDITOR` (`vi` otherwise), from `version` and the system's time zone when it does not exist; it saves the file only when it has no error, and otherwise opens the editor again on the same text with the errors on top. Leaving the text unchanged, or emptying it, leaves the file as it was. `ariane calendar --json` and `GET /api/calendar` give the calendar, its valid part and its problems.
 
 ### 2.4 Validation
 
@@ -498,9 +507,11 @@ A node works on the blocks of the nearest node, itself or an ancestor, whose tab
 | `version` higher than the version the CLI implements | error — the CLI is outdated |
 | `timezone` that is not an IANA time zone | error |
 | A day off, `days`, `from` or `to` outside its format, or a block whose `to` is not after its `from` | error |
+| A busy slot outside its format, an `every` below `1`, an `every` above `1` without `since`, or a `since` that is not a date | error |
 | `focus` outside `]0, 1]` | error |
 | Two blocks of **different** nodes that share time on a day: an hour counts once | error |
 | Two blocks of one node that overlap; blocks MAY touch (`12:00` ends one, starts the other) | error |
+| A busy slot that overlaps a block, or another busy slot | not a finding — cutting blocks is what a slot is for |
 | A `node."<path>"` table that names no node of the tree, such as a node renamed or moved | warning — its blocks still count, and still take part in the overlap checks |
 | A `node."<path>"` table without blocks: its `focus` and `days_off` are never used | warning |
 | A `calendar.toml` in a content repository that is not the personal one | warning — it is never read |
@@ -510,9 +521,9 @@ A node works on the blocks of the nearest node, itself or an ancestor, whose tab
 Besides `ariane calendar edit`, the calendar is changed one node or one global key at a time, through `ariane calendar set|unset` or the interface (`PATCH` and `DELETE /api/calendar`), which run the same code, write at once and never commit:
 
 - `ariane calendar set <node>` with `--blocks "mon-fri 09:00-18:00; sat 10:00-13:00"` (the days, then the hours, blocks separated by `;`; empty for none) replaces the node's blocks, `--focus <0..1>` sets its focus and `--no-focus` removes it, `--days-off "2026-12-24..2027-01-02, 2027-05-01"` (separated by `,`; empty for none) replaces its own days off. The node's table is created, last, when it has none.
-- `ariane calendar set` without a node, with `--timezone <IANA>` and `--days-off`, sets the keys of every node. `--timezone` is refused with a node, `--blocks` and `--focus` without one.
+- `ariane calendar set` without a node, with `--timezone <IANA>`, `--days-off` and `--busy "tue,thu 19:00-22:00 Boxing; fri 19:00-22:00 every 2 since 2026-12-11 Philosophy"` (per slot the days, the hours, then `every <weeks>` and `since <date>` in any order, then the label; slots separated by `;`; empty for none, which removes the key), sets the keys of every node. `--timezone` and `--busy` are refused with a node, `--blocks` and `--focus` without one.
 - `ariane calendar unset <node>` removes the node's table.
-- `PATCH /api/calendar` takes `node` with `blocks` (a list of `{days, from, to}`), `focus` (`null` removes it) and `days_off`, or no `node` with `timezone` and `days_off`; an absent key is left as it is. `DELETE /api/calendar` takes `node`. Both answer as `GET /api/calendar`.
+- `PATCH /api/calendar` takes `node` with `blocks` (a list of `{days, from, to}`), `focus` (`null` removes it) and `days_off`, or no `node` with `timezone`, `days_off` and `busy` (a list of `{days, from, to, label?, every?, since?}`, replacing the old one); an absent key is left as it is. `DELETE /api/calendar` takes `node`. Both answer as `GET /api/calendar`.
 
 A missing file is created from `version` and the system's time zone. Every change is checked with the rules of §2.4 on the calendar it would leave, and written only when that calendar has no error: an overlap, a value out of its format or range, refuse the change and the file is left as it was, an error already in the file included, until a change fixes it. The command prints each error; the interface answers `422` with `error` and `problems`, where an overlap names its two nodes (`node`, `other`) and the position of each block in its node's list, from 0 (`block`, `other_block`). Warnings do not stop a change and are printed, or found in the answer's `problems`. A new table for a node the tree does not have is refused; an existing one can still be changed or removed. The rest of the file, its comments and its other tables, is kept.
 
@@ -551,7 +562,7 @@ One person works in sequence, from now on. The scheduler counts in **focused hou
 
 Work in a status of the `waiting` category takes none of the owner's hours: it is a validation from now that lasts its testing hours. Work in a status of the `testing` stage has no hours of work left: with `tester = "owner"` its testing takes the owner's hours, in its turn among the started work; with `tester = "others"` it is, like waiting work, a validation from now that lasts its testing hours. Work handed to someone this way, waiting or tested by others, ignores its dependencies. Statuses of the `backlog`, `todo` and `blocked` categories are scheduled alike.
 
-With a carrier, focused hours become moments: the carrier's weekly blocks are laid out from now in the calendar's time zone, the global days off and the carrier's skipped, each block worth its length times `focus`, the hours accruing evenly over the block. A piece of work spread over several blocks has one segment per block. Moments are written RFC 3339 with the offset of the calendar's time zone; work further than ten years ahead has hours and no moment.
+With a carrier, focused hours become moments: the carrier's weekly blocks are laid out from now in the calendar's time zone, the global days off and the carrier's skipped, and on each date the time of the busy slots applying that day taken out of them (§2.2), each block worth its length times `focus`, the hours accruing evenly over the block. A piece of work spread over several blocks has one segment per block. Moments are written RFC 3339 with the offset of the calendar's time zone; work further than ten years ahead has hours and no moment.
 
 ### 3.5 Result
 
@@ -606,7 +617,7 @@ A unit's column is read from its computed `estimate` (§1.5): its `remaining_hou
 | `≤ 1 quarter` | 13 weeks |
 | `more` | no bound |
 
-A week is the focused hours per week of the node's carrier (§2.3), its blocks times its `focus`; without a carrier, or when they come to zero, a week is 40 hours, so the bounds are 40, 80, 160 and 520 hours. `GET /api/nodes` gives each node its columns in `matrix`: the `carrier` (`null` without one), the `week_hours`, the `columns` smallest first, each with its `label`, its `weeks` and its upper bound in `hours` (`null` for the last), and `quick_win_columns`. The interface never computes them. When the units shown belong to nodes whose bounds differ, each unit is placed by its own node's bounds and the headers show no hours.
+A week is the focused hours per week of the node's carrier (§2.3), its blocks, less its busy slots on average, times its `focus`; without a carrier, or when they come to zero, a week is 40 hours, so the bounds are 40, 80, 160 and 520 hours. `GET /api/nodes` gives each node its columns in `matrix`: the `carrier` (`null` without one), the `week_hours`, the `columns` smallest first, each with its `label`, its `weeks` and its upper bound in `hours` (`null` for the last), and `quick_win_columns`. The interface never computes them. When the units shown belong to nodes whose bounds differ, each unit is placed by its own node's bounds and the headers show no hours.
 
 ### 4.3 Rows and edits
 

@@ -67,6 +67,7 @@ A closing *Revisit if* section names the conditions under which the decision wou
 | [0031](0031-record-pending-decisions-as-questions.md) | Record pending decisions as questions | Accepted | 2026-11-26 |
 | [0032](0032-ship-a-demo-content-repository-in-the-binary.md) | Ship a demo content repository in the binary | Accepted | 2026-11-28 |
 | [0033](0033-size-in-fibonacci-points-and-place-epics-on-the-matrix.md) | Size in Fibonacci points, and place epics and loose work on the matrix | Accepted | 2026-12-04 |
+| [0034](0034-take-recurring-busy-slots-out-of-the-work-calendar.md) | Take recurring busy slots out of the work calendar | Accepted | 2026-12-04 |
 
 ## Archived
 
