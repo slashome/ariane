@@ -13,10 +13,10 @@ import { QuestionPage } from '@/pages/question'
 import { QuestionsPage } from '@/pages/questions'
 import { ProxyPage } from '@/pages/proxy'
 import { RepoPage } from '@/pages/repo'
-import { GanttPage, ReleasesPage, RoadmapSettingsPage } from '@/pages/roadmap'
+import { GanttPage, ReleasesPage } from '@/pages/roadmap'
 import { RessourcesPage } from '@/pages/ressources'
-import { SettingsPage } from '@/pages/settings'
-import { StoriesPage } from '@/pages/stories'
+import { CalendarSettingsPage, DisplaySettingsPage, NodeSettingsPage } from '@/pages/settings'
+import { PersonasPage, StoriesPage } from '@/pages/stories'
 import { StoryPage } from '@/pages/story'
 import { TasksPage } from '@/pages/tasks'
 import { routes } from '@/shared/config'
@@ -44,10 +44,11 @@ export const routeTree: RouteObject[] = [
       { path: 'roadmap', element: <MovedKeepingSearch to={routes.gantt} /> },
       { path: 'roadmap/gantt', element: <GanttPage /> },
       { path: 'roadmap/releases', element: <ReleasesPage /> },
-      { path: 'roadmap/settings', element: <RoadmapSettingsPage /> },
+      { path: 'roadmap/settings', element: <MovedKeepingSearch to={routes.calendarSettings} /> },
       { path: 'epics', element: <EpicsPage /> },
       { path: 'epics/*', element: <EpicPage /> },
       { path: 'stories', element: <StoriesPage /> },
+      { path: 'stories/personas', element: <PersonasPage /> },
       { path: 'stories/*', element: <StoryPage /> },
       { path: 'reflexions', element: <ReflexionsPage /> },
       { path: 'reflexions/journal', element: <JournalPage /> },
@@ -59,7 +60,10 @@ export const routeTree: RouteObject[] = [
       { path: 'health', element: <HealthPage /> },
       { path: 'repo', element: <RepoPage /> },
       { path: 'proxy', element: <ProxyPage /> },
-      { path: 'settings', element: <SettingsPage /> },
+      { path: 'settings', element: <MovedKeepingSearch to={routes.displaySettings} /> },
+      { path: 'settings/display', element: <DisplaySettingsPage /> },
+      { path: 'settings/calendar', element: <CalendarSettingsPage /> },
+      { path: 'settings/node', element: <NodeSettingsPage /> },
       { path: 'people', element: <PeoplePage /> },
       { path: '*', element: <Navigate to="/" replace /> },
     ],

@@ -1,7 +1,6 @@
 import { ArrowRight, RotateCcw } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router'
-import { useNodes } from '@/entities/node'
 import type { EstimateKey, NodeSummary, Pricing } from '@/shared/api'
 import { routes, scopeSearch } from '@/shared/config'
 import { cn, displayNode } from '@/shared/lib'
@@ -134,20 +133,19 @@ function EstimatesTable({ node, estimates, from }: { node: string; estimates: Pr
   )
 }
 
-function ReleaseSummary({ node, summary }: { node: string; summary: NodeSummary }) {
+export function ReleasesSection({ node, summary }: { node: string; summary: NodeSummary }) {
   const { search } = useLocation()
   const releases = summary.releases ?? []
   const declaredIn = summary.releases_from ?? null
   return (
     <div className="space-y-2">
-      <h3 className="text-sm font-semibold">Releases</h3>
       {releases.length === 0 ? (
         <p className="text-xs text-muted-foreground">No release declared for {displayNode(node)}.</p>
       ) : (
         <>
-          {declaredIn !== null && declaredIn !== node && (
-            <p className="text-xs text-muted-foreground">Declared in {displayNode(declaredIn)}, in delivery order.</p>
-          )}
+          <p className="text-xs text-muted-foreground">
+            {declaredIn !== null && declaredIn !== node ? `Declared in ${displayNode(declaredIn)}, in delivery order.` : 'Declared here, in delivery order.'}
+          </p>
           <ol aria-label="Releases" className="flex flex-wrap items-center gap-1.5 text-xs">
             {releases.map((release, index) => (
               <li key={release.name} className="flex items-center gap-1.5">
@@ -156,6 +154,7 @@ function ReleaseSummary({ node, summary }: { node: string; summary: NodeSummary 
                   {release.name}
                   {release.parking && ' · parking'}
                   {release.target && ` · ${release.target}`}
+                  {release.closed && ` · closed ${release.closed}`}
                 </span>
               </li>
             ))}
@@ -173,28 +172,16 @@ function ReleaseSummary({ node, summary }: { node: string; summary: NodeSummary 
   )
 }
 
-export function EstimatesSection({ node }: { node: string | null }) {
-  const { data: nodes, isPending } = useNodes()
-  if (node === null) {
-    return <p className="text-sm text-muted-foreground">Choose a node in the header to set its estimates.</p>
-  }
-  if (isPending) {
+export function SizesSection({ node, summary }: { node: string; summary: NodeSummary }) {
+  if (summary.estimates === undefined) {
     return <LoadingState rows={3} />
   }
-  const summary = nodes?.find((entry) => entry.path === node)
-  if (summary?.estimates === undefined) {
-    return <p className="text-sm text-muted-foreground">{displayNode(node)} is not a node of the tree.</p>
-  }
   return (
-    <div className="space-y-6">
-      <div className="space-y-2">
-        <h3 className="text-sm font-semibold">Estimates</h3>
-        <p className="text-xs text-muted-foreground">
-          Hours of focused work per size. A value is written in this node's own table at once; reset it to inherit it again.
-        </p>
-        <EstimatesTable node={node} estimates={summary.estimates} from={summary.estimates_from} />
-      </div>
-      <ReleaseSummary node={node} summary={summary} />
+    <div className="space-y-2">
+      <p className="text-xs text-muted-foreground">
+        Hours of focused work per size. A value is written in this node's own table at once; reset it to inherit it again.
+      </p>
+      <EstimatesTable node={node} estimates={summary.estimates} from={summary.estimates_from} />
     </div>
   )
 }

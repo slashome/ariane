@@ -1,6 +1,8 @@
 export { useNodes } from './api/use-nodes'
+export { useNodeChange } from './api/use-node-change'
 export { sortNodes } from './lib/sort-nodes'
 export { externalUrl, trackerOf } from './model/tracker'
 export { findNode, firstStatusOf, peopleOf, personasOf, statusLabel, workflowOf, type PersonaLabel } from './model/workflow'
+export { defaultFeatures, featureKeys, featureLabels, featureOn, featureOrigin, featureParents, isFeatureOn, type FeatureOrigin } from './model/features'
 export { useDashboard, useSaveDashboard } from './api/use-dashboard'
 export { hasDescendants, nodeTree, type TreeRow } from './lib/node-tree'

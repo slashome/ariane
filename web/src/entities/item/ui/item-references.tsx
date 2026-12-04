@@ -1,4 +1,5 @@
-import { ItemLink, useItems } from '@/entities/item'
+import { useItems } from '../api/use-items'
+import { ItemLink } from './item-link'
 import { Highlight } from '@/shared/ui'
 
 export function ItemReference({ reference }: { reference: string }) {
@@ -18,7 +19,7 @@ export function ItemReference({ reference }: { reference: string }) {
   )
 }
 
-export function References({ references }: { references: string[] }) {
+export function ItemReferences({ references }: { references: string[] }) {
   if (references.length === 0) {
     return <span className="text-xs text-muted-foreground">—</span>
   }

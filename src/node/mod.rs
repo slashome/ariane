@@ -355,7 +355,7 @@ impl Changelog {
 }
 
 /// Type of a custom key, as written in `type = "…"` of a `[fields.<key>]` table.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FieldType {
     /// Any string.
     #[serde(rename = "string")]
@@ -388,7 +388,7 @@ pub enum FieldType {
 
 /// The declaration of one custom key, `[fields.<key>]`; `deny_unknown_fields`
 /// refuses a key other than `type`, `values` and `required`.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FieldDecl {
     /// Its type, read from the `type` key (renamed because `type` is a Rust keyword).

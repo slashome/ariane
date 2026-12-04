@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useThemePreview } from '@/entities/theme'
 import type { Settings } from '@/shared/api'
-import { SettingsPage } from './settings-page'
+import { DisplaySettingsPage } from './display-page'
 
 const saved: Settings = { version: 1, theme: { primary: '#3760c9', secondary: '#3760c9' }, dashboard: { pinned: [] } }
 
@@ -21,7 +21,7 @@ function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const view = render(
     <QueryClientProvider client={client}>
-      <SettingsPage />
+      <DisplaySettingsPage />
       <Previewed />
     </QueryClientProvider>,
   )
@@ -32,7 +32,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('SettingsPage', () => {
+describe('DisplaySettingsPage', () => {
   it('previews a preset everywhere, then saves it to settings.toml', async () => {
     const { fetch } = renderPage()
     await userEvent.click(await screen.findByRole('button', { name: /Teal & coral/ }))

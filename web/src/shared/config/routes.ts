@@ -10,9 +10,9 @@ export const routes = {
   roadmap: '/roadmap',
   gantt: '/roadmap/gantt',
   releases: '/roadmap/releases',
-  roadmapSettings: '/roadmap/settings',
   epics: '/epics',
   stories: '/stories',
+  personas: '/stories/personas',
   reflexions: '/reflexions',
   journal: '/reflexions/journal',
   questions: '/questions',
@@ -21,6 +21,9 @@ export const routes = {
   repo: '/repo',
   proxy: '/proxy',
   settings: '/settings',
+  displaySettings: '/settings/display',
+  calendarSettings: '/settings/calendar',
+  nodeSettings: '/settings/node',
   people: '/people',
 } as const
 
