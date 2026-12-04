@@ -579,3 +579,39 @@ The forecast carries its own warnings, counted by kind with the items they conce
 | `contradictory_target` | A `target` later than the `target` of the story, the epic or the release that contains the work, or a story's later than its epic's |
 | `dependency_cycle` | Work caught in a dependency cycle, left unscheduled; or `release <name>` whose `depends_on` would close a cycle of releases, the dependency ignored |
 | `unscheduled_dependency` | Work depending on open work that is never scheduled; or `release <name>` depending on a release the forecast does not schedule; the dependency is ignored |
+
+## 4. Size × impact matrix
+
+Decided in [ADR-0033](docs/adr/0033-size-in-fibonacci-points-and-place-epics-on-the-matrix.md). The matrix shows what is cheap and worth it, by hours and impact; the interface draws it, and the dashboard reads its quick wins from the same rule.
+
+### 4.1 Units
+
+The matrix places **units**, never archived:
+
+- every **epic**;
+- every **story without epic** (no `parent`);
+- every **task without story** (no `parent`).
+
+A task under a story is represented by its story, and a story under an epic by its epic, whether or not that story has an epic: the work carried by a placed unit is never placed again. `impact` stays allowed on every kind of work (§1.3), but the matrix reads it on units only; nothing derives an epic's impact from its children. Done and dropped units are left out unless the reader asks to see them.
+
+### 4.2 Columns
+
+A unit's column is read from its computed `estimate` (§1.5): its `remaining_hours`, or its `hours` when done and dropped units are shown. The columns hold, an estimate of exactly the bound included:
+
+| Column | At most |
+|---|---|
+| `≤ 1 week` | 1 week |
+| `≤ 2 weeks` | 2 weeks |
+| `≤ 1 month` | 4 weeks |
+| `≤ 1 quarter` | 13 weeks |
+| `more` | no bound |
+
+A week is the focused hours per week of the node's carrier (§2.3), its blocks times its `focus`; without a carrier, or when they come to zero, a week is 40 hours, so the bounds are 40, 80, 160 and 520 hours. `GET /api/nodes` gives each node its columns in `matrix`: the `carrier` (`null` without one), the `week_hours`, the `columns` smallest first, each with its `label`, its `weeks` and its upper bound in `hours` (`null` for the last), and `quick_win_columns`. The interface never computes them. When the units shown belong to nodes whose bounds differ, each unit is placed by its own node's bounds and the headers show no hours.
+
+### 4.3 Rows and edits
+
+Rows are the values of `impact`, highest first; a unit without `impact` waits in a tray below the matrix. Dropping a unit in a cell writes its `impact` only: the column follows the estimate, and a unit moves across by a change of its size, or of the sizes of its parts, never by a drop.
+
+### 4.4 Quick wins
+
+A **quick win** is an open unit (neither `done` nor `dropped`) of `high` impact in one of the `quick_win_columns` smallest columns, `2`: at most two weeks of the carrier's work. The matrix highlights those cells; the dashboard lists up to three per pinned node, in the order of items (§1.3).

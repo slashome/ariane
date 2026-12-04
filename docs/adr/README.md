@@ -65,6 +65,8 @@ A closing *Revisit if* section names the conditions under which the decision wou
 | [0029](0029-close-a-release-in-node-toml-and-give-its-changelog.md) | Close a release in `node.toml`, and give its changelog entry | Accepted | 2026-11-14 |
 | [0030](0030-let-a-release-depend-on-releases-of-other-nodes.md) | Let a release depend on releases of other nodes | Accepted | 2026-11-18 |
 | [0031](0031-record-pending-decisions-as-questions.md) | Record pending decisions as questions | Accepted | 2026-11-26 |
+| [0032](0032-ship-a-demo-content-repository-in-the-binary.md) | Ship a demo content repository in the binary | Accepted | 2026-11-28 |
+| [0033](0033-size-in-fibonacci-points-and-place-epics-on-the-matrix.md) | Size in Fibonacci points, and place epics and loose work on the matrix | Accepted | 2026-12-04 |
 
 ## Archived
 
