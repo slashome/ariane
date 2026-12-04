@@ -1,5 +1,5 @@
 ---
-ariane: 2
+ariane: 3
 node: daedalus/icarus-wings
 id: R001
 title: Why wax and not resin

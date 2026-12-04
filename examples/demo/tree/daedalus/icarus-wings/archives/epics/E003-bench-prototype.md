@@ -1,10 +1,10 @@
 ---
-ariane: 2
+ariane: 3
 node: daedalus/icarus-wings
 id: E003
 title: Bench prototype
 status: done
-size: M
+size: 3
 impact: medium
 release: '0.8'
 created: 2026-09-10

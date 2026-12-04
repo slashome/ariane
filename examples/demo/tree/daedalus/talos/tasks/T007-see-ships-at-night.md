@@ -1,11 +1,11 @@
 ---
-ariane: 2
+ariane: 3
 node: daedalus/talos
 id: T007
 title: See ships at night
 status: sketch
 type: code
-size: L
+size: 5
 impact: medium
 created: 2026-09-27
 ---

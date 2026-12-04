@@ -1,5 +1,5 @@
 ---
-ariane: 2
+ariane: 3
 node: minos/labyrinth
 id: Q004
 title: Seven or nine levels for the first release?

@@ -1,10 +1,10 @@
 ---
-ariane: 2
+ariane: 3
 node: hermes/express
 id: E001
 title: Live tracking
 status: in_progress
-size: XL
+size: 8
 impact: high
 release: '2.4'
 created: 2026-10-01

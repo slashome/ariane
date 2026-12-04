@@ -1,5 +1,5 @@
 ---
-ariane: 2
+ariane: 3
 node: daedalus/icarus-wings
 id: T011
 title: Log altitude to an SD card

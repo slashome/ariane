@@ -1,11 +1,11 @@
 ---
-ariane: 2
+ariane: 3
 node: daedalus/icarus-wings
 id: T010
 title: Water landing mode
 status: backlog
 type: code
-size: L
+size: 5
 impact: low
 release: plus-tard
 created: 2026-10-20

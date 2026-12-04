@@ -1,11 +1,11 @@
 ---
-ariane: 2
+ariane: 3
 node: daedalus/talos
 id: T011
 title: Walk around the island three times a day
 status: on-patrol
 type: code
-size: S
+size: 2
 impact: medium
 created: 2026-10-03
 closed: 2026-11-14

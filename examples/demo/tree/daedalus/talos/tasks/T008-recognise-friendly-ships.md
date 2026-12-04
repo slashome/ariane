@@ -1,11 +1,11 @@
 ---
-ariane: 2
+ariane: 3
 node: daedalus/talos
 id: T008
 title: Recognise friendly ships
 status: waiting-parts
 type: code
-size: M
+size: 3
 impact: medium
 created: 2026-09-28
 waiting_for:

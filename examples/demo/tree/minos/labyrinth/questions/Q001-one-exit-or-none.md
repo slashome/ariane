@@ -1,5 +1,5 @@
 ---
-ariane: 2
+ariane: 3
 node: minos/labyrinth
 id: Q001
 title: One exit or none?

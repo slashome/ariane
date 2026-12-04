@@ -1,11 +1,11 @@
 ---
-ariane: 2
+ariane: 3
 node: daedalus/talos
 id: T004
 title: Throw boulders at approaching ships
 status: cast
 type: code
-size: M
+size: 3
 impact: high
 rank: 2000
 created: 2026-09-24

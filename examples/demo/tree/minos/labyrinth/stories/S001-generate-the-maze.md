@@ -1,5 +1,5 @@
 ---
-ariane: 2
+ariane: 3
 node: minos/labyrinth
 id: S001
 title: Generate the maze

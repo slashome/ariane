@@ -1,11 +1,11 @@
 ---
-ariane: 2
+ariane: 3
 node: hermes/express
 id: T017
 title: Same-day slots at checkout
 status: done
 type: code
-size: M
+size: 3
 impact: high
 release: '2.3'
 created: 2026-09-20

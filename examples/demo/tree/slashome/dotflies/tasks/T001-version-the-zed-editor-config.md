@@ -1,11 +1,11 @@
 ---
-ariane: 2
+ariane: 3
 node: slashome/dotflies
 id: T001
 title: Version the Zed editor config
 status: waiting
 type: code
-size: S
+size: 2
 impact: medium
 created: 2026-11-15
 branches:

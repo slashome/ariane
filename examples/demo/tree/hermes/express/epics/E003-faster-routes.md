@@ -1,10 +1,10 @@
 ---
-ariane: 2
+ariane: 3
 node: hermes/express
 id: E003
 title: Faster routes
 status: backlog
-size: XL
+size: 8
 impact: medium
 created: 2026-10-02
 ---

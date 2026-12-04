@@ -1,12 +1,12 @@
 ---
-ariane: 2
+ariane: 3
 node: hermes/express
 id: T004
 title: Position updates every ten seconds
 status: waiting
 type: code
 parent: S002
-size: M
+size: 3
 impact: high
 created: 2026-10-07
 external:

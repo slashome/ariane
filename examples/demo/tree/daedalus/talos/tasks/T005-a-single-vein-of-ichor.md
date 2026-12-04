@@ -1,11 +1,11 @@
 ---
-ariane: 2
+ariane: 3
 node: daedalus/talos
 id: T005
 title: A single vein of ichor
 status: sketch
 type: design
-size: XL
+size: 8
 impact: high
 created: 2026-09-25
 ---

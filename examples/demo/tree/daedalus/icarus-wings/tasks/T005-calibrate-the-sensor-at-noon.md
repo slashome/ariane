@@ -1,5 +1,5 @@
 ---
-ariane: 2
+ariane: 3
 node: daedalus/icarus-wings
 id: T005
 title: Calibrate the sensor at noon
@@ -8,7 +8,7 @@ type: code
 parent: S002
 depends_on:
 - T004
-size: M
+size: 3
 impact: medium
 created: 2026-10-11
 ---

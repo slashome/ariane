@@ -1,5 +1,5 @@
 ---
-ariane: 2
+ariane: 3
 node: minos/labyrinth
 id: Q003
 title: Should the floor detect a thread left by visitors?

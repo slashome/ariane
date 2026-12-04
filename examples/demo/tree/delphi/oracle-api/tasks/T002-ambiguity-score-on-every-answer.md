@@ -1,11 +1,11 @@
 ---
-ariane: 2
+ariane: 3
 node: delphi/oracle-api
 id: T002
 title: Ambiguity score on every answer
 status: waiting
 type: code
-size: L
+size: 5
 impact: medium
 created: 2026-10-25
 waiting_for:

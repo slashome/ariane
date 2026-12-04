@@ -1,5 +1,5 @@
 ---
-ariane: 2
+ariane: 3
 node: hermes/express
 id: T006
 title: Offline queue for positions
@@ -8,7 +8,7 @@ type: code
 parent: S002
 depends_on:
 - 'hermes/express/courier-app#T001'
-size: M
+size: 3
 impact: medium
 created: 2026-10-08
 ---

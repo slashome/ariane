@@ -1,12 +1,12 @@
 ---
-ariane: 2
+ariane: 3
 node: daedalus/icarus-wings
 id: T009
 title: Weight budget per wing
 status: todo
 type: design
 parent: S003
-size: S
+size: 2
 impact: medium
 rank: 2000
 target: 2026-12-15

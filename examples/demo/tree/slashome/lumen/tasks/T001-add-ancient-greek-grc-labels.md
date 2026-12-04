@@ -1,11 +1,11 @@
 ---
-ariane: 2
+ariane: 3
 node: slashome/lumen
 id: T001
 title: Add Ancient Greek (grc) labels
 status: waiting
 type: code
-size: S
+size: 2
 impact: medium
 created: 2026-11-12
 branches:

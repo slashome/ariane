@@ -1,10 +1,10 @@
 ---
-ariane: 2
+ariane: 3
 node: daedalus/icarus-wings
 id: E002
 title: Feather assembly
 status: in_progress
-size: L
+size: 5
 impact: high
 release: '0.9'
 created: 2026-10-02

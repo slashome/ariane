@@ -1,11 +1,11 @@
 ---
-ariane: 2
+ariane: 3
 node: daedalus/talos
 id: T012
 title: Sleep mode at night
 status: cast
 type: code
-size: S
+size: 2
 impact: medium
 created: 2026-11-10
 ---

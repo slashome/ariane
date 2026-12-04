@@ -1,11 +1,11 @@
 ---
-ariane: 2
+ariane: 3
 node: slashome/dotflies
 id: T002
 title: Version the Ghostty terminal config
 status: todo
 type: code
-size: XS
+size: 1
 impact: low
 created: 2026-11-22
 ---

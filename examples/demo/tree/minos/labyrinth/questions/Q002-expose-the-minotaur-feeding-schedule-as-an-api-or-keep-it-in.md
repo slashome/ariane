@@ -1,5 +1,5 @@
 ---
-ariane: 2
+ariane: 3
 node: minos/labyrinth
 id: Q002
 title: Expose the Minotaur feeding schedule as an API or keep it internal?

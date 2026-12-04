@@ -1,5 +1,5 @@
 ---
-ariane: 2
+ariane: 3
 node: daedalus/icarus-wings
 id: T003
 title: Buzzer pattern for the alarm
@@ -8,7 +8,7 @@ type: code
 parent: S001
 depends_on:
 - T001
-size: S
+size: 2
 impact: medium
 created: 2026-10-10
 ---

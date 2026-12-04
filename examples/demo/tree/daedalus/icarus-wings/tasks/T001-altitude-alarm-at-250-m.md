@@ -1,12 +1,12 @@
 ---
-ariane: 2
+ariane: 3
 node: daedalus/icarus-wings
 id: T001
 title: Altitude alarm at 250 m
 status: in_progress
 type: code
 parent: S001
-size: M
+size: 3
 impact: high
 priority: high
 created: 2026-10-08

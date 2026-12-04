@@ -1,12 +1,12 @@
 ---
-ariane: 2
+ariane: 3
 node: hermes/express
 id: T014
 title: Tracking page in dark mode
 status: waiting
 type: design
 parent: S001
-size: S
+size: 2
 impact: medium
 created: 2026-10-14
 waiting_for:

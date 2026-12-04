@@ -1,11 +1,11 @@
 ---
-ariane: 2
+ariane: 3
 node: delphi/oracle-api
 id: T003
 title: 'Bug report: misleading answer'
 status: waiting
 type: bug
-size: S
+size: 2
 impact: medium
 created: 2026-11-20
 waiting_for:
