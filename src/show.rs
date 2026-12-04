@@ -94,7 +94,9 @@ pub fn shown<'a>(tree: &'a Tree, item: &'a Item, dates: Option<&History>) -> Sho
 /// what remains, such as `16 h, sum of 3 parts, 1 guessed · 8 h of testing
 /// by others · 14 h remaining`.
 fn describe(estimate: &Estimate) -> String {
-    let size = estimate.size.unwrap_or("-");
+    let size = estimate
+        .size
+        .map_or_else(|| "-".to_owned(), |size| size.to_string());
     let basis = match estimate.basis {
         Basis::Size => format!("size {size}"),
         Basis::Provisional => format!("provisional size {size}"),
@@ -277,15 +279,15 @@ mod tests {
         let repo = Repo::new();
         repo.write(
             "p/stories/S1-s.md",
-            "---\nariane: 2\nnode: p\nid: S1\ntitle: S\nstatus: todo\npersonas: [\"hermes:dev\"]\nmod: Kept\n---\n# S\n\nBody.\n",
+            "---\nariane: 3\nnode: p\nid: S1\ntitle: S\nstatus: todo\npersonas: [\"hermes:dev\"]\nmod: Kept\n---\n# S\n\nBody.\n",
         )
         .write(
             "p/tasks/T1-a.md",
-            "---\nariane: 2\nnode: p\nid: T1\ntitle: A\nstatus: todo\nparent: S1\n---\n",
+            "---\nariane: 3\nnode: p\nid: T1\ntitle: A\nstatus: todo\nparent: S1\n---\n",
         )
         .write(
             "q/tasks/T1-b.md",
-            "---\nariane: 2\nnode: q\nid: T1\ntitle: B\nstatus: todo\n---\n",
+            "---\nariane: 3\nnode: q\nid: T1\ntitle: B\nstatus: todo\n---\n",
         );
         Tree::load(repo.root()).unwrap()
     }
@@ -329,17 +331,17 @@ mod tests {
         let repo = Repo::new();
         repo.write(
             "p/epics/E1-e.md",
-            "---\nariane: 2\nnode: p\nid: E1\ntitle: E\nstatus: todo\n---\n",
+            "---\nariane: 3\nnode: p\nid: E1\ntitle: E\nstatus: todo\n---\n",
         );
         for (id, status) in [("S1", "done"), ("S2", "todo"), ("S3", "dropped")] {
             repo.write(
                 &format!("p/stories/{id}-s.md"),
-                &format!("---\nariane: 2\nnode: p\nid: {id}\ntitle: S\nstatus: {status}\nparent: E1\n---\n"),
+                &format!("---\nariane: 3\nnode: p\nid: {id}\ntitle: S\nstatus: {status}\nparent: E1\n---\n"),
             );
         }
         repo.write(
             "p/questions/Q1-q.md",
-            "---\nariane: 2\nnode: p\nid: Q1\ntitle: Q\nstatus: open\nasked_to: [slashome]\nparent: E1\n---\n",
+            "---\nariane: 3\nnode: p\nid: Q1\ntitle: Q\nstatus: open\nasked_to: [slashome]\nparent: E1\n---\n",
         );
         let tree = Tree::load(repo.root()).unwrap();
         let epic = shown(&tree, find(&tree, "p#E1", None).unwrap(), None);

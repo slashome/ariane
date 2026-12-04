@@ -667,7 +667,7 @@ mod tests {
     /// An item of `node` with `id` and extra header lines.
     fn item(node: &str, id: &str, extra: &str) -> String {
         format!(
-            "---\nariane: 2\nnode: {node}\nid: {id}\ntitle: {id}\nstatus: todo\n{extra}custom: kept\n---\n# {id}\n\nBody  kept.\n"
+            "---\nariane: 3\nnode: {node}\nid: {id}\ntitle: {id}\nstatus: todo\n{extra}custom: kept\n---\n# {id}\n\nBody  kept.\n"
         )
     }
 
@@ -690,7 +690,7 @@ mod tests {
             )
             .write(
                 "p/ressources/D1-d.md",
-                "---\nariane: 2\nnode: p\nid: D1\ntitle: D\n---\n# D\n",
+                "---\nariane: 3\nnode: p\nid: D1\ntitle: D\n---\n# D\n",
             )
             .write("p/c/tasks/T1-c.md", &item("p/c", "T1", "release: '0.1'\n"))
             .write("p/d/node.toml", "[[release]]\nname = \"0.1\"\n")

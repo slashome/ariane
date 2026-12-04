@@ -85,7 +85,9 @@ pub enum Command {
         about = "Check every item and node against the specification, without writing anything"
     )]
     Doctor(DoctorArgs),
-    #[command(about = "Bring items to the current schema version")]
+    #[command(
+        about = "Bring items, and the [estimates] of node.toml files, to the current schema version"
+    )]
     Migrate(MigrateArgs),
     #[command(
         about = "Apply the repairs doctor names: item files named after their id, links kept"
@@ -745,7 +747,7 @@ pub struct EstimatesArgs {
 #[derive(Subcommand)]
 pub enum EstimatesCommand {
     #[command(
-        about = "Set a key of the node's [estimates]: XS, S, M, L, XL (hours), default (a size), test_ratio, tester (owner, others)"
+        about = "Set a key of the node's [estimates]: 1, 2, 3, 5, 8, 13 (hours of that size), default (a size), test_ratio, tester (owner, others)"
     )]
     Set {
         node: String,

@@ -349,7 +349,7 @@ mod tests {
 
     fn question_item(node: &str, id: &str, status: &str, extra: &str) -> String {
         format!(
-            "---\nariane: 2\nnode: {node}\nid: {id}\ntitle: Title {id}\nstatus: {status}\nasked_to: [slashome]\n{extra}---\n"
+            "---\nariane: 3\nnode: {node}\nid: {id}\ntitle: Title {id}\nstatus: {status}\nasked_to: [slashome]\n{extra}---\n"
         )
     }
 
@@ -389,7 +389,7 @@ mod tests {
             .write("p/questions/Q1-a.md", &question_item("p", "Q1", "open", ""))
             .write(
                 "p/tasks/T1-a.md",
-                "---\nariane: 2\nnode: p\nid: T1\ntitle: T1\nstatus: todo\ndepends_on: [Q1]\n---\n",
+                "---\nariane: 3\nnode: p\nid: T1\ntitle: T1\nstatus: todo\ndepends_on: [Q1]\n---\n",
             );
         let tree = Tree::load(repo.root()).unwrap();
         let rows = rows(&tree, None, None, None);

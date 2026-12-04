@@ -438,7 +438,7 @@ mod tests {
             )
             .write(
                 "p/tasks/T001-a.md",
-                "---\nariane: 2\nnode: p\nid: T001\ntitle: A\nstatus: a-faire\nexternal: [monday:42]\n---\n# A\n",
+                "---\nariane: 3\nnode: p\nid: T001\ntitle: A\nstatus: a-faire\nexternal: [monday:42]\n---\n# A\n",
             )
             .write("p/tasks/legacy.md", "# Legacy\n");
         repo
@@ -526,7 +526,7 @@ mod tests {
         let repo = sample();
         repo.write(
             "p/stories/S001-s.md",
-            "---\nariane: 2\nnode: p\nid: S001\ntitle: S\nstatus: a-faire\n---\n# S\n",
+            "---\nariane: 3\nnode: p\nid: S001\ntitle: S\nstatus: a-faire\n---\n# S\n",
         );
         let (status, body, _) = get(&repo, "/api/items?kind=story&body=1").await;
         assert_eq!(status, StatusCode::OK);
@@ -547,7 +547,7 @@ mod tests {
         let repo = sample();
         repo.write(
             "p/tasks/T002-b.md",
-            "---\nariane: 2\nnode: p\nid: T002\ntitle: B\nstatus: a-faire\ndepends_on: [T001]\n---\n# B\n",
+            "---\nariane: 3\nnode: p\nid: T002\ntitle: B\nstatus: a-faire\ndepends_on: [T001]\n---\n# B\n",
         );
         let (status, body, _) = get(&repo, "/api/show?ref=p%23T001").await;
         assert_eq!(status, StatusCode::OK);
@@ -573,7 +573,7 @@ mod tests {
         let repo = sample();
         repo.write(
             "p/archives/tasks/T009-z.md",
-            "---\nariane: 2\nnode: p\nid: T009\ntitle: Été\nstatus: a-faire\n---\nT001 again\n",
+            "---\nariane: 3\nnode: p\nid: T009\ntitle: Été\nstatus: a-faire\n---\nT001 again\n",
         );
         let (status, body, _) = get(&repo, "/api/search?q=t001").await;
         assert_eq!(status, StatusCode::OK);
@@ -638,12 +638,12 @@ mod tests {
         assert!(root["tracker"].is_null());
         assert!(root["description"].is_null());
         assert!(root["releases"].is_null());
-        assert_eq!(root["estimates_from"]["M"], serde_json::Value::Null);
+        assert_eq!(root["estimates_from"]["3"], serde_json::Value::Null);
         assert_eq!(
             root["estimates"],
             serde_json::json!({
-                "XS": 2.0, "S": 4.0, "M": 12.0, "L": 24.0, "XL": 48.0,
-                "default": "M", "test_ratio": 0.25, "tester": "owner",
+                "1": 2.0, "2": 4.0, "3": 12.0, "5": 24.0, "8": 48.0, "13": 80.0,
+                "default": 3, "test_ratio": 0.25, "tester": "owner",
             })
         );
     }
@@ -717,14 +717,15 @@ mod tests {
         let (status, body) = send(&repo, "PATCH", "/api/items", edit("other", "a-faire")).await;
         assert_eq!(status, StatusCode::CONFLICT);
         assert_eq!(body["current"]["status"], "a-faire");
-        let outside = serde_json::json!({ "path": "Cargo.toml", "changes": { "size": { "from": null, "to": "S" } } });
+        let outside = serde_json::json!({ "path": "Cargo.toml", "changes": { "size": { "from": null, "to": 2 } } });
         let (status, _) = send(&repo, "PATCH", "/api/items", outside).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         let sized =
-            serde_json::json!({ "path": path, "changes": { "size": { "from": null, "to": "M" } } });
+            serde_json::json!({ "path": path, "changes": { "size": { "from": null, "to": 3 } } });
         let (status, body) = send(&repo, "PATCH", "/api/items", sized).await;
         assert_eq!(status, StatusCode::OK);
-        assert_eq!(body["size"], "M");
+        assert_eq!(body["size"], 3);
+        assert_eq!(body["estimate"]["size"], 3);
         assert_eq!(body["id"], "T001");
     }
 
@@ -933,26 +934,27 @@ mod tests {
             &repo,
             "PATCH",
             "/api/estimates",
-            serde_json::json!({ "node": "p", "estimates": { "M": 10, "test_ratio": 0.5 } }),
+            serde_json::json!({ "node": "p", "estimates": { "3": 10, "test_ratio": 0.5 } }),
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{body}");
-        assert_eq!(body["estimates"]["M"], 10.0);
-        assert_eq!(body["estimates_from"]["M"], "p");
+        assert_eq!(body["estimates"]["3"], 10.0);
+        assert_eq!(body["estimates_from"]["3"], "p");
         let (status, body) = send(
             &repo,
             "PATCH",
             "/api/estimates",
-            serde_json::json!({ "node": "p/c", "estimates": { "default": "S" } }),
+            serde_json::json!({ "node": "p/c", "estimates": { "default": 2 } }),
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{body}");
-        assert_eq!(body["estimates"]["M"], 10.0);
+        assert_eq!(body["estimates"]["3"], 10.0);
+        assert_eq!(body["estimates"]["default"], 2);
         assert_eq!(
             (
-                &body["estimates_from"]["M"],
+                &body["estimates_from"]["3"],
                 &body["estimates_from"]["default"],
-                &body["estimates_from"]["XS"]
+                &body["estimates_from"]["1"]
             ),
             (
                 &serde_json::json!("p"),
@@ -964,18 +966,18 @@ mod tests {
             &repo,
             "PATCH",
             "/api/estimates",
-            serde_json::json!({ "node": "p", "estimates": { "M": null } }),
+            serde_json::json!({ "node": "p", "estimates": { "3": null } }),
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{body}");
-        assert_eq!(body["estimates"]["M"], 12.0);
-        assert_eq!(body["estimates_from"]["M"], serde_json::Value::Null);
+        assert_eq!(body["estimates"]["3"], 12.0);
+        assert_eq!(body["estimates_from"]["3"], serde_json::Value::Null);
         let before = std::fs::read_to_string(repo.root().join("tree/p/node.toml")).unwrap();
         let (status, body) = send(
             &repo,
             "PATCH",
             "/api/estimates",
-            serde_json::json!({ "node": "p", "estimates": { "S": 3, "test_ratio": -1 } }),
+            serde_json::json!({ "node": "p", "estimates": { "2": 3, "test_ratio": -1 } }),
         )
         .await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
@@ -987,7 +989,7 @@ mod tests {
             &repo,
             "PATCH",
             "/api/estimates",
-            serde_json::json!({ "node": "p", "estimates": { "S": [3] } }),
+            serde_json::json!({ "node": "p", "estimates": { "2": [3] } }),
         )
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
@@ -1018,7 +1020,7 @@ mod tests {
         let repo = sample();
         repo.write(
             "p/q/tasks/T001-b.md",
-            "---\nariane: 2\nnode: p/q\nid: T001\ntitle: B\nstatus: a-faire\nrelease: '1.0'\nsize: S\n---\n# B\n",
+            "---\nariane: 3\nnode: p/q\nid: T001\ntitle: B\nstatus: a-faire\nrelease: '1.0'\nsize: 2\n---\n# B\n",
         );
         let (status, body, _) = get(&repo, "/api/roadmap?node=p").await;
         assert_eq!(status, StatusCode::OK);
@@ -1069,7 +1071,7 @@ mod tests {
         let repo = sample();
         repo.write(
             "q/tasks/T1-a.md",
-            "---\nariane: 2\nnode: q\nid: T1\ntitle: A\nstatus: todo\n---\n",
+            "---\nariane: 3\nnode: q\nid: T1\ntitle: A\nstatus: todo\n---\n",
         );
         let body = serde_json::json!({ "path": "tree/q/tasks/T1-a.md" });
         let (status, answer) = send(&repo, "POST", "/api/sync/monday", body).await;
@@ -1090,7 +1092,7 @@ mod tests {
         let repo = sample();
         repo.write(
             "p/stories/S001-a.md",
-            "---\nariane: 2\nnode: p\nid: S001\ntitle: A\nstatus: a-faire\npersonas: [\"user:rh\"]\n---\n",
+            "---\nariane: 3\nnode: p\nid: S001\ntitle: A\nstatus: a-faire\npersonas: [\"user:rh\"]\n---\n",
         );
         let (status, body) = send(
             &repo,
@@ -1136,7 +1138,7 @@ mod tests {
         let repo = sample();
         repo.write(
             "p/tasks/T002-b.md",
-            "---\nariane: 2\nnode: p\nid: T002\ntitle: B\nstatus: a-faire\n---\n",
+            "---\nariane: 3\nnode: p\nid: T002\ntitle: B\nstatus: a-faire\n---\n",
         );
         let person = |extra: serde_json::Value| {
             let mut body = serde_json::json!({ "node": "p", "handle": "apollo" });
@@ -1190,11 +1192,11 @@ mod tests {
     fn with_question(repo: &Repo) {
         repo.write(
             "p/questions/Q001-which-id.md",
-            "---\nariane: 2\nnode: p\nid: Q001\ntitle: Which id?\nstatus: open\nasked_to: [slashome]\noptions:\n- id: uuid\n  label: UUID\nrecommended: uuid\ncreated: 2026-11-01\n---\n",
+            "---\nariane: 3\nnode: p\nid: Q001\ntitle: Which id?\nstatus: open\nasked_to: [slashome]\noptions:\n- id: uuid\n  label: UUID\nrecommended: uuid\ncreated: 2026-11-01\n---\n",
         )
         .write(
             "p/tasks/T002-b.md",
-            "---\nariane: 2\nnode: p\nid: T002\ntitle: B\nstatus: a-faire\ndepends_on: [Q001]\n---\n",
+            "---\nariane: 3\nnode: p\nid: T002\ntitle: B\nstatus: a-faire\ndepends_on: [Q001]\n---\n",
         );
     }
 
@@ -1280,7 +1282,7 @@ mod tests {
         let repo = sample();
         repo.write(
             "p/tasks/T002-b.md",
-            "---\nariane: 2\nnode: p\nid: T002\ntitle: B\nstatus: a-faire\nrelease: '1.0'\n---\n",
+            "---\nariane: 3\nnode: p\nid: T002\ntitle: B\nstatus: a-faire\nrelease: '1.0'\n---\n",
         );
         let names = |body: &serde_json::Value| -> Vec<String> {
             body["releases"]
@@ -1348,11 +1350,11 @@ mod tests {
         )
         .write(
             "p/tasks/T001-a.md",
-            "---\nariane: 2\nnode: p\nid: T001\ntitle: Open\nstatus: todo\nrelease: '1.0'\n---\n# A\n",
+            "---\nariane: 3\nnode: p\nid: T001\ntitle: Open\nstatus: todo\nrelease: '1.0'\n---\n# A\n",
         )
         .write(
             "p/tasks/T002-b.md",
-            "---\nariane: 2\nnode: p\nid: T002\ntitle: Shipped\nstatus: done\nrelease: '1.0'\n---\n# B\n\nSee [T001](T001-a.md).\n",
+            "---\nariane: 3\nnode: p\nid: T002\ntitle: Shipped\nstatus: done\nrelease: '1.0'\n---\n# B\n\nSee [T001](T001-a.md).\n",
         );
         let close = |carry_over: bool, dry_run: bool| serde_json::json!({ "node": "p", "name": "1.0", "carry_over": carry_over, "dry_run": dry_run });
         let (status, body) = send(&repo, "POST", "/api/releases/close", close(false, true)).await;
@@ -1461,7 +1463,7 @@ mod tests {
         let repo = sample();
         repo.write(
             "p/c/tasks/T001-c.md",
-            "---\nariane: 2\nnode: p/c\nid: T001\ntitle: C\nstatus: a-faire\n---\n",
+            "---\nariane: 3\nnode: p/c\nid: T001\ntitle: C\nstatus: a-faire\n---\n",
         );
         let (status, body) = send(
             &repo,
@@ -1828,7 +1830,7 @@ mod tests {
         let mut changes = state.changes.subscribe();
         repo.write(
             "p/tasks/T002-b.md",
-            "---\nariane: 2\nnode: p\nid: T002\ntitle: B\nstatus: a-faire\n---\n# B\n",
+            "---\nariane: 3\nnode: p\nid: T002\ntitle: B\nstatus: a-faire\n---\n# B\n",
         );
         state.reload().unwrap();
         assert_eq!(state.tree.read().unwrap().items.len(), 3);

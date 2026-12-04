@@ -183,10 +183,10 @@ label = "Validé"
 category = "done"
 "#;
 
-    /// The text of a version-2 task of `node` with id `id`, plus `extra` header lines.
+    /// The text of a version-3 task of `node` with id `id`, plus `extra` header lines.
     fn task(node: &str, id: &str, extra: &str) -> String {
         format!(
-            "---\nariane: 2\nnode: {node}\nid: {id}\ntitle: Title {id}\nstatus: a-faire\nmod: M\n{extra}---\n# {id}\n"
+            "---\nariane: 3\nnode: {node}\nid: {id}\ntitle: Title {id}\nstatus: a-faire\nmod: M\n{extra}---\n# {id}\n"
         )
     }
 
@@ -215,9 +215,9 @@ category = "done"
     fn a_conforming_tree_is_healthy() {
         let repo = base();
         repo.write("p/tasks/T1-a.md", &task("p", "T1", "tests: [a]\ntype: code\nparent: T2\n"))
-            .write("p/tasks/T2-b.md", &task("p", "T2", "depends_on: [p#T1]\nsize: XS\nimpact: high\npriority: low\ncreated: 2026-10-20\nrelease: \"1.0\"\nexternal: [monday:12]\nrefs: [ADR-0008]\nbranches: [slashome/ariane:develop]\npull_requests: [https://github.com/slashome/ariane/pull/19]\n"))
-            .write("p/reflexions/R1-r.md", "---\nariane: 2\nnode: p\nid: R1\ntitle: R\nstatus: open\nmod: M\n---\n")
-            .write("p/ressources/S1-s.md", "---\nariane: 2\nnode: p\nid: S1\ntitle: S\nmod: M\n---\n")
+            .write("p/tasks/T2-b.md", &task("p", "T2", "depends_on: [p#T1]\nsize: 1\nimpact: high\npriority: low\ncreated: 2026-10-20\nrelease: \"1.0\"\nexternal: [monday:12]\nrefs: [ADR-0008]\nbranches: [slashome/ariane:develop]\npull_requests: [https://github.com/slashome/ariane/pull/19]\n"))
+            .write("p/reflexions/R1-r.md", "---\nariane: 3\nnode: p\nid: R1\ntitle: R\nstatus: open\nmod: M\n---\n")
+            .write("p/ressources/S1-s.md", "---\nariane: 3\nnode: p\nid: S1\ntitle: S\nmod: M\n---\n")
             .write("p/archives/tasks/T3-c.md", &task("p", "T3", "").replace("a-faire", "valide"));
         assert_eq!(checks(&repo), vec![]);
         let tree = Tree::load(repo.root()).unwrap();
@@ -255,7 +255,7 @@ category = "done"
     }
 
     fn waiting_task(status: &str, extra: &str) -> String {
-        format!("---\nariane: 2\nnode: w\nid: T1\ntitle: A\nstatus: {status}\n{extra}---\n")
+        format!("---\nariane: 3\nnode: w\nid: T1\ntitle: A\nstatus: {status}\n{extra}---\n")
     }
 
     #[test]
@@ -315,7 +315,7 @@ category = "done"
     }
 
     fn story(extra: &str) -> String {
-        format!("---\nariane: 2\nnode: c/web\nid: S1\ntitle: A\nstatus: todo\n{extra}---\n")
+        format!("---\nariane: 3\nnode: c/web\nid: S1\ntitle: A\nstatus: todo\n{extra}---\n")
     }
 
     #[test]
@@ -357,7 +357,7 @@ category = "done"
     /// The text of a version-1 epic of node `p` with id `id`, plus `extra` header lines.
     fn epic(id: &str, extra: &str) -> String {
         format!(
-            "---\nariane: 2\nnode: p\nid: {id}\ntitle: Epic\nstatus: a-faire\nmod: M\n{extra}---\n"
+            "---\nariane: 3\nnode: p\nid: {id}\ntitle: Epic\nstatus: a-faire\nmod: M\n{extra}---\n"
         )
     }
 
@@ -421,7 +421,7 @@ category = "done"
         let repo = Repo::new();
         repo.write(
             "reflexions/R1-r.md",
-            "---\nariane: 2\nnode: ''\nid: R1\ntitle: R\nstatus: open\n---\n",
+            "---\nariane: 3\nnode: ''\nid: R1\ntitle: R\nstatus: open\n---\n",
         );
         assert_eq!(checks(&repo), vec![]);
     }
@@ -448,12 +448,55 @@ category = "done"
     }
 
     #[test]
+    fn a_size_is_an_unquoted_integer_out_of_the_fibonacci_points() {
+        let repo = base();
+        repo.write("p/tasks/T1-a.md", &task("p", "T1", "size: 13\n"));
+        assert!(checks(&repo).is_empty());
+        for written in ["4", "M", "'5'", "XXL"] {
+            repo.write(
+                "p/tasks/T1-a.md",
+                &task("p", "T1", &format!("size: {written}\n")),
+            );
+            only(&repo, Check::OutOfVocabulary);
+        }
+        repo.write("p/tasks/T1-a.md", &task("p", "T1", "size: M\n"));
+        let tree = Tree::load(repo.root()).unwrap();
+        let findings = diagnose(&tree, None, false);
+        assert_eq!(
+            findings[0].remedy,
+            Remedy::human(["write `size: 3`".to_owned()])
+        );
+    }
+
+    #[test]
+    fn estimates_keyed_by_the_sizes_of_version_2_are_left_to_migrate() {
+        let repo = Repo::new();
+        repo.write(
+            "p/node.toml",
+            &format!("{WORKFLOW}\n[estimates]\nM = 10\ndefault = \"S\"\n"),
+        );
+        let tree = Tree::load(repo.root()).unwrap();
+        assert!(tree.configs.errors.is_empty(), "{:?}", tree.configs.errors);
+        assert_eq!(tree.configs.pricing(&NodePath::new("p")).three, 10.0);
+        let findings = diagnose(&tree, None, false);
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].check, Check::LegacyEstimates);
+        assert!(findings[0].message.contains("M, default"));
+        assert_eq!(
+            findings[0].remedy,
+            Remedy::Command {
+                command: "ariane migrate --node p".to_owned()
+            }
+        );
+    }
+
+    #[test]
     fn a_version_1_milestone_is_left_to_migrate() {
         let repo = base();
         repo.write(
             "p/tasks/T1-a.md",
             &task("p", "T1", "release: '1.0'\nmilestone: '0.3'\n")
-                .replace("ariane: 2", "ariane: 1"),
+                .replace("ariane: 3", "ariane: 1"),
         );
         let tree = Tree::load(repo.root()).unwrap();
         let findings = diagnose(&tree, None, false);
@@ -497,7 +540,7 @@ category = "done"
         let repo = base();
         repo.write(
             "p/tasks/T1-a.md",
-            "---\nariane: 2\nnode: p\nid: T1\nstatus: a-faire\nmod: M\n---\n",
+            "---\nariane: 3\nnode: p\nid: T1\nstatus: a-faire\nmod: M\n---\n",
         );
         only(&repo, Check::MissingKey);
     }
@@ -734,7 +777,7 @@ category = "done"
     fn an_invalid_estimates_table_is_an_invalid_node_toml() {
         for table in [
             "[estimates]\nXXL = 96\n",
-            "[estimates]\nM = 0\n",
+            "[estimates]\n3 = 0\n",
             "[estimates]\ndefault = \"XXL\"\n",
             "[estimates]\ntest_ratio = -1\n",
             "[estimates]\ntester = \"qa\"\n",
@@ -753,7 +796,7 @@ category = "done"
         let repo = base();
         repo.write(
             "p/node.toml",
-            &format!("{WORKFLOW}\n[estimates]\nM = 8\ndefault = \"S\"\ntest_ratio = 0\ntester = \"others\"\n"),
+            &format!("{WORKFLOW}\n[estimates]\n3 = 8\ndefault = \"2\"\ntest_ratio = 0\ntester = \"others\"\n"),
         )
         .write("p/tasks/T1-a.md", &task("p", "T1", ""));
         assert_eq!(checks(&repo), vec![]);
@@ -764,7 +807,7 @@ category = "done"
         let repo = base();
         repo.write(
             "p/reflexions/R1-r.md",
-            "---\nariane: 2\nnode: p\nid: R1\ntitle: R\nstatus: a-faire\nmod: M\n---\n",
+            "---\nariane: 3\nnode: p\nid: R1\ntitle: R\nstatus: a-faire\nmod: M\n---\n",
         );
         only(&repo, Check::UnknownStatus);
     }
@@ -779,7 +822,7 @@ category = "done"
     /// The text of a question of node `p` with `id`, `status` and extra header lines.
     fn question(id: &str, status: &str, extra: &str) -> String {
         format!(
-            "---\nariane: 2\nnode: p\nid: {id}\ntitle: Title {id}\nstatus: {status}\nasked_to: [slashome]\n{extra}---\n# {id}\n"
+            "---\nariane: 3\nnode: p\nid: {id}\ntitle: Title {id}\nstatus: {status}\nasked_to: [slashome]\n{extra}---\n# {id}\n"
         )
     }
 
@@ -788,7 +831,7 @@ category = "done"
     /// which declares no custom workflow or fields.
     fn work_item(id: &str, extra: &str) -> String {
         format!(
-            "---\nariane: 2\nnode: p\nid: {id}\ntitle: Title {id}\nstatus: todo\n{extra}---\n# {id}\n"
+            "---\nariane: 3\nnode: p\nid: {id}\ntitle: Title {id}\nstatus: todo\n{extra}---\n# {id}\n"
         )
     }
 
@@ -819,7 +862,7 @@ category = "done"
         let repo = question_base();
         repo.write(
             "p/questions/Q1-q.md",
-            "---\nariane: 2\nnode: p\nid: Q1\ntitle: Q\nstatus: open\n---\n",
+            "---\nariane: 3\nnode: p\nid: Q1\ntitle: Q\nstatus: open\n---\n",
         );
         only(&repo, Check::MissingKey);
     }
@@ -932,7 +975,7 @@ category = "done"
     #[test]
     fn work_and_waiting_keys_on_a_question_are_discouraged_and_question_keys_elsewhere_too() {
         let repo = question_base();
-        repo.write("p/questions/Q1-q.md", &question("Q1", "open", "size: M\n"));
+        repo.write("p/questions/Q1-q.md", &question("Q1", "open", "size: 3\n"));
         let tree = Tree::load(repo.root()).unwrap();
         let findings = diagnose(&tree, None, false);
         assert_eq!(findings.len(), 1, "{findings:?}");
@@ -1045,7 +1088,7 @@ category = "done"
     #[test]
     fn a_reflexion_on_trial_is_live_but_not_closed() {
         let repo = base();
-        let reflexion = "---\nariane: 2\nnode: p\nid: R1\ntitle: R\nstatus: trial\nmod: M\n---\n";
+        let reflexion = "---\nariane: 3\nnode: p\nid: R1\ntitle: R\nstatus: trial\nmod: M\n---\n";
         repo.write("p/reflexions/R1-r.md", reflexion);
         assert_eq!(checks(&repo), vec![]);
         repo.write(
@@ -1074,7 +1117,7 @@ category = "done"
         let repo = base();
         repo.write(
             "p/ressources/S1-s.md",
-            "---\nariane: 2\nnode: p\nid: S1\ntitle: S\nstatus: open\nmod: M\n---\n",
+            "---\nariane: 3\nnode: p\nid: S1\ntitle: S\nstatus: open\nmod: M\n---\n",
         );
         only(&repo, Check::ForbiddenKey);
     }
@@ -1085,7 +1128,7 @@ category = "done"
         repo.write("p/archives/tasks/T1-a.md", &task("p", "T1", ""))
             .write(
                 "p/archives/reflexions/R1-r.md",
-                "---\nariane: 2\nnode: p\nid: R1\ntitle: R\nstatus: open\nmod: M\n---\n",
+                "---\nariane: 3\nnode: p\nid: R1\ntitle: R\nstatus: open\nmod: M\n---\n",
             );
         assert_eq!(
             checks(&repo),

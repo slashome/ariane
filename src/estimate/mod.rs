@@ -1,10 +1,11 @@
-//! Estimates in hours of focused work (SPEC.md §1.5, ADR-0025).
+//! Estimates in hours of focused work (SPEC.md §1.5, ADR-0025, ADR-0033).
 //!
-//! An item keeps its `size`, `XS` to `XL`; the node says what each size costs.
-//! The `[estimates]` table of a `node.toml` gives the hours of the five sizes,
-//! the `default` size of an item without one, the `test_ratio` of testing added
-//! after each piece of work, and who tests (`tester`). It is inherited key by
-//! key, the nearest declaration winning, over the values of ADR-0025.
+//! An item keeps its `size`, a point of the Fibonacci sequence from `1` to
+//! `13`; the node says what each size costs. The `[estimates]` table of a
+//! `node.toml` gives the hours of the six sizes, the `default` size of an item
+//! without one, the `test_ratio` of testing added after each piece of work,
+//! and who tests (`tester`). It is inherited key by key, the nearest
+//! declaration winning, over the values of ADR-0025 and ADR-0033.
 //!
 //! This module is the one place where an item's hours are computed, for
 //! `ariane tasks --json`, `ariane show --json` and the interface:
@@ -20,6 +21,10 @@
 //! testing remains.
 //! A story or an epic whose children are all dropped is split all the same and
 //! weighs zero hours, never its provisional or default size.
+//!
+//! The sizes of schema version 2, `XS` to `XL`, are still read until
+//! `ariane migrate` rewrites them, each as the size at the same place
+//! (`M` is `3`), in a header and as a key of `[estimates]` alike.
 
 pub mod declare;
 
@@ -28,13 +33,14 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::item::Kind;
 use crate::node::{Category, Stage};
-use crate::schema::SIZES;
+use crate::schema::{LEGACY_SIZES, SIZES, legacy_size, size_of_text};
 use crate::tree::{Item, Tree, parse_reference};
 
-/// Hours of `XS`, `S`, `M`, `L` and `XL` when no node declares them.
-pub const DEFAULT_HOURS: [f64; 5] = [2.0, 4.0, 12.0, 24.0, 48.0];
+/// Hours of the sizes `1`, `2`, `3`, `5`, `8` and `13` when no node declares
+/// them.
+pub const DEFAULT_HOURS: [f64; 6] = [2.0, 4.0, 12.0, 24.0, 48.0, 80.0];
 /// The size of an unsized item when no node declares one.
-pub const DEFAULT_SIZE: &str = "M";
+pub const DEFAULT_SIZE: u64 = 3;
 /// The share of testing added after each piece of work when no node declares one.
 pub const DEFAULT_TEST_RATIO: f64 = 0.25;
 
@@ -64,26 +70,45 @@ pub const TESTERS: [Tester; 2] = [Tester::Owner, Tester::Others];
 
 /// The `[estimates]` table of one `node.toml`, as written: every key optional,
 /// each one overriding the inherited value. `deny_unknown_fields` refuses a key
-/// that is neither one of the five sizes nor a known key, such as `XXL`.
+/// that is neither one of the six sizes, a size of schema version 2, nor a
+/// known key, such as `XXL` or `4`.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Declaration {
-    /// Hours of an `XS`.
+    /// Hours of a size `1`.
+    #[serde(rename = "1", default, deserialize_with = "hours")]
+    pub one: Option<f64>,
+    /// Hours of a size `2`.
+    #[serde(rename = "2", default, deserialize_with = "hours")]
+    pub two: Option<f64>,
+    /// Hours of a size `3`.
+    #[serde(rename = "3", default, deserialize_with = "hours")]
+    pub three: Option<f64>,
+    /// Hours of a size `5`.
+    #[serde(rename = "5", default, deserialize_with = "hours")]
+    pub five: Option<f64>,
+    /// Hours of a size `8`.
+    #[serde(rename = "8", default, deserialize_with = "hours")]
+    pub eight: Option<f64>,
+    /// Hours of a size `13`.
+    #[serde(rename = "13", default, deserialize_with = "hours")]
+    pub thirteen: Option<f64>,
+    /// Hours written under `XS`, a key of schema version 2: those of a `1`.
     #[serde(rename = "XS", default, deserialize_with = "hours")]
     pub xs: Option<f64>,
-    /// Hours of an `S`.
+    /// Hours written under `S`, a key of schema version 2: those of a `2`.
     #[serde(rename = "S", default, deserialize_with = "hours")]
     pub s: Option<f64>,
-    /// Hours of an `M`.
+    /// Hours written under `M`, a key of schema version 2: those of a `3`.
     #[serde(rename = "M", default, deserialize_with = "hours")]
     pub m: Option<f64>,
-    /// Hours of an `L`.
+    /// Hours written under `L`, a key of schema version 2: those of a `5`.
     #[serde(rename = "L", default, deserialize_with = "hours")]
     pub l: Option<f64>,
-    /// Hours of an `XL`.
+    /// Hours written under `XL`, a key of schema version 2: those of an `8`.
     #[serde(rename = "XL", default, deserialize_with = "hours")]
     pub xl: Option<f64>,
-    /// The size an item without `size` counts as.
+    /// The size an item without `size` counts as, as written.
     #[serde(default, deserialize_with = "size")]
     pub default: Option<String>,
     /// Hours of testing added per hour of work.
@@ -95,9 +120,42 @@ pub struct Declaration {
 }
 
 impl Declaration {
-    /// The hours this table declares for the five sizes, smallest first.
-    fn hours(&self) -> [Option<f64>; 5] {
-        [self.xs, self.s, self.m, self.l, self.xl]
+    /// The hours this table declares for the six sizes, smallest first; a key
+    /// of schema version 2 counts for its size when the new key is absent.
+    pub fn hours(&self) -> [Option<f64>; 6] {
+        [
+            self.one.or(self.xs),
+            self.two.or(self.s),
+            self.three.or(self.m),
+            self.five.or(self.l),
+            self.eight.or(self.xl),
+            self.thirteen,
+        ]
+    }
+
+    /// The default size this table declares, if any.
+    pub fn default_size(&self) -> Option<u64> {
+        self.default.as_deref().and_then(size_of_text)
+    }
+
+    /// The keys of schema version 2 this table still uses: the sizes `XS` to
+    /// `XL`, and `default` when it names one of them.
+    pub fn legacy_keys(&self) -> Vec<&'static str> {
+        let legacy = [self.xs, self.s, self.m, self.l, self.xl];
+        let mut keys: Vec<&'static str> = LEGACY_SIZES
+            .iter()
+            .zip(legacy)
+            .filter(|(_, hours)| hours.is_some())
+            .map(|(key, _)| *key)
+            .collect();
+        if self
+            .default
+            .as_deref()
+            .is_some_and(|text| legacy_size(text.trim()).is_some())
+        {
+            keys.push("default");
+        }
+        keys
     }
 }
 
@@ -134,45 +192,56 @@ fn ratio<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<f64>, D::E
     Ok(Some(value))
 }
 
-/// Reads `default`: one of the five sizes.
+/// Reads `default`: one of the six sizes, as text (`"3"`) or as an integer,
+/// or a size of schema version 2.
 fn size<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
-    let text = String::deserialize(deserializer)?;
-    if known_size(&text).is_none() {
+    let text = match toml::Value::deserialize(deserializer)? {
+        toml::Value::String(text) => text,
+        toml::Value::Integer(value) => value.to_string(),
+        other => other.to_string(),
+    };
+    if size_of_text(&text).is_none() {
         return Err(D::Error::custom(format!(
             "`default = \"{text}\"` is not one of the sizes {}",
-            SIZES.join(", ")
+            sizes_list()
         )));
     }
     Ok(Some(text))
 }
 
-/// The size `text` names, as the schema spells it; `None` when it is not one
-/// of the five.
-pub fn known_size(text: &str) -> Option<&'static str> {
-    SIZES.iter().find(|size| **size == text).copied()
+/// The six sizes, as `1, 2, 3, 5, 8, 13`.
+pub fn sizes_list() -> String {
+    SIZES
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// What sizes cost on one node, once the `[estimates]` tables of its ancestors
 /// are combined key by key.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Pricing {
-    /// Hours of an `XS`.
-    #[serde(rename = "XS")]
-    pub xs: f64,
-    /// Hours of an `S`.
-    #[serde(rename = "S")]
-    pub s: f64,
-    /// Hours of an `M`.
-    #[serde(rename = "M")]
-    pub m: f64,
-    /// Hours of an `L`.
-    #[serde(rename = "L")]
-    pub l: f64,
-    /// Hours of an `XL`.
-    #[serde(rename = "XL")]
-    pub xl: f64,
+    /// Hours of a size `1`.
+    #[serde(rename = "1")]
+    pub one: f64,
+    /// Hours of a size `2`.
+    #[serde(rename = "2")]
+    pub two: f64,
+    /// Hours of a size `3`.
+    #[serde(rename = "3")]
+    pub three: f64,
+    /// Hours of a size `5`.
+    #[serde(rename = "5")]
+    pub five: f64,
+    /// Hours of a size `8`.
+    #[serde(rename = "8")]
+    pub eight: f64,
+    /// Hours of a size `13`.
+    #[serde(rename = "13")]
+    pub thirteen: f64,
     /// The size an item without `size` counts as.
-    pub default: &'static str,
+    pub default: u64,
     /// Hours of testing added per hour of work.
     pub test_ratio: f64,
     /// Who tests.
@@ -180,15 +249,17 @@ pub struct Pricing {
 }
 
 impl Default for Pricing {
-    /// The values of ADR-0025, for a node with no `[estimates]` above it.
+    /// The values of ADR-0025 and ADR-0033, for a node with no `[estimates]`
+    /// above it.
     fn default() -> Pricing {
-        let [xs, s, m, l, xl] = DEFAULT_HOURS;
+        let [one, two, three, five, eight, thirteen] = DEFAULT_HOURS;
         Pricing {
-            xs,
-            s,
-            m,
-            l,
-            xl,
+            one,
+            two,
+            three,
+            five,
+            eight,
+            thirteen,
             default: DEFAULT_SIZE,
             test_ratio: DEFAULT_TEST_RATIO,
             tester: Tester::Owner,
@@ -197,22 +268,34 @@ impl Default for Pricing {
 }
 
 impl Pricing {
+    /// The hours of the six sizes, smallest first.
+    pub fn hours(&self) -> [f64; 6] {
+        [
+            self.one,
+            self.two,
+            self.three,
+            self.five,
+            self.eight,
+            self.thirteen,
+        ]
+    }
+
     /// Overrides the keys `declaration` gives, keeping the others.
     pub fn apply(&mut self, declaration: &Declaration) {
-        let declared = declaration.hours();
         let slots = [
-            &mut self.xs,
-            &mut self.s,
-            &mut self.m,
-            &mut self.l,
-            &mut self.xl,
+            &mut self.one,
+            &mut self.two,
+            &mut self.three,
+            &mut self.five,
+            &mut self.eight,
+            &mut self.thirteen,
         ];
-        for (slot, value) in slots.into_iter().zip(declared) {
+        for (slot, value) in slots.into_iter().zip(declaration.hours()) {
             if let Some(value) = value {
                 *slot = value;
             }
         }
-        if let Some(default) = declaration.default.as_deref().and_then(known_size) {
+        if let Some(default) = declaration.default_size() {
             self.default = default;
         }
         if let Some(ratio) = declaration.test_ratio {
@@ -223,21 +306,17 @@ impl Pricing {
         }
     }
 
-    /// The hours of `size`, `None` when it is not one of the five sizes.
-    pub fn hours_of(&self, size: &str) -> Option<f64> {
-        match size {
-            "XS" => Some(self.xs),
-            "S" => Some(self.s),
-            "M" => Some(self.m),
-            "L" => Some(self.l),
-            "XL" => Some(self.xl),
-            _ => None,
-        }
+    /// The hours of `size`, `None` when it is not one of the six sizes.
+    pub fn hours_of(&self, size: u64) -> Option<f64> {
+        SIZES
+            .iter()
+            .position(|known| *known == size)
+            .map(|index| self.hours()[index])
     }
 
     /// The hours of the default size.
     pub fn default_hours(&self) -> f64 {
-        self.hours_of(self.default).unwrap_or(self.m)
+        self.hours_of(self.default).unwrap_or(self.three)
     }
 }
 
@@ -278,7 +357,7 @@ pub struct Estimate {
     /// Where the hours come from.
     pub basis: Basis,
     /// The size priced, for every basis but `tasks`.
-    pub size: Option<&'static str>,
+    pub size: Option<u64>,
     /// How many single estimates the hours add up: 1 for a task or an unsplit
     /// story or epic, the count of its tasks and unsplit stories for a sum.
     pub parts: usize,
@@ -342,7 +421,7 @@ fn split(tree: &Tree, item: &Item, pricing: &Pricing, part: Kind) -> Estimate {
 /// else from the node's default size; finished work has nothing remaining,
 /// work in testing only its testing.
 fn single(tree: &Tree, item: &Item, pricing: &Pricing, sized: Basis) -> Estimate {
-    let own = item.document.text("size").and_then(known_size);
+    let own = item.document.size();
     let (size, basis) = match own {
         Some(size) => (size, sized),
         None => (pricing.default, Basis::Default),
@@ -407,7 +486,7 @@ mod tests {
     /// An item of node `p` with `id`, `status` and extra header lines.
     fn item(id: &str, status: &str, extra: &str) -> String {
         format!(
-            "---\nariane: 2\nnode: p\nid: {id}\ntitle: {id}\nstatus: {status}\n{extra}---\n# {id}\n"
+            "---\nariane: 3\nnode: p\nid: {id}\ntitle: {id}\nstatus: {status}\n{extra}---\n# {id}\n"
         )
     }
 
@@ -429,25 +508,25 @@ mod tests {
         let repo = Repo::new();
         repo.write(
             "p/node.toml",
-            "[estimates]\nM = 10\ntest_ratio = 0.5\ntester = \"others\"\n",
+            "[estimates]\n3 = 10\ntest_ratio = 0.5\ntester = \"others\"\n",
         )
-        .write("p/epics/E1-e.md", &item("E1", "todo", "size: XS\n"))
+        .write("p/epics/E1-e.md", &item("E1", "todo", "size: 1\n"))
         .write("p/epics/E2-e.md", &item("E2", "todo", ""))
         .write(
             "p/stories/S1-a.md",
-            &item("S1", "todo", "parent: E1\nsize: XL\n"),
+            &item("S1", "todo", "parent: E1\nsize: 8\n"),
         )
         .write(
             "p/stories/S2-b.md",
-            &item("S2", "todo", "parent: E1\nsize: L\n"),
+            &item("S2", "todo", "parent: E1\nsize: 5\n"),
         )
         .write(
             "p/stories/S3-c.md",
-            &item("S3", "dropped", "parent: E1\nsize: XL\n"),
+            &item("S3", "dropped", "parent: E1\nsize: 8\n"),
         )
         .write(
             "p/tasks/T1-sized.md",
-            &item("T1", "todo", "parent: S1\nsize: S\n"),
+            &item("T1", "todo", "parent: S1\nsize: 2\n"),
         )
         .write(
             "p/tasks/T2-unsized.md",
@@ -455,11 +534,11 @@ mod tests {
         )
         .write(
             "p/archives/tasks/T3-done.md",
-            &item("T3", "done", "parent: S1\nsize: XS\n"),
+            &item("T3", "done", "parent: S1\nsize: 1\n"),
         )
         .write(
             "p/tasks/T4-dropped.md",
-            &item("T4", "dropped", "parent: S1\nsize: XL\n"),
+            &item("T4", "dropped", "parent: S1\nsize: 8\n"),
         )
         .write("p/tasks/T5-odd.md", &item("T5", "todo", "size: XXL\n"))
         .write("p/reflexions/R1-r.md", &item("R1", "open", ""))
@@ -476,14 +555,14 @@ mod tests {
         let sized = of(&tree, "T1");
         assert_eq!(
             (sized.basis, sized.size, sized.hours),
-            (Basis::Size, Some("S"), 4.0)
+            (Basis::Size, Some(2), 4.0)
         );
         assert_eq!((sized.test_hours, sized.tester), (2.0, Tester::Others));
         assert_eq!((sized.parts, sized.guessed), (1, 0));
         let bare = of(&tree, "T2");
         assert_eq!(
             (bare.basis, bare.size, bare.hours),
-            (Basis::Default, Some("M"), 10.0)
+            (Basis::Default, Some(3), 10.0)
         );
         assert_eq!(bare.guessed, 1);
         let odd = of(&tree, "T5");
@@ -516,13 +595,13 @@ mod tests {
         let story = of(&tree, "S2");
         assert_eq!(
             (story.basis, story.size, story.hours),
-            (Basis::Provisional, Some("L"), 24.0)
+            (Basis::Provisional, Some(5), 24.0)
         );
         assert_eq!((story.parts, story.guessed), (1, 1));
         let epic = of(&tree, "E2");
         assert_eq!(
             (epic.basis, epic.size, epic.hours),
-            (Basis::Default, Some("M"), 10.0)
+            (Basis::Default, Some(3), 10.0)
         );
     }
 
@@ -538,15 +617,15 @@ mod tests {
     #[test]
     fn a_story_or_epic_whose_children_are_all_dropped_weighs_nothing() {
         let repo = Repo::new();
-        repo.write("p/epics/E1-e.md", &item("E1", "todo", "size: XL\n"))
+        repo.write("p/epics/E1-e.md", &item("E1", "todo", "size: 8\n"))
             .write(
                 "p/stories/S1-a.md",
-                &item("S1", "dropped", "parent: E1\nsize: L\n"),
+                &item("S1", "dropped", "parent: E1\nsize: 5\n"),
             )
-            .write("p/stories/S2-b.md", &item("S2", "todo", "size: L\n"))
+            .write("p/stories/S2-b.md", &item("S2", "todo", "size: 5\n"))
             .write(
                 "p/tasks/T1-a.md",
-                &item("T1", "dropped", "parent: S2\nsize: S\n"),
+                &item("T1", "dropped", "parent: S2\nsize: 2\n"),
             );
         let tree = Tree::load(repo.root()).unwrap();
         for id in ["E1", "S2"] {
@@ -562,16 +641,16 @@ mod tests {
         let repo = Repo::new();
         repo.write(
             "p/node.toml",
-            "[estimates]\nM = 10\ntest_ratio = 0.5\n\n[[workflow]]\nid = \"en-cours\"\nlabel = \"En cours\"\ncategory = \"in_progress\"\n\n[[workflow]]\nid = \"a-tester\"\nlabel = \"À tester\"\ncategory = \"in_progress\"\nstage = \"testing\"\n",
+            "[estimates]\n3 = 10\ntest_ratio = 0.5\n\n[[workflow]]\nid = \"en-cours\"\nlabel = \"En cours\"\ncategory = \"in_progress\"\n\n[[workflow]]\nid = \"a-tester\"\nlabel = \"À tester\"\ncategory = \"in_progress\"\nstage = \"testing\"\n",
         )
         .write("p/stories/S1-a.md", &item("S1", "en-cours", ""))
         .write(
             "p/tasks/T1-a.md",
-            &item("T1", "a-tester", "parent: S1\nsize: M\n"),
+            &item("T1", "a-tester", "parent: S1\nsize: 3\n"),
         )
         .write(
             "p/tasks/T2-b.md",
-            &item("T2", "en-cours", "parent: S1\nsize: M\n"),
+            &item("T2", "en-cours", "parent: S1\nsize: 3\n"),
         );
         let tree = Tree::load(repo.root()).unwrap();
         let testing = of(&tree, "T1");
@@ -616,10 +695,10 @@ mod tests {
         let repo = Repo::new();
         repo.write("p/node.toml", "[estimates]\ntest_ratio = 0.1\n")
             .write("p/stories/S1-a.md", &item("S1", "todo", ""))
-            .write("p/q/node.toml", "[estimates]\nS = 3\n")
+            .write("p/q/node.toml", "[estimates]\n2 = 3\n")
             .write(
                 "p/q/tasks/T1-a.md",
-                "---\nariane: 2\nnode: p/q\nid: T1\ntitle: T1\nstatus: todo\nparent: p#S1\nsize: S\n---\n",
+                "---\nariane: 3\nnode: p/q\nid: T1\ntitle: T1\nstatus: todo\nparent: p#S1\nsize: 2\n---\n",
             );
         let tree = Tree::load(repo.root()).unwrap();
         let story = of(&tree, "S1");

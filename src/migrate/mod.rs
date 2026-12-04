@@ -14,12 +14,19 @@
 //! Since migration 1 → 2 turns milestones into releases (ADR-0024), the report
 //! ends with the distinct releases the items of each migrated node carry, those
 //! its `node.toml` does not declare marked, so that the owner writes the
-//! `[[release]]` list by hand: `node.toml` has no version, no migration writes it.
+//! `[[release]]` list by hand.
+//!
+//! A `node.toml` has no version. The only change ever made to one is that of
+//! migration 2 → 3 (ADR-0033): an `[estimates]` table still keyed by `XS` to
+//! `XL` has its keys renamed to the sizes `1` to `8`, hours kept; it is
+//! planned, shown and written like an item file.
 
 /// Migration 0 → 1: from the legacy prose headers and talos's French keys to the version-1 header.
 mod v1;
 /// Migration 1 → 2: `milestone` leaves the header and becomes the item's release.
 mod v2;
+/// Migration 2 → 3: sizes become points of the Fibonacci sequence, in items and in `[estimates]`.
+mod v3;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::process::ExitCode;
@@ -75,7 +82,8 @@ pub struct Entry {
     pub path: String,
     /// The node holding the item.
     pub node: NodePath,
-    /// Version found in the file; `None` when it cannot be read.
+    /// Version found in the file; `None` when it cannot be read, and for a
+    /// `node.toml`, which has none.
     pub from: Option<u64>,
     /// Version the file is brought to.
     pub to: u64,
@@ -147,14 +155,65 @@ pub fn run(tree: &Tree, args: &MigrateArgs, scope: Option<&NodePath>) -> Result<
 /// Fails when an item file cannot be read.
 pub fn plan(tree: &Tree, scope: Option<&NodePath>) -> Result<Vec<Entry>> {
     let zero_to_one = v1::ZeroToOne::new(tree, scope);
-    let migrations: [&dyn Migration; 2] = [&zero_to_one, &v2::OneToTwo];
-    tree.items_within(scope)
+    let migrations: [&dyn Migration; 3] = [&zero_to_one, &v2::OneToTwo, &v3::TwoToThree];
+    let mut entries = tree
+        .items_within(scope)
         .map(|item| {
             let before = std::fs::read_to_string(&item.file)
                 .with_context(|| format!("reading {}", item.file.display()))?;
             Ok(migrate(&migrations, item, before))
         })
-        .collect()
+        .collect::<Result<Vec<Entry>>>()?;
+    for node in tree
+        .configs
+        .files
+        .keys()
+        .filter(|node| scope.is_none_or(|scope| node.is_within(scope)))
+    {
+        if let Some(entry) = node_file(tree, node)? {
+            entries.push(entry);
+        }
+    }
+    Ok(entries)
+}
+
+/// Plans the `node.toml` of `node`: its `[estimates]` keys renamed by
+/// migration 2 → 3, `None` when nothing changes.
+///
+/// # Errors
+///
+/// Fails when the file cannot be read.
+fn node_file(tree: &Tree, node: &NodePath) -> Result<Option<Entry>> {
+    let file = tree.node_dir(node).join(crate::node::FILE);
+    let before =
+        std::fs::read_to_string(&file).with_context(|| format!("reading {}", file.display()))?;
+    let outcome = v3::estimates(&before);
+    if matches!(outcome, Ok(None)) {
+        return Ok(None);
+    }
+    let path = file
+        .strip_prefix(&tree.root)
+        .unwrap_or(&file)
+        .to_string_lossy()
+        .into_owned();
+    let entry = Entry {
+        path,
+        node: node.clone(),
+        from: None,
+        to: SCHEMA_VERSION,
+        outcome: Outcome::Migrated,
+        reasons: Vec::new(),
+        inferred: Vec::new(),
+        notes: vec!["[estimates] keys renamed to the sizes 1 to 8, hours kept".to_owned()],
+        release: None,
+        after: None,
+        file,
+        before,
+    };
+    Ok(Some(match outcome {
+        Ok(after) => Entry { after, ..entry },
+        Err(reasons) => entry.needs_human(reasons),
+    }))
 }
 
 /// Plans one file: reads its version, then chains the migrations from that
@@ -384,7 +443,7 @@ mod tests {
         let path = repo.root().join("tree/game/tasks/T001-forge.md");
         let _ = run(&Tree::load(repo.root()).unwrap(), &args(true), None).unwrap();
         let migrated = std::fs::read_to_string(&path).unwrap();
-        assert!(migrated.starts_with("---\nariane: 2\nnode: game\nid: T001\ntitle: Forger\nstatus: todo\nmod: Smithing\n---\n"));
+        assert!(migrated.starts_with("---\nariane: 3\nnode: game\nid: T001\ntitle: Forger\nstatus: todo\nmod: Smithing\n---\n"));
         let entries = plan(&Tree::load(repo.root()).unwrap(), None).unwrap();
         assert_eq!(entries[0].outcome, Outcome::Unchanged);
         let _ = run(&Tree::load(repo.root()).unwrap(), &args(true), None).unwrap();
@@ -403,7 +462,7 @@ mod tests {
         assert_eq!(
             entries[0].after.as_deref(),
             Some(
-                "---\nariane: 2\nnode: game\nid: T001\ntitle: Forger\nstatus: todo\nrelease: '0.10'\nmod: Smithing\n---\n# T001\n"
+                "---\nariane: 3\nnode: game\nid: T001\ntitle: Forger\nstatus: todo\nrelease: '0.10'\nmod: Smithing\n---\n# T001\n"
             )
         );
         assert_eq!(entries[0].release.as_deref(), Some("0.10"));
@@ -432,7 +491,7 @@ mod tests {
         .write("game/stories/S001-d.md", &item("S001", "2.0", ""))
         .write(
             "other/tasks/T001-e.md",
-            "---\nariane: 2\nnode: other\nid: T001\ntitle: E\nstatus: todo\nrelease: '9.0'\n---\n",
+            "---\nariane: 3\nnode: other\nid: T001\ntitle: E\nstatus: todo\nrelease: '9.0'\n---\n",
         );
         let entries = plan(&Tree::load(repo.root()).unwrap(), None).unwrap();
         let releases = releases_by_node(&entries);
@@ -440,6 +499,49 @@ mod tests {
         assert_eq!(
             releases[&NodePath::new("game")],
             ["0.9", "0.10", "2.0", "plus-tard"]
+        );
+    }
+
+    #[test]
+    fn a_version_2_item_and_its_node_toml_move_to_fibonacci_sizes_with_their_hours() {
+        let repo = Repo::new();
+        repo.write("game/node.toml", "[estimates]\nL = 30\ndefault = \"XS\"\n")
+            .write(
+                "game/tasks/T001-a.md",
+                "---\nariane: 2\nnode: game\nid: T001\ntitle: A\nstatus: todo\nsize: L\n---\n",
+            )
+            .write("other/node.toml", "[estimates]\n5 = 30\n");
+        let tree = Tree::load(repo.root()).unwrap();
+        let hours = crate::estimate::effective(&tree, &tree.items[0])
+            .unwrap()
+            .hours;
+        let entries = plan(&tree, None).unwrap();
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[1].path, "tree/game/node.toml");
+        assert_eq!(entries[1].from, None);
+        let _ = run(&tree, &args(true), None).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(repo.root().join("tree/game/node.toml")).unwrap(),
+            "[estimates]\n5 = 30\ndefault = \"1\"\n"
+        );
+        let tree = Tree::load(repo.root()).unwrap();
+        assert!(tree.items[0].document.body.is_empty());
+        assert!(
+            std::fs::read_to_string(&tree.items[0].file)
+                .unwrap()
+                .contains("ariane: 3\nnode: game\nid: T001\ntitle: A\nstatus: todo\nsize: 5\n")
+        );
+        assert_eq!(
+            crate::estimate::effective(&tree, &tree.items[0])
+                .unwrap()
+                .hours,
+            hours
+        );
+        assert!(
+            plan(&tree, None)
+                .unwrap()
+                .iter()
+                .all(|entry| entry.outcome == Outcome::Unchanged)
         );
     }
 

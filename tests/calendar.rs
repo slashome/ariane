@@ -19,7 +19,7 @@ impl Fixture {
         };
         std::fs::create_dir_all(fixture.repo.path().join(".git")).unwrap();
         fixture
-            .write("tree/p/node.toml", "# p\n[estimates]\nM = 10\n")
+            .write("tree/p/node.toml", "# p\n[estimates]\n3 = 10\n")
             .write("tree/p/c/node.toml", "")
             .write("tree/q/node.toml", "");
         fixture
@@ -149,19 +149,19 @@ fn an_estimate_key_is_set_on_the_child_and_the_others_still_come_from_above() {
     let fixture = Fixture::new();
     let text = stdout(&fixture.run(&["estimates", "set", "p/c", "test_ratio", "0.1"]));
     assert!(text.contains("test_ratio  0.1      own"), "{text}");
-    assert!(text.contains("M           10 h     from p"), "{text}");
-    assert!(text.contains("XS          2 h      default"), "{text}");
+    assert!(text.contains("3           10 h     from p"), "{text}");
+    assert!(text.contains("1           2 h      default"), "{text}");
     assert_eq!(
         fixture.read("tree/p/c/node.toml"),
         "[estimates]\ntest_ratio = 0.1\n"
     );
     let json: serde_json::Value =
         serde_json::from_str(&stdout(&fixture.run(&["estimates", "p/c", "--json"]))).unwrap();
-    assert_eq!(json["estimates_from"]["M"], "p");
+    assert_eq!(json["estimates_from"]["3"], "p");
     assert_eq!(json["estimates_from"]["test_ratio"], "p/c");
-    assert!(refused(&fixture.run(&["estimates", "set", "p", "M", "-2"])).contains("above zero"));
+    assert!(refused(&fixture.run(&["estimates", "set", "p", "3", "-2"])).contains("above zero"));
     assert!(refused(&fixture.run(&["estimates", "set", "p", "XXL", "3"])).contains("not a key"));
-    stdout(&fixture.run(&["estimates", "unset", "p", "M"]));
+    stdout(&fixture.run(&["estimates", "unset", "p", "3"]));
     assert_eq!(fixture.read("tree/p/node.toml"), "");
     assert!(fixture.run(&["doctor", "--all"]).status.success());
 }

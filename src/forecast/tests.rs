@@ -13,7 +13,7 @@ use crate::tree::fixture::Repo;
 
 /// Releases `1.0` and `2.0` and a parking `later`, sizes priced 1 to 16
 /// hours, no testing.
-const NODE: &str = "[[release]]\nname = \"1.0\"\n\n[[release]]\nname = \"2.0\"\n\n[[release]]\nname = \"later\"\nparking = true\n\n[estimates]\nXS = 1\nS = 2\nM = 4\nL = 8\nXL = 16\ntest_ratio = 0\n";
+const NODE: &str = "[[release]]\nname = \"1.0\"\n\n[[release]]\nname = \"2.0\"\n\n[[release]]\nname = \"later\"\nparking = true\n\n[estimates]\n1 = 1\n2 = 2\n3 = 4\n5 = 8\n8 = 16\ntest_ratio = 0\n";
 
 /// Mondays 09:00–13:00 in Paris at half focus, the 23rd of November off.
 const PARIS: &str = "version = 1\ntimezone = \"Europe/Paris\"\ndays_off = [\"2026-11-23\"]\n\n[node.\"p\"]\nfocus = 0.5\nblocks = [{ days = \"mon\", from = \"09:00\", to = \"13:00\" }]\n";
@@ -21,7 +21,7 @@ const PARIS: &str = "version = 1\ntimezone = \"Europe/Paris\"\ndays_off = [\"202
 /// An item of node `node` with `id`, `status` and extra header lines.
 fn item_of(node: &str, id: &str, status: &str, extra: &str) -> String {
     format!(
-        "---\nariane: 2\nnode: {node}\nid: {id}\ntitle: {id}\nstatus: {status}\n{extra}---\n# {id}\n"
+        "---\nariane: 3\nnode: {node}\nid: {id}\ntitle: {id}\nstatus: {status}\n{extra}---\n# {id}\n"
     )
 }
 
@@ -179,27 +179,27 @@ fn work_follows_releases_then_epics_then_stories_then_rank() {
     )
     .write(
         "p/tasks/T1-a.md",
-        &item("T1", "todo", "parent: S1\nsize: S\nrank: 20\n"),
+        &item("T1", "todo", "parent: S1\nsize: 2\nrank: 20\n"),
     )
     .write(
         "p/tasks/T2-b.md",
-        &item("T2", "todo", "parent: S1\nsize: S\nrank: 10\n"),
+        &item("T2", "todo", "parent: S1\nsize: 2\nrank: 10\n"),
     )
     .write(
         "p/tasks/T3-c.md",
-        &item("T3", "todo", "parent: S2\nsize: S\n"),
+        &item("T3", "todo", "parent: S2\nsize: 2\n"),
     )
     .write(
         "p/tasks/T4-d.md",
-        &item("T4", "todo", "parent: S3\nsize: S\n"),
+        &item("T4", "todo", "parent: S3\nsize: 2\n"),
     )
     .write(
         "p/tasks/T5-e.md",
-        &item("T5", "todo", "release: '1.0'\nsize: S\n"),
+        &item("T5", "todo", "release: '1.0'\nsize: 2\n"),
     )
     .write(
         "p/tasks/T6-f.md",
-        &item("T6", "todo", "parent: S2\nrelease: '2.0'\nsize: S\n"),
+        &item("T6", "todo", "parent: S2\nrelease: '2.0'\nsize: 2\n"),
     );
     let forecast = relative(&repo);
     assert_eq!(
@@ -258,47 +258,47 @@ fn dependencies_on_tasks_stories_and_epics_pass_over_work_not_ready() {
     )
     .write(
         "p/tasks/T0-a.md",
-        &item("T0", "todo", "parent: S0\nsize: S\ndepends_on:\n- S1\n"),
+        &item("T0", "todo", "parent: S0\nsize: 2\ndepends_on:\n- S1\n"),
     )
     .write(
         "p/tasks/T7-b.md",
-        &item("T7", "todo", "parent: S4\nsize: S\n"),
+        &item("T7", "todo", "parent: S4\nsize: 2\n"),
     )
     .write(
         "p/tasks/T1-c.md",
-        &item("T1", "todo", "parent: S1\nsize: S\nrank: 1\n"),
+        &item("T1", "todo", "parent: S1\nsize: 2\nrank: 1\n"),
     )
     .write(
         "p/tasks/T2-d.md",
-        &item("T2", "todo", "parent: S1\nsize: S\nrank: 2\n"),
+        &item("T2", "todo", "parent: S1\nsize: 2\nrank: 2\n"),
     )
     .write(
         "p/tasks/T8-e.md",
-        &item("T8", "todo", "parent: S5\nsize: S\n"),
+        &item("T8", "todo", "parent: S5\nsize: 2\n"),
     )
     .write(
         "p/tasks/T5-f.md",
         &item(
             "T5",
             "todo",
-            "release: '1.0'\nsize: S\nrank: 5\ndepends_on:\n- T6\n",
+            "release: '1.0'\nsize: 2\nrank: 5\ndepends_on:\n- T6\n",
         ),
     )
     .write(
         "p/tasks/T6-g.md",
-        &item("T6", "todo", "release: '1.0'\nsize: S\nrank: 6\n"),
+        &item("T6", "todo", "release: '1.0'\nsize: 2\nrank: 6\n"),
     )
     .write(
         "p/tasks/T9-h.md",
         &item(
             "T9",
             "todo",
-            "release: '1.0'\nsize: S\nrank: 9\ndepends_on:\n- T10\n",
+            "release: '1.0'\nsize: 2\nrank: 9\ndepends_on:\n- T10\n",
         ),
     )
     .write(
         "p/tasks/T10-i.md",
-        &item("T10", "done", "release: '1.0'\nsize: S\n"),
+        &item("T10", "done", "release: '1.0'\nsize: 2\n"),
     );
     let forecast = relative(&repo);
     assert_eq!(
@@ -356,11 +356,11 @@ fn an_open_question_unschedules_what_depends_on_it_directly_or_through_a_chain()
     let repo = repo(NODE);
     repo.write(
         "p/questions/Q1-q.md",
-        "---\nariane: 2\nnode: p\nid: Q1\ntitle: Q1\nstatus: open\nasked_to: [slashome]\n---\n",
+        "---\nariane: 3\nnode: p\nid: Q1\ntitle: Q1\nstatus: open\nasked_to: [slashome]\n---\n",
     )
     .write(
         "p/questions/Q2-q.md",
-        "---\nariane: 2\nnode: p\nid: Q2\ntitle: Q2\nstatus: answered\nasked_to: [slashome]\nanswer: yes\nanswered: 2026-11-26\n---\n",
+        "---\nariane: 3\nnode: p\nid: Q2\ntitle: Q2\nstatus: answered\nasked_to: [slashome]\nanswer: yes\nanswered: 2026-11-26\n---\n",
     )
     .write(
         "p/tasks/T1-a.md",
@@ -398,7 +398,7 @@ fn an_open_question_of_a_story_blocks_every_task_inside_it() {
     let repo = repo(NODE);
     repo.write(
         "p/questions/Q1-q.md",
-        "---\nariane: 2\nnode: p\nid: Q1\ntitle: Q1\nstatus: open\nasked_to: [slashome]\nparent: S1\n---\n",
+        "---\nariane: 3\nnode: p\nid: Q1\ntitle: Q1\nstatus: open\nasked_to: [slashome]\nparent: S1\n---\n",
     )
     .write(
         "p/stories/S1-s.md",
@@ -424,7 +424,7 @@ fn parking_unplanned_and_undeclared_work_is_shown_not_scheduled() {
         .write("p/tasks/T3-c.md", &item("T3", "todo", "release: '9.9'\n"))
         .write(
             "p/tasks/T4-d.md",
-            &item("T4", "todo", "release: '1.0'\nsize: S\ndepends_on:\n- T1\n"),
+            &item("T4", "todo", "release: '1.0'\nsize: 2\ndepends_on:\n- T1\n"),
         )
         .write(
             "p/tasks/T5-e.md",
@@ -469,16 +469,16 @@ fn a_closed_release_is_delivered_its_finished_work_shown_and_its_open_work_not_s
         &item(
             "T1",
             "done",
-            "release: '1.0'\nclosed: 2026-11-09\nsize: S\n",
+            "release: '1.0'\nclosed: 2026-11-09\nsize: 2\n",
         ),
     )
     .write(
         "p/tasks/T2-b.md",
-        &item("T2", "todo", "release: '1.0'\nsize: S\n"),
+        &item("T2", "todo", "release: '1.0'\nsize: 2\n"),
     )
     .write(
         "p/tasks/T3-c.md",
-        &item("T3", "todo", "release: '2.0'\nsize: S\n"),
+        &item("T3", "todo", "release: '2.0'\nsize: 2\n"),
     );
     let forecast = relative(&repo);
     assert_eq!(sequence(&forecast), ["p#T3"]);
@@ -502,16 +502,16 @@ fn an_unsplit_story_or_epic_is_one_block_at_its_provisional_size() {
     repo.write("p/epics/E1-a.md", &item("E1", "todo", "release: '1.0'\n"))
         .write(
             "p/epics/E2-b.md",
-            &item("E2", "todo", "release: '1.0'\nsize: XL\n"),
+            &item("E2", "todo", "release: '1.0'\nsize: 8\n"),
         )
         .write("p/stories/S2-a.md", &item("S2", "todo", "parent: E2\n"))
         .write(
             "p/stories/S1-b.md",
-            &item("S1", "todo", "release: '1.0'\nsize: L\n"),
+            &item("S1", "todo", "release: '1.0'\nsize: 5\n"),
         )
         .write(
             "p/tasks/T1-a.md",
-            &item("T1", "todo", "parent: S2\nsize: S\n"),
+            &item("T1", "todo", "parent: S2\nsize: 2\n"),
         );
     let forecast = relative(&repo);
     assert_eq!(sequence(&forecast), ["p#E1", "p#T1", "p#S1"]);
@@ -539,11 +539,11 @@ fn the_owner_tests_with_hours_and_others_validate_while_the_next_task_proceeds()
     for repo in [&owner, &others] {
         repo.write(
             "p/tasks/T1-a.md",
-            &item("T1", "todo", "release: '1.0'\nsize: S\n"),
+            &item("T1", "todo", "release: '1.0'\nsize: 2\n"),
         )
         .write(
             "p/tasks/T2-b.md",
-            &item("T2", "todo", "release: '2.0'\nsize: S\n"),
+            &item("T2", "todo", "release: '2.0'\nsize: 2\n"),
         );
     }
     let forecast = relative(&owner);
@@ -574,11 +574,11 @@ fn waiting_work_is_a_delay_and_work_in_progress_counts_all_its_hours() {
     let repo = repo(&tested_by("owner"));
     repo.write(
         "p/tasks/T1-a.md",
-        &item("T1", "waiting", "release: '1.0'\nsize: S\nrank: 1\n"),
+        &item("T1", "waiting", "release: '1.0'\nsize: 2\nrank: 1\n"),
     )
     .write(
         "p/tasks/T2-b.md",
-        &item("T2", "in_progress", "release: '1.0'\nsize: M\nrank: 2\n"),
+        &item("T2", "in_progress", "release: '1.0'\nsize: 3\nrank: 2\n"),
     );
     let forecast = relative(&repo);
     let waiting = work(&forecast, "p#T1");
@@ -598,11 +598,11 @@ fn work_in_testing_counts_only_its_testing_in_the_owners_hours() {
     let repo = repo(&with_testing(&tested_by("owner")));
     repo.write(
         "p/tasks/T1-a.md",
-        &item("T1", "a-tester", "release: '1.0'\nsize: M\nrank: 2\n"),
+        &item("T1", "a-tester", "release: '1.0'\nsize: 3\nrank: 2\n"),
     )
     .write(
         "p/tasks/T2-b.md",
-        &item("T2", "todo", "release: '1.0'\nsize: S\nrank: 1\n"),
+        &item("T2", "todo", "release: '1.0'\nsize: 2\nrank: 1\n"),
     );
     let forecast = relative(&repo);
     assert_eq!(sequence(&forecast), ["p#T1", "p#T2"]);
@@ -628,11 +628,11 @@ fn work_in_testing_by_others_is_a_validation_from_now() {
     let repo = repo(&with_testing(&tested_by("others")));
     repo.write(
         "p/tasks/T1-a.md",
-        &item("T1", "a-tester", "release: '1.0'\nsize: M\n"),
+        &item("T1", "a-tester", "release: '1.0'\nsize: 3\n"),
     )
     .write(
         "p/tasks/T2-b.md",
-        &item("T2", "todo", "release: '1.0'\nsize: S\n"),
+        &item("T2", "todo", "release: '1.0'\nsize: 2\n"),
     );
     let forecast = relative(&repo);
     let testing = work(&forecast, "p#T1");
@@ -649,30 +649,30 @@ fn work_in_progress_comes_first_whatever_its_release_dependencies_kept() {
     let repo = repo(&with_testing(NODE));
     repo.write(
         "p/tasks/T1-a.md",
-        &item("T1", "todo", "release: '1.0'\nsize: S\nrank: 1\n"),
+        &item("T1", "todo", "release: '1.0'\nsize: 2\nrank: 1\n"),
     )
     .write(
         "p/tasks/T2-b.md",
-        &item("T2", "todo", "release: '1.0'\nsize: S\nrank: 2\n"),
+        &item("T2", "todo", "release: '1.0'\nsize: 2\nrank: 2\n"),
     )
     .write(
         "p/tasks/T3-c.md",
-        &item("T3", "in_progress", "release: '2.0'\nsize: S\nrank: 1\n"),
+        &item("T3", "in_progress", "release: '2.0'\nsize: 2\nrank: 1\n"),
     )
     .write(
         "p/tasks/T4-d.md",
-        &item("T4", "a-tester", "release: '2.0'\nsize: S\nrank: 0\n"),
+        &item("T4", "a-tester", "release: '2.0'\nsize: 2\nrank: 0\n"),
     )
     .write(
         "p/tasks/T5-e.md",
-        &item("T5", "in_progress", "release: '1.0'\nsize: S\nrank: 9\n"),
+        &item("T5", "in_progress", "release: '1.0'\nsize: 2\nrank: 9\n"),
     )
     .write(
         "p/tasks/T6-f.md",
         &item(
             "T6",
             "in_progress",
-            "release: '1.0'\nsize: S\nrank: 8\ndepends_on: [T2]\n",
+            "release: '1.0'\nsize: 2\nrank: 8\ndepends_on: [T2]\n",
         ),
     );
     let forecast = relative(&repo);
@@ -698,20 +698,20 @@ fn finished_work_sits_at_its_closing_date_and_takes_no_hours() {
         &item(
             "T1",
             "done",
-            "release: '1.0'\nsize: S\nclosed: 2026-11-02\n",
+            "release: '1.0'\nsize: 2\nclosed: 2026-11-02\n",
         ),
     )
     .write(
         "p/tasks/T2-b.md",
-        &item("T2", "done", "release: '1.0'\nsize: S\n"),
+        &item("T2", "done", "release: '1.0'\nsize: 2\n"),
     )
     .write(
         "p/tasks/T3-c.md",
-        &item("T3", "done", "release: '1.0'\nsize: S\n"),
+        &item("T3", "done", "release: '1.0'\nsize: 2\n"),
     )
     .write(
         "p/tasks/T4-d.md",
-        &item("T4", "todo", "release: '1.0'\nsize: S\n"),
+        &item("T4", "todo", "release: '1.0'\nsize: 2\n"),
     );
     let tree = Tree::load(repo.root()).unwrap();
     let transition = |date: &str, status: &str| Transition {
@@ -769,14 +769,14 @@ fn the_calendar_dates_the_work_block_by_block_with_focus_and_days_off() {
     let repo = repo(&node);
     repo.write(
         "p/tasks/T1-a.md",
-        &item("T1", "todo", "release: '1.0'\nsize: S\nrank: 1\n"),
+        &item("T1", "todo", "release: '1.0'\nsize: 2\nrank: 1\n"),
     )
     .write(
         "p/tasks/T2-b.md",
         &item(
             "T2",
             "todo",
-            "release: '1.0'\nsize: XS\nrank: 2\ntarget: 2026-12-01\n",
+            "release: '1.0'\nsize: 1\nrank: 2\ntarget: 2026-12-01\n",
         ),
     );
     let forecast = forecast_of(&repo, "p", Some(PARIS), monday());
@@ -844,7 +844,7 @@ fn blocks_are_read_in_the_calendars_time_zone_from_now_on() {
     let repo = repo(NODE);
     repo.write(
         "p/tasks/T1-a.md",
-        &item("T1", "todo", "release: '1.0'\nsize: XS\n"),
+        &item("T1", "todo", "release: '1.0'\nsize: 1\n"),
     );
     let calendar = "version = 1\ntimezone = \"America/New_York\"\n\n[node.\"p\"]\nblocks = [{ days = \"mon\", from = \"09:00\", to = \"10:00\" }]\n";
     let forecast = forecast_of(&repo, "p", Some(calendar), at("2026-11-16T14:30:00Z"));
@@ -872,16 +872,16 @@ fn the_carrier_pools_the_work_of_its_descendants_in_one_sequence() {
     let repo = repo(NODE);
     repo.write(
         "p/tasks/T1-a.md",
-        &item("T1", "todo", "release: '2.0'\nsize: S\n"),
+        &item("T1", "todo", "release: '2.0'\nsize: 2\n"),
     )
     .write(
         "p/q/tasks/T1-a.md",
-        &item_of("p/q", "T1", "todo", "release: '1.0'\nsize: S\n"),
+        &item_of("p/q", "T1", "todo", "release: '1.0'\nsize: 2\n"),
     )
     .write("p/r/node.toml", "[[release]]\nname = \"1.0\"\n")
     .write(
         "p/r/tasks/T1-a.md",
-        &item_of("p/r", "T1", "todo", "release: '1.0'\nsize: S\n"),
+        &item_of("p/r", "T1", "todo", "release: '1.0'\nsize: 2\n"),
     );
     let forecast = forecast_of(&repo, "p", Some(PARIS), monday());
     assert_eq!(forecast.node, NodePath::new("p"));
@@ -903,11 +903,11 @@ fn a_child_node_reads_its_part_of_the_carriers_sequence() {
     let repo = repo(&node);
     repo.write(
         "p/tasks/T1-a.md",
-        &item("T1", "todo", "release: '1.0'\nsize: S\n"),
+        &item("T1", "todo", "release: '1.0'\nsize: 2\n"),
     )
     .write(
         "p/tasks/T2-b.md",
-        &item("T2", "todo", "release: '2.0'\nsize: XS\n"),
+        &item("T2", "todo", "release: '2.0'\nsize: 1\n"),
     )
     .write("p/r/node.toml", "[[release]]\nname = \"1.0\"\n")
     .write(
@@ -916,7 +916,7 @@ fn a_child_node_reads_its_part_of_the_carriers_sequence() {
     )
     .write(
         "p/q/tasks/T1-a.md",
-        &item_of("p/q", "T1", "todo", "release: '2.0'\nsize: S\n"),
+        &item_of("p/q", "T1", "todo", "release: '2.0'\nsize: 2\n"),
     )
     .write(
         "p/q/tasks/T2-b.md",
@@ -924,7 +924,7 @@ fn a_child_node_reads_its_part_of_the_carriers_sequence() {
             "p/q",
             "T2",
             "done",
-            "release: '1.0'\nsize: XS\nclosed: 2026-11-02\n",
+            "release: '1.0'\nsize: 1\nclosed: 2026-11-02\n",
         ),
     );
     let pooled = forecast_of(&repo, "p", Some(PARIS), monday());
@@ -978,18 +978,18 @@ fn warnings_count_guesses_gaps_in_the_hierarchy_and_targets() {
     .write("p/tasks/T1-a.md", &item("T1", "todo", "release: '1.0'\n"))
     .write(
         "p/tasks/T2-b.md",
-        &item("T2", "todo", "parent: S1\nsize: S\ntarget: 2027-01-10\n"),
+        &item("T2", "todo", "parent: S1\nsize: 2\ntarget: 2027-01-10\n"),
     )
     .write(
         "p/tasks/T3-c.md",
-        &item("T3", "todo", "parent: S3\nsize: S\n"),
+        &item("T3", "todo", "parent: S3\nsize: 2\n"),
     )
     .write(
         "p/tasks/T4-d.md",
         &item(
             "T4",
             "done",
-            "release: '1.0'\nsize: S\nclosed: 2026-11-10\ntarget: 2026-11-01\n",
+            "release: '1.0'\nsize: 2\nclosed: 2026-11-10\ntarget: 2026-11-01\n",
         ),
     );
     let forecast = relative(&repo);
@@ -1026,7 +1026,7 @@ fn warnings_count_guesses_gaps_in_the_hierarchy_and_targets() {
 /// priced 1 to 16 hours, no testing.
 fn chained(first: &str, second: &str, third: &str) -> String {
     format!(
-        "[[release]]\nname = \"1.0\"\n{first}\n[[release]]\nname = \"2.0\"\n{second}\n[[release]]\nname = \"3.0\"\n{third}\n[estimates]\nXS = 1\nS = 2\nM = 4\nL = 8\nXL = 16\ntest_ratio = 0\n"
+        "[[release]]\nname = \"1.0\"\n{first}\n[[release]]\nname = \"2.0\"\n{second}\n[[release]]\nname = \"3.0\"\n{third}\n[estimates]\n1 = 1\n2 = 2\n3 = 4\n5 = 8\n8 = 16\ntest_ratio = 0\n"
     )
 }
 
@@ -1036,7 +1036,7 @@ fn a_release_listed_before_the_release_it_depends_on_moves_after_it() {
     for (id, release) in [("T1", "1.0"), ("T2", "2.0"), ("T3", "3.0")] {
         repo.write(
             &format!("p/tasks/{id}-a.md"),
-            &item(id, "todo", &format!("release: '{release}'\nsize: S\n")),
+            &item(id, "todo", &format!("release: '{release}'\nsize: 2\n")),
         );
     }
     let forecast = relative(&repo);
@@ -1068,11 +1068,11 @@ fn started_work_waits_for_the_releases_its_release_depends_on_through_an_empty_o
     ));
     repo.write(
         "p/tasks/T1-a.md",
-        &item("T1", "todo", "release: '1.0'\nsize: S\n"),
+        &item("T1", "todo", "release: '1.0'\nsize: 2\n"),
     )
     .write(
         "p/tasks/T3-c.md",
-        &item("T3", "in_progress", "release: '3.0'\nsize: S\n"),
+        &item("T3", "in_progress", "release: '3.0'\nsize: 2\n"),
     );
     let forecast = relative(&repo);
     assert_eq!(sequence(&forecast), ["p#T1", "p#T3"]);
@@ -1090,11 +1090,11 @@ fn a_closed_release_is_delivered_and_holds_nothing_back() {
     ));
     repo.write(
         "p/tasks/T1-a.md",
-        &item("T1", "todo", "release: '1.0'\nsize: S\n"),
+        &item("T1", "todo", "release: '1.0'\nsize: 2\n"),
     )
     .write(
         "p/tasks/T2-b.md",
-        &item("T2", "in_progress", "release: '2.0'\nsize: S\n"),
+        &item("T2", "in_progress", "release: '2.0'\nsize: 2\n"),
     );
     let forecast = relative(&repo);
     assert_eq!(sequence(&forecast), ["p#T2"]);
@@ -1110,11 +1110,11 @@ fn a_cycle_of_releases_keeps_the_declared_order_and_is_warned_about() {
     ));
     repo.write(
         "p/tasks/T1-a.md",
-        &item("T1", "todo", "release: '1.0'\nsize: S\n"),
+        &item("T1", "todo", "release: '1.0'\nsize: 2\n"),
     )
     .write(
         "p/tasks/T2-b.md",
-        &item("T2", "todo", "release: '2.0'\nsize: S\n"),
+        &item("T2", "todo", "release: '2.0'\nsize: 2\n"),
     );
     let forecast = relative(&repo);
     assert_eq!(sequence(&forecast), ["p#T1", "p#T2"]);
@@ -1131,11 +1131,11 @@ fn a_dependency_outside_the_forecast_is_ignored_and_warned_about() {
     repo.write("o/node.toml", "[[release]]\nname = \"1.0\"\n")
         .write(
             "o/tasks/T1-a.md",
-            &item_of("o", "T1", "todo", "release: '1.0'\nsize: S\n"),
+            &item_of("o", "T1", "todo", "release: '1.0'\nsize: 2\n"),
         )
         .write(
             "p/tasks/T1-a.md",
-            &item("T1", "todo", "release: '1.0'\nsize: S\n"),
+            &item("T1", "todo", "release: '1.0'\nsize: 2\n"),
         );
     let forecast = relative(&repo);
     assert_eq!(sequence(&forecast), ["p#T1"]);

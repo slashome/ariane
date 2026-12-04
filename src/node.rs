@@ -999,11 +999,8 @@ parking = true
     #[test]
     fn a_node_without_estimates_anywhere_prices_sizes_with_the_values_of_the_adr() {
         let pricing = Configs::default().pricing(&NodePath::new("p"));
-        assert_eq!(
-            [pricing.xs, pricing.s, pricing.m, pricing.l, pricing.xl],
-            [2.0, 4.0, 12.0, 24.0, 48.0]
-        );
-        assert_eq!(pricing.default, "M");
+        assert_eq!(pricing.hours(), [2.0, 4.0, 12.0, 24.0, 48.0, 80.0]);
+        assert_eq!(pricing.default, 3);
         assert_eq!(pricing.test_ratio, 0.25);
         assert_eq!(pricing.tester, estimate::Tester::Owner);
     }
@@ -1013,24 +1010,24 @@ parking = true
         let repo = Repo::new();
         repo.write(
             "p/node.toml",
-            "[estimates]\nXS = 1\nM = 10\ndefault = \"S\"\ntester = \"others\"\n",
+            "[estimates]\n1 = 1\n3 = 10\n13 = 100\ndefault = \"2\"\ntester = \"others\"\n",
         )
-        .write("p/a/node.toml", "[estimates]\nM = 8.5\ntest_ratio = 0\n")
+        .write(
+            "p/a/node.toml",
+            "[estimates]\n\"3\" = 8.5\ntest_ratio = 0\n",
+        )
         .write("p/a/tasks/t.md", "# t\n");
         let tree = Tree::load(repo.root()).unwrap();
         assert!(tree.configs.errors.is_empty(), "{:?}", tree.configs.errors);
         let child = tree.configs.effective(&NodePath::new("p/a")).estimates;
-        assert_eq!(child.xs, 1.0);
-        assert_eq!(child.s, 4.0);
-        assert_eq!(child.m, 8.5);
-        assert_eq!(child.xl, 48.0);
-        assert_eq!(child.default, "S");
+        assert_eq!(child.hours(), [1.0, 4.0, 8.5, 24.0, 48.0, 100.0]);
+        assert_eq!(child.default, 2);
         assert_eq!(child.default_hours(), 4.0);
         assert_eq!(child.test_ratio, 0.0);
         assert_eq!(child.tester, estimate::Tester::Others);
         assert_eq!(tree.configs.pricing(&NodePath::new("p/a")), child);
         let parent = tree.configs.pricing(&NodePath::new("p"));
-        assert_eq!(parent.m, 10.0);
+        assert_eq!(parent.three, 10.0);
         assert_eq!(parent.test_ratio, 0.25);
     }
 
@@ -1038,22 +1035,34 @@ parking = true
     fn an_estimates_table_refuses_unknown_keys_bad_hours_ratios_sizes_and_testers() {
         for text in [
             "[estimates]\nXXL = 96\n",
-            "[estimates]\nM = 0\n",
-            "[estimates]\nS = -4\n",
-            "[estimates]\nL = \"24\"\n",
+            "[estimates]\n4 = 6\n",
+            "[estimates]\n3 = 0\n",
+            "[estimates]\n2 = -4\n",
+            "[estimates]\n5 = \"24\"\n",
             "[estimates]\ndefault = \"XXL\"\n",
             "[estimates]\ndefault = \"m\"\n",
+            "[estimates]\ndefault = 4\n",
             "[estimates]\ntest_ratio = -0.1\n",
             "[estimates]\ntester = \"qa\"\n",
         ] {
             assert!(toml::from_str::<NodeFile>(text).is_err(), "{text}");
         }
         let accepted: NodeFile = toml::from_str(
-            "[estimates]\nXS = 0.5\nXL = 40\ndefault = \"XL\"\ntest_ratio = 0\ntester = \"owner\"\n",
+            "[estimates]\n1 = 0.5\n13 = 40\ndefault = \"13\"\ntest_ratio = 0\ntester = \"owner\"\n",
         )
         .unwrap();
-        assert_eq!(accepted.estimates.xs, Some(0.5));
-        assert_eq!(accepted.estimates.default.as_deref(), Some("XL"));
+        assert_eq!(accepted.estimates.one, Some(0.5));
+        assert_eq!(accepted.estimates.default_size(), Some(13));
+        assert!(accepted.estimates.legacy_keys().is_empty());
+        let legacy: NodeFile = toml::from_str("[estimates]\nM = 10\ndefault = \"S\"\n").unwrap();
+        assert_eq!(
+            legacy.estimates.hours(),
+            [None, None, Some(10.0), None, None, None]
+        );
+        assert_eq!(legacy.estimates.default_size(), Some(2));
+        assert_eq!(legacy.estimates.legacy_keys(), ["M", "default"]);
+        let integer: NodeFile = toml::from_str("[estimates]\ndefault = 5\n").unwrap();
+        assert_eq!(integer.estimates.default_size(), Some(5));
     }
 
     #[test]

@@ -13,7 +13,7 @@ use serde::Serialize;
 use yaml_serde::{Mapping, Value};
 
 /// Schema version this binary implements: the value of the `ariane` key it writes and expects.
-pub const SCHEMA_VERSION: u64 = 2;
+pub const SCHEMA_VERSION: u64 = 3;
 
 /// The former item directory of backlog items, whose items are now tasks
 /// (SPEC.md §1.1): `doctor` reports them and `ariane fix` moves them into `tasks/`.
@@ -148,6 +148,12 @@ impl Document {
     /// document does and nothing is copied.
     pub fn text(&self, key: &str) -> Option<&str> {
         self.mapping()?.get(key)?.as_str()
+    }
+
+    /// The item's `size`, read tolerantly by [`crate::schema::read_size`]: an
+    /// integer such as `5`, or a size of schema version 2 such as `M`.
+    pub fn size(&self) -> Option<u64> {
+        crate::schema::read_size(self.mapping()?.get("size")?)
     }
 
     /// The string entries of `key` when it is a list, such as `external`; empty

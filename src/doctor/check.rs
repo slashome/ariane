@@ -24,13 +24,14 @@ use std::path::Path;
 use yaml_serde::{Mapping, Value};
 
 use super::finding::{Check, Finding, Remedy, Severity};
+use crate::estimate::sizes_list;
 use crate::fix;
 use crate::item::{Header, Kind, SCHEMA_VERSION};
 use crate::node::{Effective, FILE as NODE_FILE, FieldDecl, FieldType};
 use crate::relations::Index;
 use crate::schema::{
     self, CORE_KEYS, CoreKey, QUESTION_STATUSES, REFLEXION_CLOSED, REFLEXION_STATUSES, Requirement,
-    ValueType, is_branch, is_date, is_external, is_pull_request, is_valid_id,
+    SIZES, ValueType, is_branch, is_date, is_external, is_pull_request, is_valid_id, read_size,
 };
 use crate::tree::{Item, LEFTOVER_INDEX, NodePath, Tree, parse_reference};
 
@@ -161,7 +162,7 @@ fn calendar_rule(kind: crate::calendar::ProblemKind) -> (Check, Severity, Remedy
     }
 }
 
-/// Reports what prevents reading the tree properly: unreadable paths, invalid `node.toml` files, leftover `INDEX.md` files, invalid `[proxy]` tables.
+/// Reports what prevents reading the tree properly: unreadable paths, invalid `node.toml` files, `[estimates]` still keyed by the sizes of schema version 2, leftover `INDEX.md` files, invalid `[proxy]` tables.
 fn structural(tree: &Tree, scope: Option<&NodePath>, found: &mut Vec<Finding>) {
     proxies(tree, scope, found);
     let scope_dir = scope.map(|scope| tree.node_dir(scope));
@@ -195,6 +196,23 @@ fn structural(tree: &Tree, scope: Option<&NodePath>, found: &mut Vec<Finding>) {
                 ]),
             });
         }
+    }
+    for (node, file) in &tree.configs.files {
+        let legacy = file.estimates.legacy_keys();
+        if legacy.is_empty() || scope.is_some_and(|scope| !node.is_within(scope)) {
+            continue;
+        }
+        found.push(Finding {
+            check: Check::LegacyEstimates,
+            severity: Severity::Error,
+            node: Some(node.clone()),
+            path: Some(relative(tree, &tree.node_dir(node).join(NODE_FILE))),
+            message: format!(
+                "[estimates] still uses the sizes of schema version 2: {}; they read as the sizes 1, 2, 3, 5, 8 until renamed",
+                legacy.join(", ")
+            ),
+            remedy: Remedy::migrate(node),
+        });
     }
     for (node, path) in &tree.leftover_indexes {
         if scope.is_some_and(|scope| !node.is_within(scope)) {
@@ -469,6 +487,23 @@ impl Reporter<'_> {
                         format!("`{name}: {}` is not a YYYY-MM-DD date", display(value)),
                         [format!("write `{name}` as YYYY-MM-DD"), format!("remove `{name}`")],
                     );
+                }
+            }
+            ValueType::Size => {
+                let exact = value.as_u64().is_some_and(|size| SIZES.contains(&size));
+                match read_size(value) {
+                    _ if exact => {}
+                    Some(size) => self.out_of_vocabulary(
+                        format!("`{name}: {}` is not written as a size: write the integer it stands for", display(value)),
+                        [format!("write `{name}: {size}`")],
+                    ),
+                    None => self.out_of_vocabulary(
+                        format!("`{name}: {}` is outside {}", display(value), sizes_list()),
+                        [
+                            format!("set `{name}` to one of: {}", sizes_list()),
+                            format!("remove `{name}`"),
+                        ],
+                    ),
                 }
             }
             ValueType::Enum(allowed) => {

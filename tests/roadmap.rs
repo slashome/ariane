@@ -25,7 +25,7 @@ impl Fixture {
         fixture
             .write(
                 "tree/p/node.toml",
-                "[[release]]\nname = \"1.0\"\n\n[[release]]\nname = \"2.0\"\n\n[estimates]\nXS = 1\nS = 2\nM = 4\nL = 8\nXL = 16\ntest_ratio = 0\n",
+                "[[release]]\nname = \"1.0\"\n\n[[release]]\nname = \"2.0\"\n\n[estimates]\n1 = 1\n2 = 2\n3 = 4\n5 = 8\n8 = 16\ntest_ratio = 0\n",
             )
             .write("tree/p/q/node.toml", "")
             .write("tree/p/r/node.toml", "")
@@ -33,15 +33,15 @@ impl Fixture {
             .write("tree/p/stories/S1-a.md", &item("p", "S1", "parent: E1\n"))
             .write(
                 "tree/p/tasks/T1-a.md",
-                &item("p", "T1", "parent: S1\nsize: S\n"),
+                &item("p", "T1", "parent: S1\nsize: 2\n"),
             )
             .write(
                 "tree/p/q/tasks/T1-a.md",
-                &item("p/q", "T1", "parent: p#S1\nsize: M\n"),
+                &item("p/q", "T1", "parent: p#S1\nsize: 3\n"),
             )
             .write(
                 "tree/p/r/tasks/T1-a.md",
-                &item("p/r", "T1", "release: '2.0'\nsize: XS\n"),
+                &item("p/r", "T1", "release: '2.0'\nsize: 1\n"),
             );
         fixture
     }
@@ -75,7 +75,7 @@ impl Fixture {
 /// An item of `node` with `id` and extra header lines, to do.
 fn item(node: &str, id: &str, extra: &str) -> String {
     format!(
-        "---\nariane: 2\nnode: {node}\nid: {id}\ntitle: Title of {id}\nstatus: todo\n{extra}---\n# {id}\n"
+        "---\nariane: 3\nnode: {node}\nid: {id}\ntitle: Title of {id}\nstatus: todo\n{extra}---\n# {id}\n"
     )
 }
 
