@@ -47,15 +47,17 @@ function posted(fetch: ReturnType<typeof vi.fn>, url: string): unknown[] {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('PersonasPage', () => {
-  it('lists the personas of every node where they are on, with the stories written for them', async () => {
+  it('lists the personas of every node where they are on, with the stories written for them relative to that node', async () => {
     renderPage('/stories/personas')
     expect(await screen.findByText('Responsable RH')).toBeInTheDocument()
-    expect(screen.getByText('hermes/lib#S1')).toBeInTheDocument()
+    expect(screen.getByText('lib#S1')).toBeInTheDocument()
+    expect(await screen.findByTitle('Exporter les résultats · hermes/lib#S1')).toBeInTheDocument()
   })
 
-  it('marks an inherited persona and adds one to the chosen node', async () => {
+  it('marks an inherited persona and adds one to the chosen node, the stories shown relative to it', async () => {
     const fetch = renderPage('/stories/personas?node=hermes/lib')
     expect(await screen.findByTestId('persona-origin-user:rh')).toHaveTextContent('from hermes')
+    expect(screen.getByText('#S1')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /Add a persona/ }))
     await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'Développeur Hermes')
     await userEvent.type(screen.getByRole('textbox', { name: /^Id/ }), 'hermes:dev')

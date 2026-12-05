@@ -128,7 +128,12 @@ export function PersonasPanel({ node }: { node: string | null }) {
         )
       },
     },
-    { id: 'stories', header: 'Stories', sortValue: (row) => row.used_by.length || null, cell: (row) => <ItemReferences references={row.used_by} /> },
+    {
+      id: 'stories',
+      header: 'Stories',
+      sortValue: (row) => row.used_by.length || null,
+      cell: (row) => <ItemReferences references={row.used_by} relativeTo={current} />,
+    },
     { id: 'actions', header: '', headerClassName: 'w-28', cell: actions },
   ]
 

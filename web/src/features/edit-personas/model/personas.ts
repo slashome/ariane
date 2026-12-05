@@ -1,5 +1,5 @@
 import type { NodeSummary, PersonaDirectory } from '@/shared/api'
-import { isWithinNode } from '@/shared/lib'
+import { isWithinNode, referenceNode } from '@/shared/lib'
 
 export function isPersonaId(id: string): boolean {
   return /^[a-z][a-z0-9-]*:[a-z][a-z0-9-]*$/.test(id)
@@ -11,11 +11,6 @@ export interface PersonaRow {
   from: string
   own: boolean
   used_by: string[]
-}
-
-function referenceNode(reference: string): string {
-  const hash = reference.lastIndexOf('#')
-  return hash < 0 ? '' : reference.slice(0, hash)
 }
 
 export function personaRows(summary: NodeSummary | undefined, directories: PersonaDirectory[]): PersonaRow[] {
