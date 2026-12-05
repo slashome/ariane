@@ -59,12 +59,13 @@ draft_with_claude() {
 }
 
 edit_text() {
-  local file
-  file="$(mktemp -t "changelog-$version").md"
+  local scratch file
+  scratch="$(mktemp -t "changelog-$version")"
+  file="$scratch.md"
   printf '%s\n' "$1" > "$file"
   "${EDITOR:-vi}" "$file" < /dev/tty > /dev/tty
   cat "$file"
-  rm -f "$file"
+  rm -f "$scratch" "$file"
 }
 
 write_changelog() {
