@@ -61,6 +61,18 @@ describe('PeoplePage', () => {
     expect(screen.queryByText('Keyvan Coen')).not.toBeInTheDocument()
   })
 
+  it('shows the reference relative to the selected node, the full reference kept in the tooltip', async () => {
+    renderPage('/people?node=cmc')
+    expect(await screen.findByText('lib#T1')).toBeInTheDocument()
+    expect(await screen.findByTitle('Relire la PR · cmc/lib#T1')).toBeInTheDocument()
+  })
+
+  it('still filters on the full reference once it is shown relative to the selected node', async () => {
+    renderPage('/people?node=cmc&q=relire')
+    expect(await screen.findByText('lib#T1')).toBeInTheDocument()
+    expect(screen.getByText('1 of 1')).toBeInTheDocument()
+  })
+
   it('adds a person found in monday, the handle suggested from the name', async () => {
     const fetch = renderPage()
     await userEvent.click(await screen.findByRole('button', { name: /Add a person/ }))

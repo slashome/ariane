@@ -87,7 +87,7 @@ export function PeoplePage() {
       id: 'awaited',
       header: 'Awaited by',
       sortValue: (person) => person.awaited_by.length || null,
-      cell: (person) => <ItemReferences references={person.awaited_by} />,
+      cell: (person) => <ItemReferences references={person.awaited_by} relativeTo={scope} />,
     },
     {
       id: 'actions',
