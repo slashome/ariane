@@ -180,6 +180,7 @@ export interface Person {
 
 export interface Persona {
   name: string
+  description?: string
 }
 
 export interface Release {
@@ -545,6 +546,7 @@ export interface Directory {
 export interface PersonaEntry {
   id: string
   name: string
+  description?: string
   used_by: string[]
 }
 
@@ -557,6 +559,7 @@ export interface PersonaChange {
   node: string
   id: string
   name?: string
+  description?: string
   rename_to?: string
 }
 

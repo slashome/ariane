@@ -8,10 +8,23 @@ import { featureOrigin, isFeatureOn, useNodeChange, useNodes } from '@/entities/
 import { ApiError, type PersonaEntry } from '@/shared/api'
 import { searchParamKeys } from '@/shared/config'
 import { cn, displayNode } from '@/shared/lib'
-import { Badge, Button, ConfirmDialog, DataTable, EmptyState, ErrorState, LoadingState, type Column } from '@/shared/ui'
+import { Badge, Button, ConfirmDialog, DataTable, EmptyState, ErrorState, LoadingState, Markdown, type Column } from '@/shared/ui'
 import { PersonaDialog } from './persona-dialog'
 
 type Editing = { node: string; persona: PersonaEntry | null }
+
+function entryOf(row: PersonaRow): PersonaEntry {
+  return { id: row.id, name: row.name, description: row.description, used_by: row.used_by }
+}
+
+function PersonaName({ row }: { row: PersonaRow }) {
+  return (
+    <div className="min-w-48">
+      <span className="font-medium">{row.name}</span>
+      {row.description && <Markdown source={row.description} className="markdown-compact mt-0.5" />}
+    </div>
+  )
+}
 
 const originStyles = {
   own: 'bg-primary/15 text-foreground',
@@ -93,7 +106,7 @@ export function PersonasPanel({ node }: { node: string | null }) {
           type="button"
           className="icon-button size-7"
           aria-label={`Edit ${row.name}`}
-          onClick={() => setEditing({ node: row.from, persona: { id: row.id, name: row.name, used_by: row.used_by } })}
+          onClick={() => setEditing({ node: row.from, persona: entryOf(row) })}
         >
           <Pencil className="size-3.5" aria-hidden />
         </button>
@@ -101,7 +114,7 @@ export function PersonasPanel({ node }: { node: string | null }) {
           type="button"
           className="icon-button size-7 hover:text-red-600"
           aria-label={`Remove ${row.name}`}
-          onClick={() => setRemoving({ node: row.from, persona: { id: row.id, name: row.name, used_by: row.used_by } })}
+          onClick={() => setRemoving({ node: row.from, persona: entryOf(row) })}
         >
           <Trash2 className="size-3.5" aria-hidden />
         </button>
@@ -113,7 +126,7 @@ export function PersonasPanel({ node }: { node: string | null }) {
     )
 
   const columns = (current: string): Column<PersonaRow>[] => [
-    { id: 'name', header: 'Name', sortValue: (row) => row.name, className: 'font-medium', cell: (row) => row.name },
+    { id: 'name', header: 'Name', sortValue: (row) => row.name, cell: (row) => <PersonaName row={row} /> },
     { id: 'id', header: 'Id', sortValue: (row) => row.id, className: 'font-mono text-xs', cell: (row) => row.id },
     {
       id: 'from',

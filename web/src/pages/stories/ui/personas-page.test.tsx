@@ -5,14 +5,14 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { makeItem, type NodeSummary, type PersonaDirectory } from '@/shared/api'
 import { PersonasPage } from './personas-page'
 
-const personas: PersonaDirectory[] = [{ node: 'cmc', personas: [{ id: 'user:rh', name: 'Responsable RH', used_by: ['cmc/lib#S1'] }] }]
+const personas: PersonaDirectory[] = [{ node: 'cmc', personas: [{ id: 'user:rh', name: 'Responsable RH', description: 'Reads the **exports**.', used_by: ['cmc/lib#S1'] }] }]
 
 const features = { epics: true, stories: true, 'stories.personas': true, questions: true, reflexions: true, ressources: true }
 const from = { epics: null, stories: null, 'stories.personas': 'cmc', questions: null, reflexions: null, ressources: null }
 
 const nodes: NodeSummary[] = [
-  { path: 'cmc', items: 0, workflow: [], features, features_from: from, personas: { 'user:rh': { name: 'Responsable RH' } }, personas_from: { 'user:rh': 'cmc' } },
-  { path: 'cmc/lib', items: 1, workflow: [], features, features_from: from, personas: { 'user:rh': { name: 'Responsable RH' } }, personas_from: { 'user:rh': 'cmc' } },
+  { path: 'cmc', items: 0, workflow: [], features, features_from: from, personas: { 'user:rh': { name: 'Responsable RH', description: 'Reads the **exports**.' } }, personas_from: { 'user:rh': 'cmc' } },
+  { path: 'cmc/lib', items: 1, workflow: [], features, features_from: from, personas: { 'user:rh': { name: 'Responsable RH', description: 'Reads the **exports**.' } }, personas_from: { 'user:rh': 'cmc' } },
   { path: 'site', items: 0, workflow: [], features: { ...features, 'stories.personas': false }, features_from: { ...from, 'stories.personas': null } },
 ]
 
@@ -51,6 +51,7 @@ describe('PersonasPage', () => {
     renderPage('/stories/personas')
     expect(await screen.findByText('Responsable RH')).toBeInTheDocument()
     expect(screen.getByText('cmc/lib#S1')).toBeInTheDocument()
+    expect(screen.getByText('exports').tagName).toBe('STRONG')
   })
 
   it('marks an inherited persona and adds one to the chosen node', async () => {
@@ -59,8 +60,23 @@ describe('PersonasPage', () => {
     await userEvent.click(screen.getByRole('button', { name: /Add a persona/ }))
     await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'Développeur CMC')
     await userEvent.type(screen.getByRole('textbox', { name: /^Id/ }), 'cmc:dev')
+    await userEvent.type(screen.getByRole('textbox', { name: /^Description/ }), 'Builds the **site**.{enter}Ships weekly.')
     await userEvent.click(screen.getByRole('button', { name: 'Add' }))
-    await waitFor(() => expect(posted(fetch, '/api/personas')).toEqual([{ node: 'cmc/lib', id: 'cmc:dev', name: 'Développeur CMC' }]))
+    await waitFor(() =>
+      expect(posted(fetch, '/api/personas')).toEqual([
+        { node: 'cmc/lib', id: 'cmc:dev', name: 'Développeur CMC', description: 'Builds the **site**.\nShips weekly.' },
+      ]),
+    )
+  })
+
+  it('edits a description and clears it with an empty one', async () => {
+    const fetch = renderPage('/stories/personas?node=cmc')
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Responsable RH' }))
+    const description = screen.getByRole('textbox', { name: /^Description/ })
+    expect(description).toHaveValue('Reads the **exports**.')
+    await userEvent.clear(description)
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(posted(fetch, '/api/personas')).toEqual([{ node: 'cmc', id: 'user:rh', name: 'Responsable RH', description: '' }]))
   })
 
   it('offers to turn the personas on where they are off', async () => {

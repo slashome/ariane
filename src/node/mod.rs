@@ -16,8 +16,8 @@
 //!   ratio and who tests (ADR-0025);
 //! - `[people.<handle>]` names the people an item may wait for, with their ids
 //!   in the node's trackers;
-//! - `[personas."<id>"]` names the personas a user story is written for
-//!   (ADR-0018);
+//! - `[personas."<id>"]` names the personas a user story is written for,
+//!   each with an optional Markdown `description` (ADR-0018);
 //! - `[changelog]` gives the language of a release's changelog and the
 //!   reader it is written for (ADR-0029);
 //! - `[tracker]` binds the node to an external tracker (ADR-0011, not used yet);
@@ -414,12 +414,16 @@ pub struct Person {
 
 /// One persona of a node, `[personas."<id>"]`: a user story names the ids of
 /// the personas it is written for in `personas`. The id, such as `cmc:dev`, is
-/// a quoted TOML key because of its colon.
+/// a quoted TOML key because of its colon. `deny_unknown_fields` refuses a
+/// key other than `name` and `description`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Persona {
     /// The readable label, such as `Développeur CMC`.
     pub name: String,
+    /// Who the persona is and what they want, in Markdown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
 }
 
 /// The content of one `node.toml` file, exactly as written.
@@ -763,6 +767,30 @@ pub fn set_value(table: &mut dyn TableLike, key: &str, mut new: TomlValue) {
     }
 }
 
+/// Sets `key` of `table` to the trimmed `text`, written between `"""` when
+/// it spans several lines; an empty or absent text removes the key.
+pub fn set_text(table: &mut dyn TableLike, key: &str, text: Option<&str>) {
+    let text = text.map(str::trim).unwrap_or_default();
+    if text.is_empty() {
+        table.remove(key);
+        return;
+    }
+    let value = if text.contains('\n') {
+        multiline(text)
+    } else {
+        TomlValue::from(text)
+    };
+    set_value(table, key, value);
+}
+
+/// `text` as a multi-line basic string, `"""` on lines of their own.
+fn multiline(text: &str) -> TomlValue {
+    let escaped = text.replace('\\', "\\\\").replace("\"\"\"", "\"\"\\\"");
+    format!("\"\"\"\n{escaped}\n\"\"\"")
+        .parse::<TomlValue>()
+        .unwrap_or_else(|_| TomlValue::from(format!("{text}\n")))
+}
+
 /// Path of the `node.toml` a node would hold.
 fn file_of(tree_dir: &Path, node: &NodePath) -> PathBuf {
     let mut path = tree_dir.to_path_buf();
@@ -935,7 +963,15 @@ category = "done"
     }
 
     #[test]
-    fn a_persona_takes_a_name_and_nothing_else() {
+    fn a_persona_takes_a_name_a_description_and_nothing_else() {
+        let described: NodeFile = toml::from_str(
+            "[personas.\"dc:rachel\"]\nname = \"Rachel\"\ndescription = \"\"\"\nCreates and shares her **wish list**.\n\"\"\"\n",
+        )
+        .unwrap();
+        assert_eq!(
+            described.personas["dc:rachel"].description.as_deref(),
+            Some("Creates and shares her **wish list**.\n")
+        );
         let repo = Repo::new();
         repo.write(
             "cmc/node.toml",

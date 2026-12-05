@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 use toml_edit::{DocumentMut, Item as TomlItem, Table, Value as TomlValue};
 
 use super::features::{Feature, Features, origin};
-use super::{FILE as NODE_FILE, set_value};
+use super::{FILE as NODE_FILE, set_text, set_value};
 use crate::cli::{NodeArgs, NodeCommand};
 use crate::estimate::declare::{Sources as EstimateSources, sources as estimate_sources};
 use crate::tree::{NodePath, Tree};
@@ -175,28 +175,9 @@ pub fn with_feature(text: &str, feature: Feature, value: bool) -> Result<String,
     Ok(document.to_string())
 }
 
-/// Sets the top-level `description`, written between `"""` when it spans
-/// several lines; an empty or absent one removes the key.
+/// Sets the top-level `description`; an empty or absent one removes the key.
 fn write_description(document: &mut DocumentMut, description: Option<&str>) {
-    let text = description.map(str::trim).unwrap_or_default();
-    if text.is_empty() {
-        document.remove("description");
-        return;
-    }
-    let value = if text.contains('\n') {
-        multiline(text)
-    } else {
-        TomlValue::from(text)
-    };
-    set_value(document.as_table_mut(), "description", value);
-}
-
-/// `text` as a multi-line basic string, `"""` on lines of their own.
-fn multiline(text: &str) -> TomlValue {
-    let escaped = text.replace('\\', "\\\\").replace("\"\"\"", "\"\"\\\"");
-    format!("\"\"\"\n{escaped}\n\"\"\"")
-        .parse::<TomlValue>()
-        .unwrap_or_else(|_| TomlValue::from(format!("{text}\n")))
+    set_text(document.as_table_mut(), "description", description);
 }
 
 /// The `[features]` table of `document`, created implicit when absent.

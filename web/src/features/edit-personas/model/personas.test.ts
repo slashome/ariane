@@ -13,20 +13,20 @@ describe('isPersonaId', () => {
 describe('personaRows', () => {
   const directories: PersonaDirectory[] = [
     { node: 'cmc', personas: [{ id: 'cmc:dev', name: 'Développeur', used_by: ['cmc/lib#S1', 'cmc/site#S2'] }] },
-    { node: 'cmc/lib', personas: [{ id: 'lib:int', name: 'Intégrateur', used_by: [] }] },
+    { node: 'cmc/lib', personas: [{ id: 'lib:int', name: 'Intégrateur', description: 'Wires the **library**.', used_by: [] }] },
   ]
   const lib: NodeSummary = {
     path: 'cmc/lib',
     items: 0,
     workflow: [],
-    personas: { 'cmc:dev': { name: 'Développeur' }, 'lib:int': { name: 'Intégrateur' } },
+    personas: { 'cmc:dev': { name: 'Développeur' }, 'lib:int': { name: 'Intégrateur', description: 'Wires the **library**.' } },
     personas_from: { 'cmc:dev': 'cmc', 'lib:int': 'cmc/lib' },
   }
 
   it('marks each persona own or inherited, and keeps the stories of the node', () => {
     expect(personaRows(lib, directories)).toEqual([
       { id: 'cmc:dev', name: 'Développeur', from: 'cmc', own: false, used_by: ['cmc/lib#S1'] },
-      { id: 'lib:int', name: 'Intégrateur', from: 'cmc/lib', own: true, used_by: [] },
+      { id: 'lib:int', name: 'Intégrateur', description: 'Wires the **library**.', from: 'cmc/lib', own: true, used_by: [] },
     ])
   })
 
