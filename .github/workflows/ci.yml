@@ -33,6 +33,18 @@ jobs:
       - name: No comments outside exceptions
         run: ./tools/check-no-comments.sh
 
+      - name: Shipped skill
+        run: ./tools/check-shipped-skill.sh
+
+      - name: Rust doc headers
+        run: ./tools/check-rust-doc-headers.sh
+
+      - name: ADR index
+        run: ./tools/check-adr-index.sh
+
+      - name: Skill front-matter
+        run: ./tools/check-skill-front-matter.sh
+
   web:
     runs-on: ubuntu-latest
     defaults:

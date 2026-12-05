@@ -41,7 +41,7 @@ uninstall: ## Remove the binary installed by `make install`
 ## ------
 ##
 
-check: check-rust check-web check-no-comments-outside-exceptions ## Run every check the CI runs
+check: check-rust check-web check-no-comments-outside-exceptions check-shipped-skill check-rust-doc-headers check-adr-index check-skill-front-matter ## Run every check the CI runs
 
 check-rust: ## Format, clippy and tests on the Rust side
 	cargo fmt --check
@@ -56,6 +56,18 @@ check-web: web-install ## Typecheck, lint (incl. no-comments-outside-exceptions)
 
 check-no-comments-outside-exceptions: ## Fail on a Rust/Makefile/shell/tools comment outside the license, external-bug, tool-directive or rustdoc exceptions
 	./tools/check-no-comments.sh
+
+check-shipped-skill: ## Fail on an ADR mention or a relative link in the shipped skill, or a SKILL.md over its size budget
+	./tools/check-shipped-skill.sh
+
+check-rust-doc-headers: ## Fail on a Rust file under src/ or tests/ that does not start with a //! doc header
+	./tools/check-rust-doc-headers.sh
+
+check-adr-index: ## Fail on an ADR missing from the index, a row without its file, a reused number, a bad Status or a missing section
+	./tools/check-adr-index.sh
+
+check-skill-front-matter: ## Fail on a SKILL.md whose front-matter name differs from its folder or whose description is empty
+	./tools/check-skill-front-matter.sh
 
 ##
 ## Release (Homebrew: brew install slashome/tap/ariane)
@@ -78,4 +90,4 @@ release: ## Bump to VERSION, commit, tag and push: the CI builds and publishes t
 	git tag "v$(VERSION)"
 	git push origin develop "v$(VERSION)"
 
-.PHONY: help web-install web-build build install uninstall check check-rust check-web check-no-comments-outside-exceptions release-plan release-generate release
+.PHONY: help web-install web-build build install uninstall check check-rust check-web check-no-comments-outside-exceptions check-shipped-skill check-rust-doc-headers check-adr-index check-skill-front-matter release-plan release-generate release
