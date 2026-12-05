@@ -8,6 +8,7 @@ export function isPersonaId(id: string): boolean {
 export interface PersonaRow {
   id: string
   name: string
+  description?: string
   from: string
   own: boolean
   used_by: string[]
@@ -30,6 +31,7 @@ export function personaRows(summary: NodeSummary | undefined, directories: Perso
       return {
         id,
         name: persona.name,
+        ...(persona.description === undefined ? {} : { description: persona.description }),
         from,
         own: from === node,
         used_by: (declared?.used_by ?? []).filter((reference) => isWithinNode(referenceNode(reference), node)),

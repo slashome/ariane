@@ -10,6 +10,11 @@ personas = true
 
 [personas."wings:pilot"]
 name = "Pilot"
+description = """
+Flies the wings, eyes on the horizon rather than on a screen.
+
+Wants to **hear** the danger coming: the wax gives no second warning.
+"""
 
 [[release]]
 name = "0.8"

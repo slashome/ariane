@@ -1093,6 +1093,9 @@ pub struct PersonaRequest {
     pub id: String,
     #[serde(default)]
     pub name: Option<String>,
+    /// The description in Markdown; an empty one removes it.
+    #[serde(default)]
+    pub description: Option<String>,
     /// A new id, rewritten in the items that name the persona.
     #[serde(default)]
     pub rename_to: Option<String>,
@@ -1143,12 +1146,13 @@ pub async fn add_persona(
             &crate::tree::NodePath::new(&request.node),
             &request.id,
             request.name.as_deref().unwrap_or_default(),
+            request.description.as_deref(),
         )
     })
     .await
 }
 
-/// `PATCH /api/personas`: changes a persona's name, and renames the id
+/// `PATCH /api/personas`: changes a persona's name or description, and renames the id
 /// (items rewritten) when `rename_to` is given.
 pub async fn change_persona(
     Shared(state): Shared<Arc<State>>,
@@ -1158,6 +1162,12 @@ pub async fn change_persona(
         let node = crate::tree::NodePath::new(&request.node);
         if let Some(name) = request.name.as_deref()
             && let Err(refusal) = crate::personas::set_name(tree, &node, &request.id, name)?
+        {
+            return Ok(Err(refusal));
+        }
+        if let Some(description) = request.description.as_deref()
+            && let Err(refusal) =
+                crate::personas::set_description(tree, &node, &request.id, description)?
         {
             return Ok(Err(refusal));
         }
