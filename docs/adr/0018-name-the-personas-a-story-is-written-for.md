@@ -24,6 +24,8 @@ The `cmc` nodes serve several audiences at once — the company's own developers
 
 > **Amended 2026-12-05: a persona may carry a description** (`slashome/ariane#T173`). Beside `name`, `[personas."<id>"]` takes an optional `description`, Markdown, multi-line like a node's: who the persona is and what they want. `/api/personas` and `/api/nodes` give it; the interface edits it in the persona dialog and shows it under the name in the Personas table. It is not inherited apart from its persona: a sub-node redeclaring an id redeclares the whole persona.
 
+> **Amended 2026-12-05: superseded in part by [ADR-0038](0038-give-stories-roles-and-rights-beside-personas.md)** (`slashome/ariane#Q10`, `#T174`). Personas were mixing actors, typical profiles and access rights. A node now declares `[rights]` and `[roles]` beside `[personas]`; a role holds rights, a persona holds a required `role`, and a story names its roles in `roles`, the role of each of its personas among them. Ids read `[<group>:]<name>`, the group optional. `stories.personas` belongs to a new sub-feature, `stories.roles`, which must be on for personas to be read.
+
 ## Consequences
 
 - Stories of one persona can be listed and filtered by id; a persona's label changes in one place.

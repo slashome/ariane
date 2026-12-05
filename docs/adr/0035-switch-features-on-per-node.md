@@ -27,6 +27,8 @@ The decision that settles it was asked as a question (slashome/ariane#Q6, answer
 
 > **Amends ADR-0018.** Declaring `[personas]` no longer enables them: `stories.personas` does. The *Personas* tab of *People* moves to *Stories › Personas* ([ADR-0036](0036-gather-node-settings-in-a-settings-section.md)).
 
+> **Amended 2026-12-05: a second sub-feature, `stories.roles`** ([ADR-0038](0038-give-stories-roles-and-rights-beside-personas.md)). Off by default and belonging to `stories`, it has `[roles]`, `[rights]` and a story's `roles` read; `stories.personas` now belongs to it, and counts only where roles are on. `ariane migrate` writes `roles = true` beside `personas = true` where a node switches personas on while inheriting roles off.
+
 ## Consequences
 
 - A node reads as what it uses: the menu of a website with only tasks shows tasks, and a child of `cmc` can say its stories have no personas.

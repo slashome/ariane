@@ -13,7 +13,7 @@ The People page lists who items wait for, declared per node and inherited by eve
 
 In Delphi's `oracle-api`, for instance, Pythia, Apollo and Croesus are declared there directly; in Hermes's `express`, Hermes himself is declared with a monday id, next to the node's `[tracker]`. The node filter and search apply: searching narrows people to those awaited by a matching item.
 
-Who a story is written for — its personas — is no longer here: see [Personas](personas.md), under Stories; the former `/people?tab=personas` address leads there. Which people apply to one node, its own and inherited, with where each comes from, is also in the People tab of [Settings › Node](node-settings.md).
+Who a story is written for — its roles and personas — is not here: see [Roles and personas](roles.md), under Stories; the former `/people?tab=personas` address leads there. Which people apply to one node, its own and inherited, with where each comes from, is also in the People tab of [Settings › Node](node-settings.md).
 
 ## What you can do
 
@@ -41,7 +41,7 @@ All accept `--repo <path>` and, for `ariane people` itself, `--node <node>` to s
 - [Repository](repository.md) — a `node.toml` change made here is left to commit there.
 - [Health](health.md) — an undeclared `waiting_for` handle, or a status of the `waiting` category without one, is a finding doctor reports.
 - [Dashboard](dashboard.md) — surfaces what is waiting on someone across pinned nodes.
-- [Personas](personas.md) — who stories are written for, under Stories.
+- [Roles and personas](roles.md) — who stories are written for, under Stories.
 - [Node settings](node-settings.md) — the people that apply to one node, and where each comes from.
 - [ADR-0015](../adr/0015-name-whom-an-item-waits-for.md) — why waiting is its own category, and handles rather than free names or tracker ids.
 - [SPEC §1.3](../../SPEC.md) — `waiting_for`, `waiting_on` and `waiting_since`; [SPEC §1.5](../../SPEC.md) — the `[people.<handle>]` tables.

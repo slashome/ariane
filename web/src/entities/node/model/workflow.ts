@@ -32,3 +32,8 @@ export function personasOf(nodes: NodeSummary[], path: string, ids: string[]): P
   const declared = findNode(nodes, path)?.personas ?? {}
   return ids.map((id) => ({ id, name: declared[id]?.name ?? id }))
 }
+
+export function rolesOf(nodes: NodeSummary[], path: string, ids: string[]): PersonaLabel[] {
+  const declared = findNode(nodes, path)?.roles ?? {}
+  return ids.map((id) => ({ id, name: declared[id]?.name ?? id }))
+}

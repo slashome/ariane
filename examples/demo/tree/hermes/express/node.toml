@@ -6,15 +6,43 @@ Same-day delivery for gods and mortals: tracking, couriers, proof of delivery. M
 """
 
 [features.stories]
+roles = true
 personas = true
+
+[rights."parcels:track"]
+name = "Track a parcel"
+
+[rights."parcels:deliver"]
+name = "Mark a parcel delivered"
+description = "With a photo taken at the door."
+
+[rights."fleet:dispatch"]
+name = "Assign parcels to couriers"
+
+[roles.courier]
+name = "Courier"
+description = "Has the courier app and a round for the day."
+rights = ["parcels:track", "parcels:deliver"]
+
+[roles.sender]
+name = "Sender"
+description = "Has handed over at least one parcel."
+rights = ["parcels:track"]
+
+[roles.dispatcher]
+name = "Dispatcher"
+description = "Plans the rounds from the back office."
+rights = ["parcels:track", "fleet:dispatch"]
 
 [personas."hermes:courier"]
 name = "Courier"
 description = "Carries the parcels door to door, phone in hand, **never** at a desk."
+role = "courier"
 
 [personas."hermes:sender"]
 name = "Sender"
 description = "Hands over a parcel and wants to know where it is until it arrives."
+role = "sender"
 
 [people.hermes]
 name = "Hermes"

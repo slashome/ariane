@@ -233,7 +233,7 @@ export function Sidebar() {
         {on('stories') && (
           <Section id="stories" label="Stories" icon={BookOpen} collapsed={collapsed.has('stories')} onToggle={() => toggle('stories')}>
             <Entry to={routes.stories} end label="List" icon={List} count={counts.stories} search={scope} nested />
-            {on('stories.personas') && <Entry to={routes.personas} label="Personas" icon={UserRound} search={scope} nested />}
+            {on('stories.roles') && <Entry to={routes.roles} label="Roles" icon={UserRound} search={scope} nested />}
           </Section>
         )}
         {on('reflexions') && (

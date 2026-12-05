@@ -84,7 +84,7 @@ ariane doctor         # doctor: healthy
 cd ~/_ariane && git add -A && git commit -m "First item"
 ```
 
-`ariane schema` prints every header key; [SPEC.md](SPEC.md) defines them, and what a `node.toml` adds to a node (a description, a status workflow, people, personas).
+`ariane schema` prints every header key; [SPEC.md](SPEC.md) defines them, and what a `node.toml` adds to a node (a description, a status workflow, people, the roles, rights and personas stories are written for).
 
 ### 5. Open the interface
 
@@ -108,7 +108,7 @@ From `~/code/my-app`, every command is then scoped to that node.
 
 ## What you get
 
-- **A tree of projects.** Any node holds its own items, and inherits its parents' workflow, people and personas. Each node switches the kinds of items it uses on or off — epics, stories, personas, questions, reflexions, ressources — and Settings › Node shows what it declares and inherits. Nothing is deleted: finished work moves to `archives/`.
+- **A tree of projects.** Any node holds its own items, and inherits its parents' workflow, people, roles, rights and personas. Each node switches the kinds of items it uses on or off — epics, stories, the roles and personas of stories, questions, reflexions, ressources — and Settings › Node shows what it declares and inherits. Nothing is deleted: finished work moves to `archives/`.
 - **A dashboard and boards.** The interface shows each node's tasks, stories and epics, a kanban that moves them across the workflow, a backlog, an epic's progress, a Gantt of each node's roadmap, its releases, epics, stories and tasks on the time of the forecast, where dragging a row reorders it and stretching a bar resizes it, and a Releases board to declare and order releases, drag work into them and close a delivered one after a preview of what moves and of its changelog entry.
 - **Size × impact.** Items carry a size in Fibonacci points (`1`, `2`, `3`, `5`, `8`, `13`, each priced in hours per node) and an impact; a matrix places the epics and the work outside any epic by their hours and impact to show what is cheap and worth it.
 - **Waiting on people.** An item that waits for a review or an answer names whom, why and since when, so the interface can list what is stuck on someone.

@@ -1,23 +1,24 @@
 //! The directory of the personas a story is written for (`[personas."<id>"]`
-//! of `node.toml`, ADR-0018), as the interface edits it.
+//! of `node.toml`, ADR-0018, ADR-0038), as the interface edits it.
 //!
 //! Personas are declared on a node and inherited by its sub-nodes, like
-//! people ([`crate::people`]). This module lists them with the items that
-//! name each, and changes them while keeping items true to them: a renamed id
-//! is rewritten in the `personas` of every item that names it; a persona still
-//! named is not removed — the items are listed instead. A name or a
-//! description changes no item. `node.toml` is edited in place, comments and order kept.
+//! people ([`crate::people`]). Each holds a role declared under `[roles]`
+//! ([`crate::roles`]). This module lists them with the items that name each,
+//! and changes them while keeping items true to them: a renamed id is
+//! rewritten in the `personas` of every item that names it; a persona still
+//! named is not removed — the items are listed instead. A name, a
+//! description or a role changes no item. `node.toml` is edited in place,
+//! comments and order kept.
 
-use std::path::{Path, PathBuf};
-
-use anyhow::{Context, Result};
+use anyhow::Result;
 use serde::Serialize;
-use toml_edit::{DocumentMut, Item as TomlItem, Table, value};
-use yaml_serde::Value;
+use toml_edit::value;
 
-use crate::item::{Document, Header, render};
-use crate::node::{FILE as NODE_FILE, set_text};
-use crate::tree::{Item, NodePath, Tree};
+use crate::tree::{NodePath, Tree};
+use crate::vocabulary::{self, Refusal, Vocabulary};
+
+/// The table this module edits.
+const PERSONAS: Vocabulary = Vocabulary::Personas;
 
 /// One persona as listed, and the items written for it.
 #[derive(Debug, Serialize)]
@@ -27,74 +28,22 @@ pub struct Entry {
     /// Who the persona is and what they want, in Markdown.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// The id of the role the persona holds; `None` until it is given one.
+    pub role: Option<String>,
     /// References of the items that name this persona.
     pub used_by: Vec<String>,
 }
 
-/// A node that declares a tracker or personas, with the personas it declares.
+/// A node of the directory, with the personas it declares.
 #[derive(Debug, Serialize)]
 pub struct Directory {
     pub node: NodePath,
     pub personas: Vec<Entry>,
 }
 
-/// Why a change was refused.
-#[derive(Debug, PartialEq)]
-pub enum Refusal {
-    /// The request is malformed: a bad id, an unknown node or persona.
-    Invalid(String),
-    /// The persona is still named by these items.
-    Used(Vec<String>),
-}
-
-impl std::fmt::Display for Refusal {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Refusal::Invalid(message) => f.write_str(message),
-            Refusal::Used(items) => write!(
-                f,
-                "still named by {}: take it out of their `personas` first",
-                items.join(", ")
-            ),
-        }
-    }
-}
-
-/// Whether `id` reads `<group>:<role>`, each part matching `^[a-z][a-z0-9-]*$`.
-pub fn is_id(id: &str) -> bool {
-    id.split_once(':').is_some_and(|(group, role)| {
-        crate::people::is_handle(group) && crate::people::is_handle(role)
-    })
-}
-
-/// The items within `node` that name `id` as declared at `node`: a sub-node
-/// that redeclares the id has its own persona.
-fn named_by<'a>(tree: &'a Tree, node: &'a NodePath, id: &str) -> Vec<&'a Item> {
-    tree.items_within(Some(node))
-        .filter(|item| item.document.texts("personas").contains(&id))
-        .filter(|item| declarer(tree, &item.node, id).as_ref() == Some(node))
-        .collect()
-}
-
-/// The nearest node, from `node` up, that declares `id`.
-fn declarer(tree: &Tree, node: &NodePath, id: &str) -> Option<NodePath> {
-    node.ancestors_from_root()
-        .into_iter()
-        .rev()
-        .find(|ancestor| {
-            tree.configs
-                .files
-                .get(ancestor)
-                .is_some_and(|file| file.personas.contains_key(id))
-        })
-}
-
-/// The nodes that declare a tracker, or personas, with their personas.
+/// The nodes of the directory, with their personas.
 pub fn list(tree: &Tree) -> Vec<Directory> {
-    tree.configs
-        .files
-        .iter()
-        .filter(|(_, file)| file.tracker.is_some() || !file.personas.is_empty())
+    vocabulary::listed_nodes(tree)
         .map(|(node, file)| Directory {
             node: node.clone(),
             personas: file
@@ -104,72 +53,49 @@ pub fn list(tree: &Tree) -> Vec<Directory> {
                     id: id.clone(),
                     name: persona.name.clone(),
                     description: persona.description.clone(),
-                    used_by: named_by(tree, node, id)
-                        .into_iter()
-                        .filter_map(Item::reference)
-                        .collect(),
+                    role: persona.role.clone(),
+                    used_by: vocabulary::references(&vocabulary::items_naming(
+                        tree, node, PERSONAS, id,
+                    )),
                 })
                 .collect(),
         })
         .collect()
 }
 
-/// The `node.toml` of `node`.
-fn node_file(tree: &Tree, node: &NodePath) -> PathBuf {
-    tree.node_dir(node).join(NODE_FILE)
-}
-
-fn personas_table(document: &mut DocumentMut) -> &mut Table {
-    if !document.contains_table("personas") {
-        let mut table = Table::new();
-        table.set_implicit(true);
-        document.insert("personas", TomlItem::Table(table));
+/// Refuses a role that is not declared, and read, at `node`.
+fn check_role(tree: &Tree, node: &NodePath, role: &str) -> Result<(), Refusal> {
+    if tree.configs.effective(node).roles.contains_key(role) {
+        return Ok(());
     }
-    document["personas"]
-        .as_table_mut()
-        .expect("personas is a table")
+    Err(Refusal::Invalid(format!(
+        "`{role}` is no role of `{node}`: a persona holds a role declared under `[roles]`, where `stories.roles` is on"
+    )))
 }
 
-fn bad_id(id: &str) -> Refusal {
-    Refusal::Invalid(format!(
-        "`{id}` is not a persona id: `<group>:<role>`, each in lower case letters, digits and `-`"
-    ))
-}
-
-/// Declares a persona at `node`, with its description when one is given.
+/// Declares a persona at `node`, holding `role`, with its description when
+/// one is given.
 ///
 /// # Errors
 ///
 /// Fails when `node.toml` cannot be read or written; refuses a bad id, an
-/// empty name, an unknown node, or an id already declared there.
+/// empty name, an unknown node or role, or an id already declared there.
 pub fn add(
     tree: &Tree,
     node: &NodePath,
     id: &str,
     name: &str,
     description: Option<&str>,
+    role: &str,
 ) -> Result<Result<(), Refusal>> {
-    if !is_id(id) {
-        return Ok(Err(bad_id(id)));
+    if !vocabulary::is_id(id) {
+        return Ok(Err(vocabulary::bad_id(PERSONAS, id)));
     }
-    if name.trim().is_empty() {
-        return Ok(Err(Refusal::Invalid("a persona needs a name".to_owned())));
+    if let Err(refusal) = check_role(tree, node, role) {
+        return Ok(Err(refusal));
     }
-    if !tree.node_dir(node).is_dir() {
-        return Ok(Err(Refusal::Invalid(format!("`{node}` is not a node"))));
-    }
-    crate::node::edit(&node_file(tree, node), |document| {
-        let personas = personas_table(document);
-        if personas.contains_key(id) {
-            return Err(Refusal::Invalid(format!(
-                "`{id}` is already declared in `{node}`"
-            )));
-        }
-        let mut persona = Table::new();
-        persona.insert("name", value(name.trim()));
-        set_text(&mut persona, "description", description);
-        personas.insert(id, TomlItem::Table(persona));
-        Ok(())
+    vocabulary::add(tree, node, PERSONAS, id, name, description, |entry| {
+        entry.insert("role", value(role));
     })
 }
 
@@ -180,19 +106,7 @@ pub fn add(
 /// Fails when `node.toml` cannot be read or written; refuses an unknown
 /// persona or an empty name.
 pub fn set_name(tree: &Tree, node: &NodePath, id: &str, name: &str) -> Result<Result<(), Refusal>> {
-    if name.trim().is_empty() {
-        return Ok(Err(Refusal::Invalid("a persona needs a name".to_owned())));
-    }
-    crate::node::edit(&node_file(tree, node), |document| {
-        let Some(persona) = personas_table(document)
-            .get_mut(id)
-            .and_then(TomlItem::as_table_like_mut)
-        else {
-            return Err(Refusal::Invalid(format!("no `{id}` declared in `{node}`")));
-        };
-        persona.insert("name", value(name.trim()));
-        Ok(())
-    })
+    vocabulary::set_name(tree, node, PERSONAS, id, name)
 }
 
 /// Sets the description of a persona declared at `node`; an empty one
@@ -208,15 +122,21 @@ pub fn set_description(
     id: &str,
     description: &str,
 ) -> Result<Result<(), Refusal>> {
-    crate::node::edit(&node_file(tree, node), |document| {
-        let Some(persona) = personas_table(document)
-            .get_mut(id)
-            .and_then(TomlItem::as_table_like_mut)
-        else {
-            return Err(Refusal::Invalid(format!("no `{id}` declared in `{node}`")));
-        };
-        set_text(persona, "description", Some(description));
-        Ok(())
+    vocabulary::set_description(tree, node, PERSONAS, id, description)
+}
+
+/// Sets the role of a persona declared at `node`.
+///
+/// # Errors
+///
+/// Fails when `node.toml` cannot be read or written; refuses an unknown
+/// persona or role.
+pub fn set_role(tree: &Tree, node: &NodePath, id: &str, role: &str) -> Result<Result<(), Refusal>> {
+    if let Err(refusal) = check_role(tree, node, role) {
+        return Ok(Err(refusal));
+    }
+    vocabulary::change(tree, node, PERSONAS, id, |entry| {
+        crate::node::set_value(entry, "role", toml_edit::Value::from(role));
     })
 }
 
@@ -233,51 +153,16 @@ pub fn rename(
     old: &str,
     new: &str,
 ) -> Result<Result<Vec<String>, Refusal>> {
-    if !is_id(new) {
-        return Ok(Err(bad_id(new)));
-    }
-    let items = named_by(tree, node, old);
-    let renamed = crate::node::edit(&node_file(tree, node), |document| {
-        let personas = personas_table(document);
-        if personas.contains_key(new) {
-            return Err(Refusal::Invalid(format!(
-                "`{new}` is already declared in `{node}`"
-            )));
-        }
-        let Some(persona) = personas.remove(old) else {
-            return Err(Refusal::Invalid(format!("no `{old}` declared in `{node}`")));
-        };
-        personas.insert(new, persona);
-        Ok(())
-    })?;
-    if let Err(refusal) = renamed {
+    let items = vocabulary::items_naming(tree, node, PERSONAS, old);
+    if let Err(refusal) = vocabulary::rename(tree, node, PERSONAS, old, new)? {
         return Ok(Err(refusal));
     }
-    let mut rewritten = Vec::new();
-    for item in items {
-        replace_id(&item.file, old, new)?;
-        rewritten.extend(item.reference());
-    }
-    Ok(Ok(rewritten))
-}
-
-/// Replaces `old` by `new` in the `personas` of the item file `file`.
-fn replace_id(file: &Path, old: &str, new: &str) -> Result<()> {
-    let text =
-        std::fs::read_to_string(file).with_context(|| format!("reading {}", file.display()))?;
-    let document = Document::parse(&text);
-    let Header::Present(mut header) = document.header else {
-        return Ok(());
-    };
-    if let Some(Value::Sequence(list)) = header.get_mut("personas") {
-        for entry in list.iter_mut() {
-            if entry.as_str() == Some(old) {
-                *entry = Value::String(new.to_owned());
-            }
-        }
-    }
-    std::fs::write(file, render(&header, &document.body)?)
-        .with_context(|| format!("writing {}", file.display()))
+    Ok(Ok(vocabulary::rewrite_items(
+        &items,
+        PERSONAS.key(),
+        old,
+        new,
+    )?))
 }
 
 /// Removes a persona declared at `node`, unless items still name it.
@@ -287,19 +172,8 @@ fn replace_id(file: &Path, old: &str, new: &str) -> Result<()> {
 /// Fails when `node.toml` cannot be read or written; refuses an unknown or
 /// still named persona.
 pub fn remove(tree: &Tree, node: &NodePath, id: &str) -> Result<Result<(), Refusal>> {
-    let used: Vec<String> = named_by(tree, node, id)
-        .into_iter()
-        .filter_map(Item::reference)
-        .collect();
-    if !used.is_empty() {
-        return Ok(Err(Refusal::Used(used)));
-    }
-    crate::node::edit(&node_file(tree, node), |document| {
-        if personas_table(document).remove(id).is_none() {
-            return Err(Refusal::Invalid(format!("no `{id}` declared in `{node}`")));
-        }
-        Ok(())
-    })
+    let users = vocabulary::references(&vocabulary::items_naming(tree, node, PERSONAS, id));
+    vocabulary::remove(tree, node, PERSONAS, id, users)
 }
 
 /// Unit tests of the directory and of its changes.
@@ -312,9 +186,9 @@ mod tests {
         let repo = Repo::new();
         repo.write(
             "cmc/node.toml",
-            "# the team\n[tracker]\nkind = \"monday\"\naccount = \"acme\"\nboard = 1\n\n[features.stories]\npersonas = true\n\n[personas.\"user:rh\"]\nname = \"RH\" # the HR\n",
+            "# the team\n[tracker]\nkind = \"monday\"\naccount = \"acme\"\nboard = 1\n\n[features.stories]\nroles = true\npersonas = true\n\n[roles.hr]\nname = \"RH\"\n\n[roles.member]\nname = \"Member\"\n\n[personas.\"user:rh\"]\nname = \"RH\" # the HR\nrole = \"hr\"\n",
         )
-        .write("cmc/lib/stories/S1-a.md", "---\nariane: 3\nnode: cmc/lib\nid: S1\ntitle: A\nstatus: todo\npersonas: [\"user:rh\"]\n---\n# A\n")
+        .write("cmc/lib/stories/S1-a.md", "---\nariane: 3\nnode: cmc/lib\nid: S1\ntitle: A\nstatus: todo\nroles: [hr]\npersonas: [\"user:rh\"]\n---\n# A\n")
         .write("cmc/lib/stories/S2-b.md", "---\nariane: 3\nnode: cmc/lib\nid: S2\ntitle: B\nstatus: todo\n---\n");
         repo
     }
@@ -328,6 +202,7 @@ mod tests {
         assert_eq!(directories[0].personas[0].id, "user:rh");
         assert_eq!(directories[0].personas[0].name, "RH");
         assert_eq!(directories[0].personas[0].used_by, ["cmc/lib#S1"]);
+        assert_eq!(directories[0].personas[0].role.as_deref(), Some("hr"));
     }
 
     #[test]
@@ -335,15 +210,22 @@ mod tests {
         let repo = sample();
         let tree = Tree::load(repo.root()).unwrap();
         let cmc = NodePath::new("cmc");
-        add(&tree, &cmc, "cmc:dev", "Développeur", None)
+        add(&tree, &cmc, "cmc:dev", "Développeur", None, "member")
+            .unwrap()
+            .unwrap();
+        add(&tree, &cmc, "rachel", "Rachel", None, "member")
             .unwrap()
             .unwrap();
         assert!(matches!(
-            add(&tree, &cmc, "cmc:dev", "D", None).unwrap(),
+            add(&tree, &cmc, "cmc:dev", "D", None, "member").unwrap(),
             Err(Refusal::Invalid(_))
         ));
         assert!(matches!(
-            add(&tree, &cmc, "dev", "D", None).unwrap(),
+            add(&tree, &cmc, "Dev", "D", None, "member").unwrap(),
+            Err(Refusal::Invalid(_))
+        ));
+        assert!(matches!(
+            add(&tree, &cmc, "dev", "D", None, "nobody").unwrap(),
             Err(Refusal::Invalid(_))
         ));
         set_name(&tree, &cmc, "user:rh", "Responsable RH")
@@ -356,6 +238,20 @@ mod tests {
         assert_eq!(personas["cmc:dev"].name, "Développeur");
         assert_eq!(personas["user:rh"].name, "Responsable RH");
         assert_eq!(personas["cmc:dev"].description, None);
+        assert_eq!(personas["rachel"].role.as_deref(), Some("member"));
+        let tree = Tree::load(repo.root()).unwrap();
+        set_role(&tree, &cmc, "rachel", "hr").unwrap().unwrap();
+        assert!(matches!(
+            set_role(&tree, &cmc, "rachel", "nobody").unwrap(),
+            Err(Refusal::Invalid(_))
+        ));
+        let tree = Tree::load(repo.root()).unwrap();
+        assert_eq!(
+            tree.configs.effective(&cmc).personas["rachel"]
+                .role
+                .as_deref(),
+            Some("hr")
+        );
     }
 
     #[test]
@@ -369,6 +265,7 @@ mod tests {
             "dc:rachel",
             "Rachel",
             Some("Creates and shares her **wish list**.\n\nBuys \"\"\" gifts."),
+            "member",
         )
         .unwrap()
         .unwrap();
@@ -382,7 +279,7 @@ mod tests {
             "{text}"
         );
         assert!(
-            text.contains("name = \"RH\" # the HR\ndescription = \"Hires.\"\n"),
+            text.contains("name = \"RH\" # the HR\nrole = \"hr\"\ndescription = \"Hires.\"\n"),
             "{text}"
         );
         let tree = Tree::load(repo.root()).unwrap();
