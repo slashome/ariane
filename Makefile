@@ -68,24 +68,7 @@ release-plan: ## Show what the next release would build and publish
 release-generate: ## Regenerate .github/workflows/release.yml after a change to dist-workspace.toml
 	dist generate
 
-release: ## Bump to VERSION on a release branch and open its pull request into develop (make release VERSION=0.2.0)
-	@test -n "$(VERSION)" || { echo "usage: make release VERSION=x.y.z"; exit 1; }
-	@test -z "$$(git status --porcelain)" || { echo "the working tree is not clean"; exit 1; }
-	@test "$$(git branch --show-current)" = develop || { echo "releases are cut from develop"; exit 1; }
-	git pull --ff-only
-	git switch -c "release/v$(VERSION)"
-	sed -i '' 's/^version = ".*"$$/version = "$(VERSION)"/' Cargo.toml
-	cargo update --workspace --offline
-	git commit -am "chore(release): v$(VERSION)"
-	git push -u origin "release/v$(VERSION)"
-	gh pr create --base develop --title "Release v$(VERSION)" --body "Bump the version to $(VERSION). Once merged, run \`make release-tag VERSION=$(VERSION)\` to publish."
+release: ## Move the release of VERSION one step further, asking before each step; run it again until it is published (make release VERSION=0.2.0)
+	@./scripts/release.sh "$(VERSION)"
 
-release-tag: ## Tag the merged release on develop and push the tag: the CI builds and publishes to the tap (make release-tag VERSION=0.2.0)
-	@test -n "$(VERSION)" || { echo "usage: make release-tag VERSION=x.y.z"; exit 1; }
-	git switch develop
-	git pull --ff-only
-	@grep -q '^version = "$(VERSION)"$$' Cargo.toml || { echo "develop is not at version $(VERSION): merge the release pull request first"; exit 1; }
-	git tag "v$(VERSION)"
-	git push origin "v$(VERSION)"
-
-.PHONY: help web-install web-build build install uninstall check check-rust check-web check-no-comments-outside-exceptions release-plan release-generate release release-tag
+.PHONY: help web-install web-build build install uninstall check check-rust check-web check-no-comments-outside-exceptions release-plan release-generate release
