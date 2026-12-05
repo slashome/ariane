@@ -13,20 +13,20 @@ describe('isPersonaId', () => {
 describe('personaRows', () => {
   const directories: PersonaDirectory[] = [
     { node: 'hermes', personas: [{ id: 'hermes:dev', name: 'Développeur', used_by: ['hermes/lib#S1', 'hermes/site#S2'] }] },
-    { node: 'hermes/lib', personas: [{ id: 'lib:int', name: 'Intégrateur', used_by: [] }] },
+    { node: 'hermes/lib', personas: [{ id: 'lib:int', name: 'Intégrateur', description: 'Wires the **library**.', used_by: [] }] },
   ]
   const lib: NodeSummary = {
     path: 'hermes/lib',
     items: 0,
     workflow: [],
-    personas: { 'hermes:dev': { name: 'Développeur' }, 'lib:int': { name: 'Intégrateur' } },
+    personas: { 'hermes:dev': { name: 'Développeur' }, 'lib:int': { name: 'Intégrateur', description: 'Wires the **library**.' } },
     personas_from: { 'hermes:dev': 'hermes', 'lib:int': 'hermes/lib' },
   }
 
   it('marks each persona own or inherited, and keeps the stories of the node', () => {
     expect(personaRows(lib, directories)).toEqual([
       { id: 'hermes:dev', name: 'Développeur', from: 'hermes', own: false, used_by: ['hermes/lib#S1'] },
-      { id: 'lib:int', name: 'Intégrateur', from: 'hermes/lib', own: true, used_by: [] },
+      { id: 'lib:int', name: 'Intégrateur', description: 'Wires the **library**.', from: 'hermes/lib', own: true, used_by: [] },
     ])
   })
 

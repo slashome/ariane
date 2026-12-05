@@ -229,7 +229,7 @@ audience = "po"
 
 **People.** Each `[people.<handle>]` table declares one person an item may wait for or a question may be asked to or by: `name` MUST be given, free text; every other key is the person's id in a tracker, such as `monday = 81234567`. A handle matches `^[a-z][a-z0-9-]*$`.
 
-**Personas.** Each `[personas."<id>"]` table declares one persona a story may be written for ([ADR-0018](docs/adr/0018-name-the-personas-a-story-is-written-for.md)): `name` MUST be given, free text, the readable label; no other key is allowed. An id SHOULD read `<group>:<role>`, such as `hermes:dev` or `user:rh`; it is a quoted TOML key because of its colon. Personas are read only where the feature `stories.personas` is on: elsewhere, a node has none, whatever its ancestors declare ([ADR-0035](docs/adr/0035-switch-features-on-per-node.md)).
+**Personas.** Each `[personas."<id>"]` table declares one persona a story may be written for ([ADR-0018](docs/adr/0018-name-the-personas-a-story-is-written-for.md)): `name` MUST be given, free text, the readable label; `description` MAY be given, Markdown saying who the persona is and what they want, written between `"""` when it spans several lines, like a node's; no other key is allowed. An id SHOULD read `<group>:<role>`, such as `hermes:dev` or `user:rh`; it is a quoted TOML key because of its colon. Personas are read only where the feature `stories.personas` is on: elsewhere, a node has none, whatever its ancestors declare ([ADR-0035](docs/adr/0035-switch-features-on-per-node.md)).
 
 ```toml
 [personas."hermes:dev"]
@@ -237,6 +237,9 @@ name = "Développeur Hermes"
 
 [personas."user:rh"]
 name = "Responsable RH"
+description = """
+Runs the yearly survey of her company and reads its **results**.
+"""
 ```
 
 **Inheritance.** A node inherits the `node.toml` of each of its ancestors, from the root down:

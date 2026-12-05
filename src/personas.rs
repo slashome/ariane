@@ -5,8 +5,8 @@
 //! people ([`crate::people`]). This module lists them with the items that
 //! name each, and changes them while keeping items true to them: a renamed id
 //! is rewritten in the `personas` of every item that names it; a persona still
-//! named is not removed — the items are listed instead. A name changes no
-//! item. `node.toml` is edited in place, comments and order kept.
+//! named is not removed — the items are listed instead. A name or a
+//! description changes no item. `node.toml` is edited in place, comments and order kept.
 
 use std::path::{Path, PathBuf};
 
@@ -16,7 +16,7 @@ use toml_edit::{DocumentMut, Item as TomlItem, Table, value};
 use yaml_serde::Value;
 
 use crate::item::{Document, Header, render};
-use crate::node::FILE as NODE_FILE;
+use crate::node::{FILE as NODE_FILE, set_text};
 use crate::tree::{Item, NodePath, Tree};
 
 /// One persona as listed, and the items written for it.
@@ -24,6 +24,9 @@ use crate::tree::{Item, NodePath, Tree};
 pub struct Entry {
     pub id: String,
     pub name: String,
+    /// Who the persona is and what they want, in Markdown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
     /// References of the items that name this persona.
     pub used_by: Vec<String>,
 }
@@ -100,6 +103,7 @@ pub fn list(tree: &Tree) -> Vec<Directory> {
                 .map(|(id, persona)| Entry {
                     id: id.clone(),
                     name: persona.name.clone(),
+                    description: persona.description.clone(),
                     used_by: named_by(tree, node, id)
                         .into_iter()
                         .filter_map(Item::reference)
@@ -132,13 +136,19 @@ fn bad_id(id: &str) -> Refusal {
     ))
 }
 
-/// Declares a persona at `node`.
+/// Declares a persona at `node`, with its description when one is given.
 ///
 /// # Errors
 ///
 /// Fails when `node.toml` cannot be read or written; refuses a bad id, an
 /// empty name, an unknown node, or an id already declared there.
-pub fn add(tree: &Tree, node: &NodePath, id: &str, name: &str) -> Result<Result<(), Refusal>> {
+pub fn add(
+    tree: &Tree,
+    node: &NodePath,
+    id: &str,
+    name: &str,
+    description: Option<&str>,
+) -> Result<Result<(), Refusal>> {
     if !is_id(id) {
         return Ok(Err(bad_id(id)));
     }
@@ -157,6 +167,7 @@ pub fn add(tree: &Tree, node: &NodePath, id: &str, name: &str) -> Result<Result<
         }
         let mut persona = Table::new();
         persona.insert("name", value(name.trim()));
+        set_text(&mut persona, "description", description);
         personas.insert(id, TomlItem::Table(persona));
         Ok(())
     })
@@ -180,6 +191,31 @@ pub fn set_name(tree: &Tree, node: &NodePath, id: &str, name: &str) -> Result<Re
             return Err(Refusal::Invalid(format!("no `{id}` declared in `{node}`")));
         };
         persona.insert("name", value(name.trim()));
+        Ok(())
+    })
+}
+
+/// Sets the description of a persona declared at `node`; an empty one
+/// removes it.
+///
+/// # Errors
+///
+/// Fails when `node.toml` cannot be read or written; refuses an unknown
+/// persona.
+pub fn set_description(
+    tree: &Tree,
+    node: &NodePath,
+    id: &str,
+    description: &str,
+) -> Result<Result<(), Refusal>> {
+    crate::node::edit(&node_file(tree, node), |document| {
+        let Some(persona) = personas_table(document)
+            .get_mut(id)
+            .and_then(TomlItem::as_table_like_mut)
+        else {
+            return Err(Refusal::Invalid(format!("no `{id}` declared in `{node}`")));
+        };
+        set_text(persona, "description", Some(description));
         Ok(())
     })
 }
@@ -299,13 +335,15 @@ mod tests {
         let repo = sample();
         let tree = Tree::load(repo.root()).unwrap();
         let hermes = NodePath::new("hermes");
-        add(&tree, &hermes, "hermes:dev", "Développeur").unwrap().unwrap();
+        add(&tree, &hermes, "hermes:dev", "Développeur", None)
+            .unwrap()
+            .unwrap();
         assert!(matches!(
-            add(&tree, &hermes, "hermes:dev", "D").unwrap(),
+            add(&tree, &hermes, "hermes:dev", "D", None).unwrap(),
             Err(Refusal::Invalid(_))
         ));
         assert!(matches!(
-            add(&tree, &hermes, "dev", "D").unwrap(),
+            add(&tree, &hermes, "dev", "D", None).unwrap(),
             Err(Refusal::Invalid(_))
         ));
         set_name(&tree, &hermes, "user:rh", "Responsable RH")
@@ -317,6 +355,73 @@ mod tests {
         let personas = &tree.configs.effective(&hermes).personas;
         assert_eq!(personas["hermes:dev"].name, "Développeur");
         assert_eq!(personas["user:rh"].name, "Responsable RH");
+        assert_eq!(personas["hermes:dev"].description, None);
+    }
+
+    #[test]
+    fn a_description_is_written_between_triple_quotes_kept_on_rename_and_cleared() {
+        let repo = sample();
+        let tree = Tree::load(repo.root()).unwrap();
+        let hermes = NodePath::new("hermes");
+        add(
+            &tree,
+            &hermes,
+            "app:phaedra",
+            "penelope",
+            Some("Creates and shares her **parcels**.\n\nBuys \"\"\" gifts."),
+        )
+        .unwrap()
+        .unwrap();
+        set_description(&tree, &hermes, "user:rh", "Hires.")
+            .unwrap()
+            .unwrap();
+        let file = repo.root().join("tree/hermes/node.toml");
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(
+            text.contains("description = \"\"\"\nCreates and shares her **parcels**.\n"),
+            "{text}"
+        );
+        assert!(
+            text.contains("name = \"RH\" # the HR\ndescription = \"Hires.\"\n"),
+            "{text}"
+        );
+        let tree = Tree::load(repo.root()).unwrap();
+        assert_eq!(
+            list(&tree)[0].personas[0].description.as_deref(),
+            Some("Creates and shares her **parcels**.\n\nBuys \"\"\" gifts.\n")
+        );
+        rename(&tree, &hermes, "app:phaedra", "dc:rach")
+            .unwrap()
+            .unwrap();
+        let tree = Tree::load(repo.root()).unwrap();
+        let personas = &tree.configs.effective(&hermes).personas;
+        assert!(
+            personas["dc:rach"]
+                .description
+                .as_deref()
+                .unwrap()
+                .starts_with("Creates")
+        );
+        set_description(&tree, &hermes, "dc:rach", "  ")
+            .unwrap()
+            .unwrap();
+        assert!(matches!(
+            set_description(&tree, &hermes, "dc:nobody", "X").unwrap(),
+            Err(Refusal::Invalid(_))
+        ));
+        let tree = Tree::load(repo.root()).unwrap();
+        assert_eq!(
+            tree.configs.effective(&hermes).personas["dc:rach"].description,
+            None
+        );
+        assert_eq!(
+            tree.configs.effective(&hermes).personas["user:rh"]
+                .description
+                .as_deref(),
+            Some("Hires.")
+        );
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(text.starts_with("# the team\n"), "{text}");
     }
 
     #[test]

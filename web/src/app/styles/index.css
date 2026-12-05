@@ -125,6 +125,15 @@ body {
 .markdown > * + * {
   margin-top: 0.85em;
 }
+.markdown.markdown-compact {
+  max-width: 60ch;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--color-muted-foreground);
+}
+.markdown.markdown-compact > * + * {
+  margin-top: 0.4em;
+}
 .markdown h1,
 .markdown h2,
 .markdown h3,

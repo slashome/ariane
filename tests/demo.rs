@@ -262,6 +262,15 @@ fn the_demo_uses_every_feature_of_node_toml_and_the_calendar() {
         );
     }
     assert!(has(&|table| table
+        .get("personas")
+        .and_then(toml::Value::as_table)
+        .is_some_and(|personas| personas.values().any(|persona| {
+            persona
+                .get("description")
+                .and_then(toml::Value::as_str)
+                .is_some_and(|description| description.contains('\n'))
+        }))));
+    assert!(has(&|table| table
         .get("features")
         .and_then(|features| features.get("stories"))
         .and_then(|stories| stories.get("personas"))

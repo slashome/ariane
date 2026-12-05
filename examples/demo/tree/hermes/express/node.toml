@@ -10,9 +10,11 @@ personas = true
 
 [personas."hermes:courier"]
 name = "Courier"
+description = "Carries the parcels door to door, phone in hand, **never** at a desk."
 
 [personas."hermes:sender"]
 name = "Sender"
+description = "Hands over a parcel and wants to know where it is until it arrives."
 
 [people.hermes]
 name = "Hermes"
