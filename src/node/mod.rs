@@ -4,7 +4,7 @@
 //! `description` of the node in Markdown, never inherited, and twelve tables:
 //!
 //! - `[features]` switches the kinds of items the node uses, and the roles
-//!   and personas of its stories (ADR-0035, ADR-0037, [`features`]);
+//!   and personas of its stories (ADR-0035, ADR-0038, [`features`]);
 //! - `[fields.<key>]` declares a custom header key and its type;
 //! - `[[workflow]]` lists the statuses its items may take, each with a stable
 //!   `id`, a free `label`, one of the seven fixed categories and, on an
@@ -19,7 +19,7 @@
 //! - `[rights."<id>"]` names the rights a role may hold, `[roles."<id>"]`
 //!   the roles a user story is written for, each holding a set of rights,
 //!   and `[personas."<id>"]` the personas, each holding a role, each with an
-//!   optional Markdown `description` (ADR-0018, ADR-0037);
+//!   optional Markdown `description` (ADR-0018, ADR-0038);
 //! - `[changelog]` gives the language of a release's changelog and the
 //!   reader it is written for (ADR-0029);
 //! - `[tracker]` binds the node to an external tracker (ADR-0011, not used yet);
@@ -435,7 +435,7 @@ pub struct Persona {
 }
 
 /// One role of a node, `[roles."<id>"]`: an actor a user story is written
-/// for, holding a set of rights (ADR-0037). A story names the ids of its
+/// for, holding a set of rights (ADR-0038). A story names the ids of its
 /// roles in `roles`. `deny_unknown_fields` refuses a key other than `name`,
 /// `description` and `rights`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -451,7 +451,7 @@ pub struct Role {
     pub rights: Vec<String>,
 }
 
-/// One right of a node, `[rights."<id>"]`: what a role may do (ADR-0037).
+/// One right of a node, `[rights."<id>"]`: what a role may do (ADR-0038).
 /// Only roles name rights. `deny_unknown_fields` refuses a key other than
 /// `name` and `description`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

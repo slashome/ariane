@@ -6,7 +6,7 @@
 //!    `INDEX.md` files (ADR-0017), `[proxy]` tables that cannot become a route,
 //!    `[rights]`, `[roles]` or `[personas]` declared where their feature is
 //!    off (ADR-0035), and the rights of roles and the role of personas
-//!    checked against what the node declares (ADR-0037);
+//!    checked against what the node declares (ADR-0038);
 //! 2. **per item**: the directory first (an item still in the former
 //!    `backlog/` is reported, and checked on), then the schema version (a file that needs `migrate` gets
 //!    that single finding and nothing else), then every core key by iterating
@@ -251,7 +251,7 @@ fn structural(tree: &Tree, scope: Option<&NodePath>, found: &mut Vec<Finding>) {
 /// `[personas]` tables where their feature is off: they are never read
 /// (ADR-0035); and, where they are read, a role holding a right the node does
 /// not declare, and a persona without a role or holding one the node does
-/// not declare (ADR-0037).
+/// not declare (ADR-0038).
 fn vocabularies(tree: &Tree, scope: Option<&NodePath>, found: &mut Vec<Finding>) {
     for (node, file) in &tree.configs.files {
         if scope.is_some_and(|scope| !node.is_within(scope)) {
@@ -1108,7 +1108,7 @@ impl Reporter<'_> {
     }
 
     /// Checks that every id of `roles` is declared under `[roles]` of an
-    /// applicable `node.toml` (SPEC.md §1.5, ADR-0037); where `stories.roles`
+    /// applicable `node.toml` (SPEC.md §1.5, ADR-0038); where `stories.roles`
     /// is off, warns instead that the key is not read.
     fn roles(&mut self, mapping: &Mapping, effective: &Effective) {
         let ids = mapping
@@ -1141,7 +1141,7 @@ impl Reporter<'_> {
 
     /// Checks that every id of `personas` is declared under `[personas]` of an
     /// applicable `node.toml` (SPEC.md §1.5), and, on a story, that the role
-    /// of each is among its `roles` (ADR-0037); where `stories.personas` is off,
+    /// of each is among its `roles` (ADR-0038); where `stories.personas` is off,
     /// warns instead that the key is not read.
     fn personas(&mut self, mapping: &Mapping, effective: &Effective) {
         let ids = mapping

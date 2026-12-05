@@ -1,5 +1,5 @@
 //! The directory of the personas a story is written for (`[personas."<id>"]`
-//! of `node.toml`, ADR-0018, ADR-0037), as the interface edits it.
+//! of `node.toml`, ADR-0018, ADR-0038), as the interface edits it.
 //!
 //! Personas are declared on a node and inherited by its sub-nodes, like
 //! people ([`crate::people`]). Each holds a role declared under `[roles]`

@@ -5,7 +5,7 @@
 //! `stories`, `questions`, `reflexions` and `ressources`. Tasks are always
 //! there. The `stories` feature may instead be a `[features.stories]` table,
 //! whose `enabled` switches stories, whose `roles` switches the sub-feature
-//! `stories.roles` (the roles and rights stories name, ADR-0037), and whose
+//! `stories.roles` (the roles and rights stories name, ADR-0038), and whose
 //! `personas` switches `stories.personas`, a sub-feature of `stories.roles`;
 //! both are off by default. Each key is inherited on its own: the nearest
 //! node, itself or an ancestor, that declares it wins.
