@@ -16,7 +16,8 @@ const originStyles = {
 const hints: Record<FeatureKey, string> = {
   epics: 'Large pieces of work that group stories',
   stories: 'User stories, between epics and tasks',
-  'stories.personas': 'Whom stories are written for; off by default',
+  'stories.roles': 'The roles stories are written for, with their rights; off by default',
+  'stories.personas': 'Typical users, each holding a role; off by default',
   questions: 'Decisions put to someone',
   reflexions: 'Thoughts that may settle into decisions',
   ressources: 'External references and durable rules',
@@ -86,11 +87,12 @@ function FeaturesTable({ summary }: { summary: NodeSummary }) {
         <tbody>
           {featureKeys.map((key) => {
             const parent = featureParents[key]
+            const depth = parent === undefined ? 0 : featureParents[parent] === undefined ? 1 : 2
             const origin = featureOrigin(node, summary.features_from?.[key])
             const on = isFeatureOn(summary.features, key)
             return (
               <tr key={key} className="border-t border-border">
-                <th scope="row" className={cn('py-1.5 pr-3 text-left font-medium', parent !== undefined && 'pl-5')}>
+                <th scope="row" className={cn('py-1.5 pr-3 text-left font-medium', depth === 1 && 'pl-5', depth === 2 && 'pl-10')}>
                   {featureLabels[key]}
                   <span className="block text-xs font-normal text-muted-foreground">{hints[key]}</span>
                 </th>

@@ -17,6 +17,7 @@ const item: Item = {
   closed: null,
   reference: null,
   type: null,
+  roles: [],
   personas: [],
   release: null,
   effective_release: null,

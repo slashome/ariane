@@ -1,10 +1,11 @@
 import type { FeatureKey, Features, NodeSummary } from '@/shared/api'
 
-export const featureKeys: readonly FeatureKey[] = ['epics', 'stories', 'stories.personas', 'questions', 'reflexions', 'ressources']
+export const featureKeys: readonly FeatureKey[] = ['epics', 'stories', 'stories.roles', 'stories.personas', 'questions', 'reflexions', 'ressources']
 
 export const featureLabels: Record<FeatureKey, string> = {
   epics: 'Epics',
   stories: 'Stories',
+  'stories.roles': 'Roles of stories',
   'stories.personas': 'Personas of stories',
   questions: 'Questions',
   reflexions: 'Reflexions',
@@ -14,18 +15,30 @@ export const featureLabels: Record<FeatureKey, string> = {
 export const defaultFeatures: Features = {
   epics: true,
   stories: true,
+  'stories.roles': false,
   'stories.personas': false,
   questions: true,
   reflexions: true,
   ressources: true,
 }
 
-export const featureParents: Partial<Record<FeatureKey, FeatureKey>> = { 'stories.personas': 'stories' }
+export const featureParents: Partial<Record<FeatureKey, FeatureKey>> = { 'stories.roles': 'stories', 'stories.personas': 'stories.roles' }
 
 export function isFeatureOn(features: Features | undefined, key: FeatureKey): boolean {
   const values = features ?? defaultFeatures
   const parent = featureParents[key]
   return values[key] && (parent === undefined || isFeatureOn(values, parent))
+}
+
+export function decidingOff(features: Features | undefined, key: FeatureKey): FeatureKey {
+  const values = features ?? defaultFeatures
+  let deciding = key
+  for (let current: FeatureKey | undefined = key; current !== undefined; current = featureParents[current]) {
+    if (!values[current]) {
+      deciding = current
+    }
+  }
+  return deciding
 }
 
 export function featureOn(nodes: NodeSummary[] | undefined, path: string | null, key: FeatureKey): boolean {

@@ -12,7 +12,7 @@ export const routes = {
   releases: '/roadmap/releases',
   epics: '/epics',
   stories: '/stories',
-  personas: '/stories/personas',
+  roles: '/stories/roles',
   reflexions: '/reflexions',
   journal: '/reflexions/journal',
   questions: '/questions',
