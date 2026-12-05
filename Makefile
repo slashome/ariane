@@ -66,7 +66,7 @@ check-rust-doc-headers: ## Fail on a Rust file under src/ or tests/ that does no
 check-adr-index: ## Fail on an ADR missing from the index, a row without its file, a reused number, a bad Status or sections out of the template
 	./tools/check-adr-index.sh
 
-check-skills: ## Run SkillEvaluator tier 1 (static, no LLM) on every skill, with the audited baseline
+check-skills: ## Run SkillEvaluator tier 1 (static, no LLM) on every skill, with the audited baseline and a policy that blocks oversized skills
 	./tools/check-skills.sh
 
 skills-baseline: ## Regenerate the SkillEvaluator baseline after an edit to the shipped SKILL.md, then review its diff

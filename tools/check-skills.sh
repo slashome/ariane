@@ -4,6 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 baseline=tools/skillevaluator-baseline.yaml
+policy=tools/skillevaluator-policy.yaml
 requirements=tools/skillevaluator-requirements.txt
 pinned="$(sed -n 's/^skillevaluator==//p' "$requirements")"
 
@@ -29,7 +30,7 @@ for skill in adapters/*/skills/*/ .claude/skills/*/; do
   [[ -f "$skill/SKILL.md" ]] || continue
   skill="${skill%/}"
   echo "== $skill"
-  if ! skillevaluator tier1 "$skill" --no-llm --skillspector-baseline "$baseline" \
+  if ! skillevaluator tier1 "$skill" --no-llm --skillspector-baseline "$baseline" --policy "$policy" \
     --output-dir "$reports/$(echo "$skill" | tr '/' '_')" --report cli; then
     echo "$skill: SkillEvaluator tier 1 failed"
     status=1
