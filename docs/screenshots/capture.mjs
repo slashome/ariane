@@ -24,7 +24,7 @@ const pages = [
   ['releases', '/roadmap/releases?node=hermes%2Fexpress'],
   ['epics', '/epics'],
   ['stories', '/stories'],
-  ['personas', '/stories/personas?node=hermes%2Fexpress'],
+  ['roles', '/stories/roles?node=hermes%2Fexpress'],
   ['questions', '/questions'],
   ['reflexions', '/reflexions'],
   ['ressources', '/ressources'],

@@ -12,6 +12,16 @@ function read(): boolean {
   }
 }
 
+export function includeDescendantsFrom(param: string | null, stored: boolean): boolean {
+  if (param === '1') {
+    return true
+  }
+  if (param === '0') {
+    return false
+  }
+  return stored
+}
+
 export function setIncludeDescendants(include: boolean) {
   current = include
   try {

@@ -40,7 +40,8 @@ Keys MUST be written in English, in lower case, with `_` as the word separator. 
 | `title` | string | **MUST** | Non-empty. |
 | `status` | string | MUST for tasks, epics and stories; MUST for reflexions and questions; MUST NOT for ressources | A status id from the node's workflow (§1.5). Reflexions use `open`, `trial` (a decision applied on trial, not yet confirmed) or `settled`. Questions use `open`, `answered` or `dropped`. |
 | `type` | string | MAY | A classification declared by the node (`[fields.type]` in `node.toml`); free when undeclared. The changelog entry reads three values: `bug` and `fix` go to `Fixed`, `removal` to `Removed` (§1.5). |
-| `personas` | list of strings | MAY for stories; SHOULD NOT otherwise | The personas the story is written for, each an id declared under `[personas]` (§1.5), e.g. `cmc:dev`. |
+| `roles` | list of strings | MAY for stories; SHOULD NOT otherwise | The roles the story is written for, each an id declared under `[roles]` (§1.5), e.g. `member` or `user:rh`. The role of each persona in `personas` MUST be among them ([ADR-0038](docs/adr/0038-give-stories-roles-and-rights-beside-personas.md)). |
+| `personas` | list of strings | MAY for stories; SHOULD NOT otherwise | The personas the story is written for, each an id declared under `[personas]` (§1.5), e.g. `rachel` or `dc:rachel`; the role each holds is named in `roles`. |
 | `parent` | reference | MAY; MUST NOT for epics | One item reference (§1.4). Only a story or a question may name an epic; a question names a story or an epic, and no item names a question. |
 | `depends_on` | list of references | MAY | Item references (§1.4). |
 | `size` | integer | MAY | `1`, `2`, `3`, `5`, `8`, `13`, points of the Fibonacci sequence written unquoted (`size: 5`): hours of focused work, priced by the node's `[estimates]` (§1.5). On a story or an epic, a provisional estimate that yields to the sum of its tasks once it has some ([ADR-0025](docs/adr/0025-estimate-in-hours-of-focused-work-per-node.md), [ADR-0033](docs/adr/0033-size-in-fibonacci-points-and-place-epics-on-the-matrix.md)). A size of version `2` (`XS`, `S`, `M`, `L`, `XL`) is still read as the size at the same place (`1`, `2`, `3`, `5`, `8`) until `ariane migrate` rewrites it. |
@@ -94,7 +95,7 @@ The body of the item MUST NOT restate in prose a fact the header carries.
 
 ### 1.5 `node.toml`
 
-A node MAY carry a `node.toml` file at the root of its directory. It describes the node, says which kinds of items it uses, declares custom fields, the status workflow, the releases, what sizes cost, how a release's changelog is written, the people items wait for and the personas stories are written for, and may name the node's development server.
+A node MAY carry a `node.toml` file at the root of its directory. It describes the node, says which kinds of items it uses, declares custom fields, the status workflow, the releases, what sizes cost, how a release's changelog is written, the people items wait for, and the rights, roles and personas stories are written for, and may name the node's development server.
 
 **Description.** A top-level `description` key MAY describe the node: its role, its host repository, its stack, its sources of truth. It is a Markdown string, multi-line with TOML's `"""`, and it is **not inherited**: it describes the node whose `node.toml` holds it ([ADR-0017](docs/adr/0017-keep-a-nodes-judgment-in-its-items.md), amended). Durable rules and conventions of the node belong in its ressources, not here.
 
@@ -110,7 +111,9 @@ Shared front-end library of the `cmc` apps, hosted in `choosemycompany/cmc-lib`.
 **Features.** A `[features]` table says which kinds of items the node uses ([ADR-0035](docs/adr/0035-switch-features-on-per-node.md)). Every key is optional and inherited on its own (below):
 
 - `epics`, `stories`, `questions`, `reflexions` and `ressources` are booleans, `true` when no node above declares them. Tasks are always used and have no key.
-- `stories.personas` says whether stories are written for personas; it is `false` when no node above declares it, and counts as on only where `stories` is on too. It is written in a `[features.stories]` table, whose `enabled` key is then the value of `stories`: `stories = false` and `[features.stories]` with `enabled = false` say the same.
+- `stories.roles` says whether stories are written for roles, which hold rights ([ADR-0038](docs/adr/0038-give-stories-roles-and-rights-beside-personas.md)); it is `false` when no node above declares it, and counts as on only where `stories` is on too.
+- `stories.personas` says whether stories are written for personas, each holding a role; it is `false` when no node above declares it, and counts as on only where `stories.roles` is on too, and so `stories`.
+- Both are written in a `[features.stories]` table, as `roles` and `personas`, whose `enabled` key is then the value of `stories`: `stories = false` and `[features.stories]` with `enabled = false` say the same.
 
 No other key is allowed, in `[features]` or in `[features.stories]`.
 
@@ -119,12 +122,13 @@ No other key is allowed, in `[features]` or in `[features.stories]`.
 reflexions = false
 
 [features.stories]
+roles = true
 personas = true
 ```
 
-Personas were read wherever they were declared before this table existed: `ariane migrate` writes `[features.stories] personas = true` in each node that declares `[personas]` and inherits the feature off, once per branch, so that they still are.
+Personas were read wherever they were declared before this table existed: `ariane migrate` writes `[features.stories] personas = true` in each node that declares `[personas]` and inherits the feature off, once per branch, so that they still are. Since a persona holds a role, it also writes `roles = true` beside it in each node that switches personas on, itself or by the same migration, while inheriting `stories.roles` off, once per branch. A persona without a `role`, where personas are read, makes its `node.toml` need a human: `ariane migrate` names each such persona and never invents a role; the owner declares the roles, sets `role` on each persona, names the roles in the stories, then runs `ariane migrate` again.
 
-A feature switched off hides its kind from the interface's menu on the node; it never deletes nor invalidates an item, and `doctor` warns about the items it hides (§1.6). `ariane schema --json` lists the keys under `node_toml.features`, each with its `default`, the `kind` it switches and the feature it belongs to (`parent`).
+A feature switched off hides its kind from the interface's menu on the node; it never deletes nor invalidates an item, and `doctor` warns about the items it hides (§1.6). `ariane schema --json` lists the keys under `node_toml.features`, each with its `default`, the `kind` it switches and the feature it belongs to (`parent`). It describes `[rights]`, `[roles]` and `[personas]` under `node_toml.rights`, `node_toml.roles` and `node_toml.personas`: the form of their ids, their keys, the feature that has them read, and their inheritance.
 
 **Fields.** Each `[fields.<key>]` table declares one custom key:
 
@@ -229,19 +233,38 @@ audience = "po"
 
 **People.** Each `[people.<handle>]` table declares one person an item may wait for or a question may be asked to or by: `name` MUST be given, free text; every other key is the person's id in a tracker, such as `monday = 58294966`. A handle matches `^[a-z][a-z0-9-]*$`.
 
-**Personas.** Each `[personas."<id>"]` table declares one persona a story may be written for ([ADR-0018](docs/adr/0018-name-the-personas-a-story-is-written-for.md)): `name` MUST be given, free text, the readable label; no other key is allowed. An id SHOULD read `<group>:<role>`, such as `cmc:dev` or `user:rh`; it is a quoted TOML key because of its colon. Personas are read only where the feature `stories.personas` is on: elsewhere, a node has none, whatever its ancestors declare ([ADR-0035](docs/adr/0035-switch-features-on-per-node.md)).
+**Rights.** Each `[rights."<id>"]` table declares one right a role may hold: what the role may do ([ADR-0038](docs/adr/0038-give-stories-roles-and-rights-beside-personas.md)). `name` MUST be given, free text, the readable label; `description` MAY be given, Markdown, written between `"""` when it spans several lines; no other key is allowed. Only roles name rights: a story never does.
+
+**Roles.** Each `[roles."<id>"]` table declares one role a story may be written for: an actor, holding a set of rights ([ADR-0038](docs/adr/0038-give-stories-roles-and-rights-beside-personas.md)). `name` MUST be given; `description` MAY be given, Markdown, who acts in this role; `rights` MAY be given, a list of ids each declared under an applicable `[rights]`; no other key is allowed. A role needs no persona. Rights and roles are read only where the feature `stories.roles` is on: elsewhere, a node has none, whatever its ancestors declare.
+
+**Personas.** Each `[personas."<id>"]` table declares one persona a story may be written for: a typical user, holding a role ([ADR-0018](docs/adr/0018-name-the-personas-a-story-is-written-for.md), [ADR-0038](docs/adr/0038-give-stories-roles-and-rights-beside-personas.md)). `name` MUST be given, free text, the readable label; `role` MUST be given, the id of a role declared under an applicable `[roles]`; `description` MAY be given, Markdown saying who the persona is and what they want, written between `"""` when it spans several lines, like a node's; no other key is allowed. Personas are read only where the feature `stories.personas` is on, which counts only where `stories.roles` is: elsewhere, a node has none, whatever its ancestors declare ([ADR-0035](docs/adr/0035-switch-features-on-per-node.md)).
+
+The id of a right, a role or a persona reads `[<group>:]<name>`, each part matching `^[a-z][a-z0-9-]*$`: `member`, `rachel`, or with a group where it means something, `cmc:admin`, `user:rh`, `public:visitor`. An id with a colon is a quoted TOML key.
 
 ```toml
-[personas."cmc:dev"]
-name = "Développeur CMC"
+[features.stories]
+roles = true
+personas = true
 
-[personas."user:rh"]
-name = "Responsable RH"
+[rights."lists:share"]
+name = "Partager une liste"
+
+[roles.member]
+name = "Membre"
+description = "Has an account."
+rights = ["lists:share"]
+
+[personas.rachel]
+name = "Rachel"
+role = "member"
+description = """
+Creates and shares her **wish list**.
+"""
 ```
 
 **Inheritance.** A node inherits the `node.toml` of each of its ancestors, from the root down:
 
-- `[features]`, `[fields]`, `[estimates]`, `[changelog]`, `[people]` and `[personas]` accumulate key by key. A descendant MAY redeclare a key, a feature, an estimate, a person or a persona inherited from an ancestor, and the descendant's declaration wins: a feature switched off by an ancestor is switched on again by a descendant that sets it to `true`. Personas accumulate whether or not the feature is on, and are read where it is.
+- `[features]`, `[fields]`, `[estimates]`, `[changelog]`, `[people]`, `[rights]`, `[roles]` and `[personas]` accumulate key by key. A descendant MAY redeclare a key, a feature, an estimate, a person, a right, a role or a persona inherited from an ancestor, and the descendant's declaration wins: a feature switched off by an ancestor is switched on again by a descendant that sets it to `true`. Rights, roles and personas accumulate whether or not their feature is on, and are read where it is: rights and roles where `stories.roles` is on, personas where `stories.personas` is.
 - A `[[workflow]]` declared in a node replaces the inherited workflow **as a whole**; entries are never merged.
 - A `[[release]]` list declared in a node replaces the inherited list **as a whole**, the same way. A node with no list anywhere above it has none, and its items keep free `release` values.
 - `description` and `[proxy]` (or `[[proxy]]`) are never inherited.
@@ -249,8 +272,8 @@ name = "Responsable RH"
 
 **Changing a node.** A node's `description` and `[features]` are written in its own `node.toml`, through `ariane node set` or the interface (`PATCH /api/nodes`), which run the same code, write at once and never commit ([ADR-0036](docs/adr/0036-gather-node-settings-in-a-settings-section.md)):
 
-- `ariane node [node]` prints, for a node, by default the current directory's, the first line of its description, the value of each feature with where it comes from (`own`, `from <node>`, or `default`), and where its workflow, releases, tracker, people and personas come from. `--json` gives `node`, `description`, `features`, `features_from` (each feature's node, `null` for a default) and `inherited` (`workflow_from`, `releases_from`, `tracker_from`, `estimates_from`, `people_from` and `personas_from`, the last two by handle and id). `GET /api/nodes` gives `features`, `features_from`, `workflow_from`, `people_from` and `personas_from` for every node.
-- `ariane node set <node>` with `--description <text>` (`-` reads it from standard input; written between `"""` when it spans several lines), `--no-description`, and `--feature <key>=on|off|inherit`, repeated for several, sets the description, removes it, or sets a feature or removes it so that it is inherited again. `stories` stays a boolean while it is alone, and becomes the `[features.stories]` table, its value in `enabled`, once `personas` is set beside it. An unknown feature or value, an unknown node, or nothing to change is refused and nothing is written. Removing the last feature removes the table.
+- `ariane node [node]` prints, for a node, by default the current directory's, the first line of its description, the value of each feature with where it comes from (`own`, `from <node>`, or `default`), and where its workflow, releases, tracker, people, rights, roles and personas come from (rights and roles where `stories.roles` is on, personas where `stories.personas` is). `--json` gives `node`, `description`, `features`, `features_from` (each feature's node, `null` for a default) and `inherited` (`workflow_from`, `releases_from`, `tracker_from`, `estimates_from`, `people_from`, `rights_from`, `roles_from` and `personas_from`, the last four by handle or id). `GET /api/nodes` gives `features`, `features_from`, `workflow_from`, `people_from`, `rights` and `rights_from`, `roles` and `roles_from`, `personas` and `personas_from` for every node.
+- `ariane node set <node>` with `--description <text>` (`-` reads it from standard input; written between `"""` when it spans several lines), `--no-description`, and `--feature <key>=on|off|inherit`, repeated for several, sets the description, removes it, or sets a feature or removes it so that it is inherited again. `stories` stays a boolean while it is alone, and becomes the `[features.stories]` table, its value in `enabled`, once `roles` or `personas` is set beside it. An unknown feature or value, an unknown node, or nothing to change is refused and nothing is written. Removing the last feature removes the table.
 - `PATCH /api/nodes` takes `node`, `description` (a string; `null` or empty removes it) and `features`, an object whose keys are features and whose values are booleans, or `null` to inherit again; all of it is written or none. It answers as `--json`.
 
 **Tracker.** A `[tracker]` table binds the node to an external tracker. Its content is specified with the connectors (ADR-0011) and is out of scope of this section.
@@ -331,11 +354,18 @@ A node that inherits its list cannot change it: the change is refused, naming th
 | A custom key declared in `node.toml` has a value of the wrong type | error |
 | A status in the `waiting` category without `waiting_for` | error |
 | A `waiting_for` handle declared under no applicable `[people]` | error |
-| A `personas` id declared under no applicable `[personas]`, where `stories.personas` is on | error |
-| `personas` on an item of a node where `stories.personas` is off | warning (`personas_off`) — remedy: switch it on with `ariane node set <node> --feature stories.personas=on`, or remove the key |
+| A `roles` id declared under no applicable `[roles]`, where `stories.roles` is on | error (`unknown_role`) |
+| A `personas` id declared under no applicable `[personas]`, where `stories.personas` is on | error (`unknown_persona`) |
+| On a story, a persona of `personas` whose role is missing from `roles` | error (`persona_role_not_named`) — remedy: add the role to `roles`, or remove the persona |
+| `roles` on an item of a node where `stories.roles` is off | warning (`roles_off`) — remedy: switch it on with `ariane node set <node> --feature stories.roles=on` (and `stories=on` where stories are off), or remove the key |
+| `personas` on an item of a node where `stories.personas` is off | warning (`personas_off`) — remedy: switch it on with `ariane node set <node>` and `--feature stories.personas=on`, preceded by `--feature stories.roles=on` where roles are off too, or remove the key |
 | An item outside `archives/` of a kind whose feature is off in its node | warning (`feature_off`) — remedy: switch the feature on with `ariane node set <node> --feature <feature>=on`, move the item to a node where it is on, or archive it once closed |
 | A `[personas]` table in a `node.toml` whose node has `stories.personas` off | warning (`unread_personas`) — it is never read; remedy: switch the feature on, or remove the tables |
-| `personas` on an item that is not a story, `rank` on a ressource, or `closed` on a reflexion | warning |
+| A `[roles]` or `[rights]` table in a `node.toml` whose node has `stories.roles` off | warning (`unread_roles`) — they are never read; remedy: switch the feature on, or remove the tables |
+| A role whose `rights` names a right declared under no applicable `[rights]`, where `stories.roles` is on | error (`unknown_right`) — remedy: declare the right, use a declared one, or remove it from `rights` |
+| A persona without `role`, where `stories.personas` is on | error (`persona_without_role`) — remedy: declare the role it acts in under `[roles]` and set `role` on the persona, or set `role` to a declared role |
+| A persona whose `role` is declared under no applicable `[roles]`, where `stories.personas` is on | error (`unknown_role`) — remedy: declare the role, use a declared one, or set another `role` |
+| `roles` or `personas` on an item that is not a story, `rank` on a ressource, or `closed` on a reflexion | warning |
 | `waiting_for`, `waiting_on` or `waiting_since` on an item whose status is not in the `waiting` category | warning |
 | `closed` on a task, an epic or a story whose status is not in the `done` category | warning — remedy: remove `closed`, or set a status of the `done` category |
 | Open work (a task, or a story or an epic not split yet, outside `archives/`, neither `done` nor `dropped`) whose effective release is closed | warning — remedy: finish it and archive it, or plan it in a later release |
@@ -345,7 +375,7 @@ A node that inherits its list cannot change it: the change is refused, naming th
 | A file name that does not begin with the item's `id`, `-` and a slug | error — remedy: `ariane fix` (renames to `<id>-<current name>` and rewrites the links); a human when the name is the bare id |
 | An item in `backlog/` or `archives/backlog/` | error — remedy: `ariane fix` (moves it into `tasks/` or `archives/tasks/` and rewrites the links) |
 | A custom key not declared in any applicable `node.toml` | warning — `milestone` on a file of version `2` or later is one ([ADR-0024](docs/adr/0024-remove-milestone-from-the-header.md)) |
-| A `node.toml` that does not parse, among others a key that is not allowed — at the top level, in a `[fields.<key>]` table, a `[[workflow]]` or `[[release]]` entry, or the `[features]`, `[features.stories]`, `[changelog]`, `[personas."<id>"]` or `[proxy]` tables (the keys of `[people.<handle>]` other than `name` and of `[tracker]` are free) —, a feature that is not a boolean, a `stories` that is neither a boolean nor a table, an `[estimates]` key that is neither a size nor `default`, `test_ratio` or `tester`, hours zero or below, a `default` that is not a size, a negative `test_ratio` or an unknown `tester`, a workflow `category` or `stage` outside its vocabulary, or a `stage` on a status of a category other than the one it requires (`in_progress` for `testing`) | error — the node falls back on its inherited configuration until the file is fixed |
+| A `node.toml` that does not parse, among others a key that is not allowed — at the top level, in a `[fields.<key>]` table, a `[[workflow]]` or `[[release]]` entry, or the `[features]`, `[features.stories]`, `[changelog]`, `[rights."<id>"]` (`name`, `description`), `[roles."<id>"]` (`name`, `description`, `rights`), `[personas."<id>"]` (`name`, `description`, `role`) or `[proxy]` tables (the keys of `[people.<handle>]` other than `name` and of `[tracker]` are free) —, a feature that is not a boolean, a `stories` that is neither a boolean nor a table, an `[estimates]` key that is neither a size nor `default`, `test_ratio` or `tester`, hours zero or below, a `default` that is not a size, a negative `test_ratio` or an unknown `tester`, a workflow `category` or `stage` outside its vocabulary, or a `stage` on a status of a category other than the one it requires (`in_progress` for `testing`) | error — the node falls back on its inherited configuration until the file is fixed |
 | An `[estimates]` table still keyed by a size of version `2` (`XS` to `XL`), or whose `default` names one | error (`legacy_estimates`) — remedy: `ariane migrate`; the table is read meanwhile, each old key as its new size |
 | A `[proxy]` table or `[[proxy]]` entry whose `host` is not a host name, whose `port` is 0, or whose `host` another entry declares | error |
 | An `INDEX.md` anywhere in the tree | warning — remedy: move the node's description into the `description` of its `node.toml`, its judgment into the item it concerns, its rules into a ressource of the node, then delete the file |

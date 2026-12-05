@@ -3,20 +3,24 @@ import { arrayMove, rectSortingStrategy, SortableContext, sortableKeyboardCoordi
 import { Pencil, Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useItems } from '@/entities/item'
-import { findNode, NodePicker, useDashboard, useNodes, useSaveDashboard } from '@/entities/node'
+import { findNode, isFeatureOn, NodePicker, useDashboard, useNodes, useSaveDashboard } from '@/entities/node'
+import { useOwner, useQuestions, waitingForYou } from '@/entities/question'
 import { useSchema } from '@/entities/schema'
 import type { Category } from '@/shared/api'
 import { Button } from '@/shared/ui'
 import { cardStats } from '../model/card-stats'
+import { countOutside, nodeTally, tallyQuestions } from '../model/waiting-questions'
 import { NodeCard } from './node-card'
 import { SortableCard } from './sortable-card'
-import { WaitingForYouPanel } from './waiting-for-you-panel'
+import { WaitingBanner } from './waiting-banner'
 
 export function DashboardPage() {
   const { data: dashboard, isPending } = useDashboard()
   const { data: items = [] } = useItems()
   const { data: nodes = [] } = useNodes()
   const { data: schema } = useSchema()
+  const { data: questions = [] } = useQuestions()
+  const owner = useOwner()
   const save = useSaveDashboard()
   const [draft, setDraft] = useState<string[] | null>(null)
   const [candidate, setCandidate] = useState<string | null>(null)
@@ -31,6 +35,15 @@ export function DashboardPage() {
   const stats = useMemo(
     () => new Map(pinned.map((path) => [path, cardStats(items, nodes, path)])),
     [pinned, items, nodes],
+  )
+  const waiting = useMemo(() => waitingForYou(questions, owner), [questions, owner])
+  const withQuestions = useMemo(
+    () => pinned.filter((path) => isFeatureOn(findNode(nodes, path)?.features, 'questions')),
+    [pinned, nodes],
+  )
+  const questionTallies = useMemo(
+    () => new Map(withQuestions.map((path) => [path, nodeTally(waiting, path)])),
+    [withQuestions, waiting],
   )
   const unpinned = nodes.filter((node) => !pinned.includes(node.path))
 
@@ -53,7 +66,12 @@ export function DashboardPage() {
 
   return (
     <div className="flex flex-col gap-4 p-6">
-      <WaitingForYouPanel />
+      <WaitingBanner
+        owner={owner}
+        anyOpen={questions.some((question) => question.status === 'open')}
+        tally={tallyQuestions(waiting)}
+        outside={countOutside(waiting, withQuestions)}
+      />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold">Dashboard</h1>
@@ -109,6 +127,7 @@ export function DashboardPage() {
                       path={path}
                       description={findNode(nodes, path)?.description}
                       stats={stats.get(path) ?? cardStats(items, nodes, path)}
+                      questions={questionTallies.get(path)}
                       labels={labels}
                       toolbar={toolbar}
                       className="ring-1 ring-primary/20"
@@ -126,7 +145,10 @@ export function DashboardPage() {
               key={path}
               path={path}
               description={findNode(nodes, path)?.description}
-              stats={stats.get(path) ?? cardStats(items, nodes, path)} labels={labels} />
+              stats={stats.get(path) ?? cardStats(items, nodes, path)}
+              questions={questionTallies.get(path)}
+              labels={labels}
+            />
           ))}
         </div>
       )}

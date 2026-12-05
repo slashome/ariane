@@ -2,7 +2,7 @@ import { useCallback, useMemo } from 'react'
 import { useSearchParams } from 'react-router'
 import type { Category, Kind } from '@/shared/api'
 import { searchParamKeys } from '@/shared/config'
-import { setIncludeDescendants, useIncludeDescendants } from './descendants'
+import { includeDescendantsFrom, setIncludeDescendants, useIncludeDescendants } from './descendants'
 import type { ItemFilters } from './filter-items'
 
 function list<T extends string>(params: URLSearchParams, key: string): T[] {
@@ -11,7 +11,7 @@ function list<T extends string>(params: URLSearchParams, key: string): T[] {
 
 export function useItemFilters() {
   const [params, setParams] = useSearchParams()
-  const includeDescendants = useIncludeDescendants()
+  const storedDescendants = useIncludeDescendants()
 
   const filters = useMemo<ItemFilters>(
     () => ({
@@ -21,9 +21,9 @@ export function useItemFilters() {
       kinds: list<Kind>(params, searchParamKeys.kinds),
       categories: list<Category>(params, searchParamKeys.categories),
       includeArchived: params.get(searchParamKeys.archived) === '1',
-      includeDescendants,
+      includeDescendants: includeDescendantsFrom(params.get(searchParamKeys.descendants), storedDescendants),
     }),
-    [params, includeDescendants],
+    [params, storedDescendants],
   )
 
   const update = useCallback(
@@ -62,6 +62,11 @@ export function useItemFilters() {
     setKinds: (kinds: Kind[]) => update(searchParamKeys.kinds, kinds.join(',')),
     setCategories: (categories: Category[]) => update(searchParamKeys.categories, categories.join(',')),
     setIncludeArchived: (include: boolean) => update(searchParamKeys.archived, include ? '1' : null),
-    setIncludeDescendants,
+    setIncludeDescendants: (include: boolean) => {
+      setIncludeDescendants(include)
+      if (params.has(searchParamKeys.descendants)) {
+        update(searchParamKeys.descendants, null)
+      }
+    },
   }
 }

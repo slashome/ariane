@@ -1,5 +1,5 @@
 import type { NodeSummary } from '@/shared/api'
-import { firstStatusOf, personasOf, statusLabel, workflowOf } from './workflow'
+import { firstStatusOf, personasOf, rolesOf, statusLabel, workflowOf } from './workflow'
 
 const nodes: NodeSummary[] = [
   {
@@ -10,7 +10,8 @@ const nodes: NodeSummary[] = [
       { id: 'a-tester', label: 'À tester', category: 'in_progress' },
       { id: 'en-cours', label: 'En cours', category: 'in_progress' },
     ],
-    personas: { 'cmc:dev': { name: 'Développeur CMC' } },
+    roles: { member: { name: 'Membre', rights: ['share'] } },
+    personas: { 'cmc:dev': { name: 'Développeur CMC', role: 'member' } },
   },
 ]
 
@@ -33,5 +34,12 @@ describe('workflow lookup', () => {
       { id: 'user:rh', name: 'user:rh' },
     ])
     expect(personasOf(nodes, 'elsewhere', [])).toEqual([])
+  })
+
+  it('labels the roles of a story the same way', () => {
+    expect(rolesOf(nodes, 'game', ['member', 'admin'])).toEqual([
+      { id: 'member', name: 'Membre' },
+      { id: 'admin', name: 'admin' },
+    ])
   })
 })

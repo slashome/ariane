@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useParams } from 'react-router'
 import { ItemLink, progressOf, ProgressMeter, useItems } from '@/entities/item'
-import { personasOf, useNodes } from '@/entities/node'
+import { personasOf, rolesOf, useNodes, type PersonaLabel } from '@/entities/node'
 import { useSchema } from '@/entities/schema'
 import { QueryField, scopeItems, useFilteredItems, useItemFilters } from '@/features/filter-items'
 import type { Category, ItemDetail } from '@/shared/api'
@@ -10,21 +10,29 @@ import { ItemView } from '@/widgets/item-view'
 import { storyTasks } from '../model/story-tasks'
 import { StoryTasksTable } from './story-tasks-table'
 
-function StoryPersonas({ detail }: { detail: ItemDetail }) {
-  const { data: nodes = [] } = useNodes()
-  const personas = personasOf(nodes, detail.node, detail.personas)
-  if (personas.length === 0) {
+function StoryLabels({ label, heading, labels }: { label: string; heading: string; labels: PersonaLabel[] }) {
+  if (labels.length === 0) {
     return null
   }
   return (
-    <section className="flex flex-wrap items-center gap-2" aria-label="Personas">
-      <h2 className="text-sm font-semibold">Written for</h2>
-      {personas.map((persona) => (
-        <span key={persona.id} title={persona.id} className="rounded-full border border-border px-2 py-0.5 text-xs">
-          {persona.name}
+    <section className="flex flex-wrap items-center gap-2" aria-label={label}>
+      <h2 className="text-sm font-semibold">{heading}</h2>
+      {labels.map((entry) => (
+        <span key={entry.id} title={entry.id} className="rounded-full border border-border px-2 py-0.5 text-xs">
+          {entry.name}
         </span>
       ))}
     </section>
+  )
+}
+
+function StoryAudience({ detail }: { detail: ItemDetail }) {
+  const { data: nodes = [] } = useNodes()
+  return (
+    <>
+      <StoryLabels label="Roles" heading="Roles" labels={rolesOf(nodes, detail.node, detail.roles)} />
+      <StoryLabels label="Personas" heading="Written for" labels={personasOf(nodes, detail.node, detail.personas)} />
+    </>
   )
 }
 
@@ -58,7 +66,7 @@ function StoryProgress({ detail }: { detail: ItemDetail }) {
   return (
     <section className="space-y-4">
       <StoryEpic detail={detail} />
-      <StoryPersonas detail={detail} />
+      <StoryAudience detail={detail} />
       <div className="space-y-2 rounded-lg border border-border p-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-sm font-semibold">Progress</h2>

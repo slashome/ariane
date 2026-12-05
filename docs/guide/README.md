@@ -12,7 +12,7 @@ The node in the header scopes every screen (`?node=`). Its picker draws the node
 
 ## Home
 
-- [Dashboard](dashboard.md) — the pinned nodes: their progress, quick wins and blockers, and the questions waiting for your answer.
+- [Dashboard](dashboard.md) — the pinned nodes: their progress, quick wins and blockers, and how many questions wait for your answer.
 
 ## Tasks
 
@@ -30,7 +30,7 @@ The node in the header scopes every screen (`?node=`). Its picker draws the node
 
 - [Epics](epics.md) — large pieces of work that group stories.
 - [Stories](stories.md) — what a persona gets, grouping tasks.
-  - [Personas](personas.md) — whom stories are written for, where a node turns them on.
+  - [Roles and personas](roles.md) — the roles, rights and personas stories are written for, where a node turns them on.
 - [Questions](questions.md) — decisions put to someone, with their options.
 - [Reflexions](reflexions.md) — the reasoning behind a choice, open, on trial or settled.
 - [Ressources](ressources.md) — the durable rules and references of a node.

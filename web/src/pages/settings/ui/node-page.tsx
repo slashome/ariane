@@ -1,7 +1,7 @@
 import { Network } from 'lucide-react'
 import { useSearchParams } from 'react-router'
 import { isFeatureOn, NodePicker, useNodes } from '@/entities/node'
-import { PersonasPanel } from '@/features/edit-personas'
+import { RolesPanel } from '@/features/edit-roles'
 import { useItemFilters } from '@/features/filter-items'
 import type { NodeSummary } from '@/shared/api'
 import { searchParamKeys } from '@/shared/config'
@@ -24,8 +24,8 @@ function TabContent({ tab, summary }: { tab: NodeTab; summary: NodeSummary }) {
       return <ReleasesSection node={node} summary={summary} />
     case 'people':
       return <PeopleTab summary={summary} />
-    case 'personas':
-      return <PersonasPanel node={node} />
+    case 'roles':
+      return <RolesPanel node={node} />
     case 'routes':
       return <RoutesTab summary={summary} />
     case 'workflow':
@@ -45,9 +45,9 @@ export function NodeSettingsPage() {
   const node = filters.node
   const { data: nodes, isPending, error } = useNodes()
   const summary = node === null ? undefined : nodes?.find((entry) => entry.path === node)
-  const personasOn = isFeatureOn(summary?.features, 'stories.personas')
-  const shown = nodeTabs.filter((entry) => entry.value !== 'personas' || personasOn)
-  const tab = tabOf(params.get(tabParam), personasOn)
+  const rolesOn = isFeatureOn(summary?.features, 'stories.roles')
+  const shown = nodeTabs.filter((entry) => entry.value !== 'roles' || rolesOn)
+  const tab = tabOf(params.get(tabParam), rolesOn)
 
   const update = (change: (next: URLSearchParams) => void) =>
     setParams(

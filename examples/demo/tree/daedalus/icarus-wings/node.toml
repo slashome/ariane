@@ -6,10 +6,25 @@ Firmware of the wings: wax, feathers and an altitude sensor. Hosted in `daedalus
 """
 
 [features.stories]
+roles = true
 personas = true
+
+[rights."flight:alarm"]
+name = "Silence the altitude alarm"
+
+[roles.pilot]
+name = "Pilot"
+description = "Whoever wears the wings."
+rights = ["flight:alarm"]
 
 [personas."wings:pilot"]
 name = "Pilot"
+role = "pilot"
+description = """
+Flies the wings, eyes on the horizon rather than on a screen.
+
+Wants to **hear** the danger coming: the wax gives no second warning.
+"""
 
 [[release]]
 name = "0.8"

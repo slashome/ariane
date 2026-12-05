@@ -16,13 +16,19 @@
 //! its `node.toml` does not declare marked, so that the owner writes the
 //! `[[release]]` list by hand.
 //!
-//! A `node.toml` has no version. Two changes are ever made to one, each
+//! A `node.toml` has no version. Three changes are ever made to one, each
 //! planned, shown and written like an item file: that of migration 2 → 3
 //! (ADR-0033), where an `[estimates]` table still keyed by `XS` to `XL` has
-//! its keys renamed to the sizes `1` to `8`, hours kept; and, since personas
+//! its keys renamed to the sizes `1` to `8`, hours kept; since personas
 //! became a feature off by default (ADR-0035), `[features.stories]
 //! personas = true` written in a node that declares `[personas]` and inherits
-//! the feature off, so that its personas are still read.
+//! the feature off, so that its personas are still read; and, since a persona
+//! holds a role (ADR-0038), `roles = true` written beside it in a node that
+//! switches personas on while roles are off, so that they still are.
+//!
+//! A persona without a `role` is never given one: the role it acts in is the
+//! owner's decision. Its `node.toml` is reported as needing a human, with the
+//! remedy, and left as it is until the roles are declared.
 
 /// Migration 0 → 1: from the legacy prose headers and pharmakon's French keys to the version-1 header.
 mod v1;
@@ -197,19 +203,32 @@ fn node_file(tree: &Tree, node: &NodePath) -> Result<Option<Entry>> {
     if matches!(outcome, Ok(Some(_))) {
         notes.push("[estimates] keys renamed to the sizes 1 to 8, hours kept".to_owned());
     }
-    if let Ok(renamed) = &outcome
-        && needs_personas(tree, node)
-    {
-        let text = renamed.as_deref().unwrap_or(&before);
-        outcome = match crate::node::settings::with_feature(text, Feature::StoriesPersonas, true) {
-            Ok(after) => Ok(Some(after)),
-            Err(reason) => Err(vec![reason]),
-        };
-        notes.push(
-            "[features.stories] personas = true: the node declares personas, now read only where the feature is on".to_owned(),
-        );
+    let switches = [
+        (
+            needs_personas(tree, node),
+            Feature::StoriesPersonas,
+            "[features.stories] personas = true: the node declares personas, now read only where the feature is on",
+        ),
+        (
+            needs_roles(tree, node),
+            Feature::StoriesRoles,
+            "[features.stories] roles = true: the node switches personas on, which hold roles read only where this feature is on",
+        ),
+    ];
+    for (needed, feature, note) in switches {
+        if let Ok(changed) = &outcome
+            && needed
+        {
+            let text = changed.as_deref().unwrap_or(&before);
+            outcome = match crate::node::settings::with_feature(text, feature, true) {
+                Ok(after) => Ok(Some(after)),
+                Err(reason) => Err(vec![reason]),
+            };
+            notes.push(note.to_owned());
+        }
     }
-    if matches!(outcome, Ok(None)) {
+    let roleless = roleless_personas(tree, node);
+    if matches!(outcome, Ok(None)) && roleless.is_empty() {
         return Ok(None);
     }
     let path = file
@@ -232,9 +251,52 @@ fn node_file(tree: &Tree, node: &NodePath) -> Result<Option<Entry>> {
         before,
     };
     Ok(Some(match outcome {
+        Ok(_) if !roleless.is_empty() => entry.needs_human(roleless),
         Ok(after) => Entry { after, ..entry },
         Err(reasons) => entry.needs_human(reasons),
     }))
+}
+
+/// Whether `node` switches personas on, by its own declaration or by this
+/// migration, while it inherits roles off without declaring them itself,
+/// and no ancestor gets roles from the same migration.
+fn needs_roles(tree: &Tree, node: &NodePath) -> bool {
+    let Some(file) = tree.configs.files.get(node) else {
+        return false;
+    };
+    let switches_personas =
+        file.features.get(Feature::StoriesPersonas) == Some(true) || needs_personas(tree, node);
+    if !switches_personas || file.features.get(Feature::StoriesRoles).is_some() {
+        return false;
+    }
+    if tree.configs.features(node).value(Feature::StoriesRoles) {
+        return false;
+    }
+    !node
+        .ancestors_from_root()
+        .iter()
+        .filter(|ancestor| *ancestor != node)
+        .any(|ancestor| needs_roles(tree, ancestor))
+}
+
+/// Why `node` needs a human: each persona it declares without a `role`,
+/// where personas are read or about to be, with the remedy.
+fn roleless_personas(tree: &Tree, node: &NodePath) -> Vec<String> {
+    let Some(file) = tree.configs.files.get(node) else {
+        return Vec::new();
+    };
+    if !tree.configs.features(node).value(Feature::StoriesPersonas) && !needs_personas(tree, node) {
+        return Vec::new();
+    }
+    file.personas
+        .iter()
+        .filter(|(_, persona)| persona.role.is_none())
+        .map(|(id, _)| {
+            format!(
+                "persona `{id}` holds no role: declare the role it acts in, `[roles.\"<role>\"]` with its `name` (and its `rights` under `[rights]`), in this node.toml or an ancestor's, set `role = \"<role>\"` on `[personas.\"{id}\"]`, name the role in the `roles` of the stories that name the persona, then run `ariane migrate` again"
+            )
+        })
+        .collect()
 }
 
 /// Whether `node` declares personas that would no longer be read: it does
@@ -589,11 +651,11 @@ mod tests {
     #[test]
     fn a_node_declaring_personas_gets_the_feature_once_and_its_descendants_inherit_it() {
         let repo = Repo::new();
-        let cmc = "# team\n[personas.\"cmc:dev\"]\nname = \"Dev\"\n";
+        let cmc = "# team\n[roles.dev]\nname = \"Dev\"\n\n[personas.\"cmc:dev\"]\nname = \"Dev\"\nrole = \"dev\"\n";
         repo.write("cmc/node.toml", cmc)
             .write(
                 "cmc/lib/node.toml",
-                "[personas.\"lib:int\"]\nname = \"Int\"\n",
+                "[personas.\"lib:int\"]\nname = \"Int\"\nrole = \"dev\"\n",
             )
             .write(
                 "cmc/lib/tasks/T001-a.md",
@@ -617,10 +679,11 @@ mod tests {
             .filter(|entry| entry.outcome == Outcome::Migrated)
             .collect();
         assert!(entries[0].notes[0].contains("personas = true"));
+        assert!(entries[0].notes[1].contains("roles = true"));
         let _ = run(&tree, &args(true), None).unwrap();
         assert_eq!(
             std::fs::read_to_string(repo.root().join("tree/cmc/node.toml")).unwrap(),
-            format!("{cmc}\n[features.stories]\npersonas = true\n")
+            format!("{cmc}\n[features.stories]\npersonas = true\nroles = true\n")
         );
         let tree = Tree::load(repo.root()).unwrap();
         assert_eq!(
@@ -635,6 +698,44 @@ mod tests {
                 .unwrap()
                 .iter()
                 .all(|entry| entry.outcome == Outcome::Unchanged)
+        );
+    }
+
+    #[test]
+    fn personas_without_a_role_need_a_human_and_roles_follow_personas_on() {
+        let repo = Repo::new();
+        let dc = "[features.stories]\npersonas = true\n\n[personas.rachel]\nname = \"Rachel\"\n";
+        repo.write("dc/node.toml", dc)
+            .write(
+                "cmc/node.toml",
+                "[features.stories]\npersonas = true\n\n[roles.\"user:rh\"]\nname = \"RH\"\n\n[personas.\"user:rh\"]\nname = \"RH\"\nrole = \"user:rh\"\n",
+            )
+            .write("q/node.toml", "[features.stories]\npersonas = false\n\n[personas.x]\nname = \"X\"\n");
+        let tree = Tree::load(repo.root()).unwrap();
+        let entries = plan(&tree, None).unwrap();
+        let dc_entry = entries
+            .iter()
+            .find(|entry| entry.path == "tree/dc/node.toml")
+            .unwrap();
+        assert_eq!(dc_entry.outcome, Outcome::NeedsHuman);
+        assert!(dc_entry.reasons[0].contains("persona `rachel` holds no role"));
+        assert!(dc_entry.reasons[0].contains("run `ariane migrate` again"));
+        let cmc_entry = entries
+            .iter()
+            .find(|entry| entry.path == "tree/cmc/node.toml")
+            .unwrap();
+        assert_eq!(cmc_entry.outcome, Outcome::Migrated);
+        assert!(entries.iter().all(|entry| entry.path != "tree/q/node.toml"));
+        let code = run(&tree, &args(true), None).unwrap();
+        assert_eq!(code, ExitCode::from(2));
+        assert_eq!(
+            std::fs::read_to_string(repo.root().join("tree/dc/node.toml")).unwrap(),
+            dc
+        );
+        assert!(
+            std::fs::read_to_string(repo.root().join("tree/cmc/node.toml"))
+                .unwrap()
+                .contains("[features.stories]\npersonas = true\nroles = true\n")
         );
     }
 
