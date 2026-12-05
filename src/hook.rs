@@ -185,7 +185,8 @@ fn load_tree(cwd: &Path) -> Option<Tree> {
 }
 
 /// Reads a shell command line the way the hook needs: split at `&&`, `||`,
-/// `;`, `|` and new lines, following `cd <dir>` and `git -C <dir>`. A
+/// `;`, `|` and new lines, following `cd <dir>` and `git -C <dir>` (a leading
+/// `~` or `$HOME` expanded, git's other options skipped). A
 /// command wrapped by a rewriting proxy (`rtk git …`, `rtk proxy gh …`) is
 /// read as the command it wraps.
 /// Quoting is only stripped, never interpreted: the line is a hint, and each
@@ -212,7 +213,7 @@ pub fn read_line(line: &str, cwd: &Path) -> Seen {
         match program.as_str() {
             "cd" => {
                 if let Some(target) = words.get(1) {
-                    dir = dir.join(target);
+                    dir = resolve(&dir, target);
                 }
             }
             "ariane" => {
@@ -229,13 +230,7 @@ pub fn read_line(line: &str, cwd: &Path) -> Seen {
                 seen.pull_request = true;
             }
             "git" => {
-                let (repository, rest) = match words.get(1).map(String::as_str) {
-                    Some("-C") => (
-                        words.get(2).map_or(dir.clone(), |target| dir.join(target)),
-                        &words[3.min(words.len())..],
-                    ),
-                    _ => (dir.clone(), &words[1..]),
-                };
+                let (repository, rest) = git_subcommand(&dir, &words[1..]);
                 if let Some(name) = created_branch(rest) {
                     seen.branches.push((repository, name));
                 }
@@ -244,6 +239,43 @@ pub fn read_line(line: &str, cwd: &Path) -> Seen {
         }
     }
     seen
+}
+
+/// The repository a git command line works in and its subcommand's words,
+/// past git's own options: each `-C <dir>` moves from `dir` as git does,
+/// `-c <name>=<value>` and the other options taking a value are skipped
+/// with it.
+fn git_subcommand<'a>(dir: &Path, words: &'a [String]) -> (PathBuf, &'a [String]) {
+    let mut repository = dir.to_path_buf();
+    let mut index = 0;
+    while let Some(word) = words.get(index) {
+        match word.as_str() {
+            "-C" => {
+                if let Some(target) = words.get(index + 1) {
+                    repository = resolve(&repository, target);
+                }
+                index += 2;
+            }
+            "-c" | "--git-dir" | "--work-tree" | "--namespace" | "--config-env" => index += 2,
+            option if option.starts_with('-') => index += 1,
+            _ => break,
+        }
+    }
+    (repository, &words[index.min(words.len())..])
+}
+
+/// `target` as a directory reached from `dir`, a leading `~`, `$HOME` or
+/// `${HOME}` standing for the home directory as the shell expands it.
+fn resolve(dir: &Path, target: &str) -> PathBuf {
+    let home = std::env::var_os("HOME").filter(|home| !home.is_empty());
+    for mark in ["~", "$HOME", "${HOME}"] {
+        if let (Some(home), Some(rest)) = (&home, target.strip_prefix(mark))
+            && (rest.is_empty() || rest.starts_with('/'))
+        {
+            return Path::new(home).join(rest.trim_start_matches('/'));
+        }
+    }
+    dir.join(target)
 }
 
 /// The branch a git subcommand creates, if it creates one.
@@ -341,12 +373,50 @@ mod tests {
             ["a", "b", "c"]
         );
         assert_eq!(names("git -C ../x worktree add ../y -b d"), ["d"]);
+        assert_eq!(
+            names(
+                "git worktree add -b g ../g; git worktree add -B h ../h origin/main; \
+                 git worktree add --track -b i ../i origin/i; git worktree add -q ../j -B j"
+            ),
+            ["g", "h", "i", "j"]
+        );
+        assert!(names("git worktree add ../k main; git worktree add --detach ../l").is_empty());
+        assert_eq!(
+            names("git -c core.x=y --no-pager worktree add -b m ../m"),
+            ["m"]
+        );
         assert!(names("git switch main; git branch -d old; git checkout x").is_empty());
         assert_eq!(
             names("rtk git switch -c e && rtk proxy git checkout -b f"),
             ["e", "f"]
         );
         assert!(read_line("rtk gh pr create --fill", cwd).pull_request);
+    }
+
+    #[test]
+    fn the_repository_follows_home_and_every_dash_c_of_the_line() {
+        let cwd = Path::new("/w/app");
+        let home = PathBuf::from(std::env::var_os("HOME").unwrap());
+        let repositories = |line: &str| {
+            read_line(line, cwd)
+                .branches
+                .into_iter()
+                .map(|(dir, _)| dir)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            repositories("cd ~/src/app && git worktree add -b a ../a"),
+            [home.join("src/app")]
+        );
+        assert_eq!(
+            repositories("git -C $HOME/src -C app worktree add -b b ../b"),
+            [home.join("src/app")]
+        );
+        assert_eq!(repositories("cd ${HOME} && git switch -c c"), [home]);
+        assert_eq!(
+            repositories("cd ~other && git switch -c d"),
+            [PathBuf::from("/w/app/~other")]
+        );
     }
 
     #[test]
@@ -449,6 +519,41 @@ mod tests {
             "{text}"
         );
         assert!(handle(&event(host.path(), "git status", ""), &state).is_none());
+    }
+
+    #[test]
+    fn a_branch_a_worktree_creates_lands_in_the_focused_item() {
+        let (repo, host) = workspace();
+        let state = repo.root().join("state.json");
+        handle(
+            &event(host.path(), "ariane focus T1", "focus: p#T1"),
+            &state,
+        )
+        .unwrap();
+        let worktree = tempfile::tempdir().unwrap();
+        let command = format!(
+            "git worktree add -b fix/w {}/a 2>&1 | tail -2 && git worktree add {}/b -B fix/x HEAD",
+            worktree.path().display(),
+            worktree.path().display()
+        );
+        for (flag, branch, path) in [("-b", "fix/w", "a"), ("-B", "fix/x", "b")] {
+            let ok = Command::new("git")
+                .arg("-C")
+                .arg(host.path())
+                .args(["worktree", "add", "-q", flag, branch])
+                .arg(worktree.path().join(path))
+                .status()
+                .unwrap()
+                .success();
+            assert!(ok, "{flag} {branch}");
+        }
+        let recorded = handle(&event(host.path(), &command, ""), &state).unwrap();
+        assert!(recorded.contains("acme/app:fix/w"), "{recorded}");
+        let text = std::fs::read_to_string(repo.root().join("tree/p/tasks/T1-a.md")).unwrap();
+        assert!(
+            text.contains("branches:\n- acme/app:fix/w\n- acme/app:fix/x\n"),
+            "{text}"
+        );
     }
 
     #[test]

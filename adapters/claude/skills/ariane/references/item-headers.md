@@ -2,7 +2,7 @@
 
 Read this before creating or editing any item's YAML front-matter. For the base shape and the worked example, see the "Item headers" section of `SKILL.md`.
 
-- `id`: `T` task, `E` epic, `S` story, `Q` question, `R` reflexion, `D` ressource, numbered after the highest id of that prefix in the node; unique within the node; referenced across nodes as `acme/web#T009`.
+- `id`: `T` task, `E` epic, `S` story, `Q` question, `R` reflexion, `D` ressource, numbered after the highest id of that prefix in the node and padded like the node's ids (`T045` after `T044`, `Q14` after `Q13`, three digits in a node without ids); unique within the node; referenced across nodes as `acme/web#T009`.
 - `parent`: a task names its story, a story its epic; an epic has none, and only a story or a question may point to an epic. A question may name a story or an epic; nothing names a question as its parent.
 - File name: the id, a `-` and a slug of the title — `T009-login-form.md`. Never rename by hand: after a new id (promotion), `ariane fix --apply` renames the file and rewrites the links to it.
 - `status`: an id of the node's workflow (its `node.toml`, inherited from ancestors, else the default `backlog`, `todo`, `in_progress`, `blocked`, `done`, `dropped`). Reflexions use `open`, `trial` or `settled`; questions `open`, `answered` or `dropped`; ressources have no status.

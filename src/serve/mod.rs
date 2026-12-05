@@ -1531,8 +1531,12 @@ mod tests {
             std::fs::read_to_string(repo.root().join("tree/p/questions/Q001-which-id.md")).unwrap();
         assert!(question.contains("status: answered\n"));
         assert!(question.contains("## Réponse\n\nSortable in time.\n"));
-        assert!(question.contains("outcome:\n- T3\n"), "{question}");
-        assert!(repo.root().join("tree/p/tasks/T3-implement-it.md").exists());
+        assert!(question.contains("outcome:\n- T003\n"), "{question}");
+        assert!(
+            repo.root()
+                .join("tree/p/tasks/T003-implement-it.md")
+                .exists()
+        );
 
         let (status, body) = send(
             &repo,

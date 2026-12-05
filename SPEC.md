@@ -91,7 +91,7 @@ The body of the item MUST NOT restate in prose a fact the header carries.
 - Inside the same node, an item is referenced by its bare id: `T022`.
 - Across nodes, an item is referenced as `<node>#<id>`: `slashome/pharmakon#T022`.
 - A file name MUST begin with the item's id followed by `-` and a slug: `T022-tirage-du-temperament.md`.
-- An id SHOULD start with the prefix of its kind followed by a number: `T` for tasks, `E` for epics, `S` for stories, `Q` for questions, `R` for reflexions, `D` for ressources (`T038`, `E002`, `S004`, `Q003`, `R012`, `D002`). `ariane migrate` allocates ids this way, per node and per prefix.
+- An id SHOULD start with the prefix of its kind followed by a number: `T` for tasks, `E` for epics, `S` for stories, `Q` for questions, `R` for reflexions, `D` for ressources (`T038`, `E002`, `S004`, `Q003`, `R012`, `D002`). A new id takes the number after the highest of its prefix in the node, archives included, written in the node's style: padded with zeros to the widest padded id of that prefix (`T045` after `T044`), unpadded where none of them is (`Q14` after `Q13`), in the style of the node's other ids for the first id of its prefix, and with three digits in a node without ids. `ariane ask` and `ariane answer` allocate ids this way; `ariane migrate` allocates them per node and per prefix with three digits.
 
 ### 1.5 `node.toml`
 
