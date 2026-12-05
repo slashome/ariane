@@ -265,7 +265,7 @@ export function RolesPanel({ node }: { node: string | null }) {
     const roleColumns: Column<RoleRow>[] = [
       { id: 'rights', header: 'Rights', cell: (row) => <Chips labels={labelsOf(current.rights, row.rights)} /> },
       { id: 'personas', header: 'Personas', cell: (row) => <Chips labels={row.personas} /> },
-      { id: 'stories', header: 'Stories', sortValue: (row) => row.used_by.length || null, cell: (row) => <ItemReferences references={row.used_by} /> },
+      { id: 'stories', header: 'Stories', sortValue: (row) => row.used_by.length || null, cell: (row) => <ItemReferences references={row.used_by} relativeTo={path} /> },
     ]
     const personaColumns: Column<PersonaRow>[] = [
       {
@@ -274,7 +274,7 @@ export function RolesPanel({ node }: { node: string | null }) {
         sortValue: (row) => row.role,
         cell: (row) => (row.role === null ? <span className="text-xs text-red-600">no role</span> : <Chips labels={labelsOf(current.roles, [row.role])} />),
       },
-      { id: 'stories', header: 'Stories', sortValue: (row) => row.used_by.length || null, cell: (row) => <ItemReferences references={row.used_by} /> },
+      { id: 'stories', header: 'Stories', sortValue: (row) => row.used_by.length || null, cell: (row) => <ItemReferences references={row.used_by} relativeTo={path} /> },
     ]
     const rightColumns: Column<RightRow>[] = [{ id: 'roles', header: 'Roles', cell: (row) => <Chips labels={row.roles} /> }]
     const add = (kind: VocabularyKind) => (adding ? () => setEditing({ kind, node: path, entry: null }) : undefined)

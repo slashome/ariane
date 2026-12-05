@@ -69,23 +69,28 @@ function posted(fetch: ReturnType<typeof vi.fn>, url: string): unknown[] {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('RolesPage', () => {
-  it('lists the roles, personas and rights of every node where roles are on', async () => {
+  it('lists the roles, personas and rights of every node where roles are on, with the stories relative to that node', async () => {
     renderPage('/stories/roles')
     expect(await screen.findByRole('heading', { name: 'Roles and personas' })).toBeInTheDocument()
     const rolesTable = await screen.findByRole('table', { name: 'Roles of hermes' })
     expect(within(rolesTable).getByText('Exporter')).toBeInTheDocument()
     expect(within(rolesTable).getByText('user:rh')).toBeInTheDocument()
+    expect(within(rolesTable).getByText('lib#S1')).toBeInTheDocument()
+    expect(await within(rolesTable).findByTitle('Exporter les résultats · hermes/lib#S1')).toBeInTheDocument()
     const personasTable = screen.getByRole('table', { name: 'Personas of hermes' })
     expect(within(personasTable).getByText('Responsable RH')).toBeInTheDocument()
     expect(within(personasTable).getByText('RH')).toBeInTheDocument()
     expect(within(personasTable).getByText('exports').tagName).toBe('STRONG')
+    expect(within(personasTable).getByText('lib#S1')).toBeInTheDocument()
+    expect(await within(personasTable).findByTitle('Exporter les résultats · hermes/lib#S1')).toBeInTheDocument()
     expect(within(screen.getByRole('table', { name: 'Rights of hermes' })).getByText('Administrer')).toBeInTheDocument()
     expect(screen.queryByText('site')).toBeNull()
   })
 
-  it('adds a persona holding a role to the chosen node', async () => {
+  it('adds a persona holding a role to the chosen node, the stories shown relative to it', async () => {
     const fetch = renderPage('/stories/roles?node=hermes/lib')
     expect(await screen.findByTestId('persona-origin-user:rh')).toHaveTextContent('from hermes')
+    expect(within(screen.getByRole('table', { name: 'Personas of hermes/lib' })).getByText('#S1')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /Add a persona/ }))
     await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'penelope')
     await userEvent.type(screen.getByRole('textbox', { name: /^Id/ }), 'penelope')
