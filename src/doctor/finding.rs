@@ -144,14 +144,14 @@ pub enum Check {
     /// A `personas` id declared under no `[personas]` of the node.
     UnknownPersona,
     /// A `roles` id of a story, or the `role` of a persona, declared under no
-    /// `[roles]` of the node (ADR-0037).
+    /// `[roles]` of the node (ADR-0038).
     UnknownRole,
-    /// A right of a role declared under no `[rights]` of the node (ADR-0037).
+    /// A right of a role declared under no `[rights]` of the node (ADR-0038).
     UnknownRight,
-    /// A persona without a `role` (ADR-0037).
+    /// A persona without a `role` (ADR-0038).
     PersonaWithoutRole,
     /// A story naming a persona whose role is missing from its `roles`
-    /// (ADR-0037).
+    /// (ADR-0038).
     PersonaRoleNotNamed,
     /// An item, outside `archives/`, of a kind whose feature is off in its
     /// node (ADR-0035).

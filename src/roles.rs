@@ -1,5 +1,5 @@
 //! The directory of the roles a story is written for (`[roles."<id>"]` of
-//! `node.toml`, ADR-0037), as the interface edits it.
+//! `node.toml`, ADR-0038), as the interface edits it.
 //!
 //! A role is an actor holding a set of rights ([`crate::rights`]). Roles are
 //! declared on a node and inherited by its sub-nodes. This module lists them

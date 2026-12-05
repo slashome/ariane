@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { makeItem, type Schema } from '@/shared/api'
+import { makeItem, makeQuestion, type Schema } from '@/shared/api'
 import { routeTree } from './router'
 
 const schema: Schema = {
@@ -33,6 +33,8 @@ const items = [
 ]
 
 let proxy: unknown = {}
+let questions: unknown = []
+let me: unknown = {}
 let nodes: unknown = [{ path: 'p', items: 5, workflow: [], tracker: null }]
 
 const allOn = { epics: true, stories: true, 'stories.roles': false, 'stories.personas': false, questions: true, reflexions: true, ressources: true }
@@ -51,7 +53,8 @@ function answer(url: string): unknown {
   if (url.startsWith('/api/nodes')) return nodes
   if (url.startsWith('/api/items')) return items
   if (url.startsWith('/api/doctor')) return []
-  if (url.startsWith('/api/questions')) return []
+  if (url.startsWith('/api/questions')) return questions
+  if (url.startsWith('/api/me')) return me
   if (url.startsWith('/api/dashboard')) return { pinned: ['p'] }
   if (url.startsWith('/api/proxy')) return proxy
   if (url.startsWith('/api/repo')) return { root: '/r', branch: 'main', ahead: 0, uncommitted: [{ code: 'M', path: 'tree/p/tasks/T1.md' }] }
@@ -75,6 +78,8 @@ function renderAt(url: string) {
 
 afterEach(() => {
   proxy = {}
+  questions = []
+  me = {}
   nodes = [{ path: 'p', items: 5, workflow: [], tracker: null }]
   vi.unstubAllGlobals()
   localStorage.clear()
@@ -193,3 +198,45 @@ describe('the navigation', () => {
     expect(await screen.findByRole('heading', { name: 'Proxy', level: 1 })).toBeInTheDocument()
   })
 })
+
+describe('the questions on the dashboard', () => {
+  beforeEach(() => {
+    me = { owner: 'slashome' }
+    nodes = [
+      { path: 'p', items: 5, workflow: [], features: allOn },
+      { path: 'p/sub', items: 0, workflow: [], features: allOn },
+      { path: 'r', items: 0, workflow: [], features: allOn },
+    ]
+    questions = [
+      makeQuestion({ id: 'Q1', node: 'p', title: 'Which floor?', blocks: ['p#T2'] }),
+      makeQuestion({ id: 'Q2', node: 'p/sub', title: 'Which door?' }),
+      makeQuestion({ id: 'Q3', node: 'r', title: 'Which road?' }),
+      makeQuestion({ id: 'Q4', node: 'p', title: 'Which colour?', asked_to: ['keyvan'] }),
+    ]
+  })
+
+  it('sums them up in a banner and badges each pinned node, the badge opening its questions with the sub-nodes', async () => {
+    const router = renderAt('/')
+    const banner = await screen.findByRole('link', { name: /3 questions waiting for you/ })
+    expect(banner).toHaveAttribute('href', '/questions?status=open&mine=1')
+    expect(banner).toHaveTextContent('1 blocking')
+    expect(banner).toHaveTextContent('1 outside pinned nodes')
+    const badge = await screen.findByRole('link', { name: '2 questions waiting for you, 1 blocking' })
+    await userEvent.click(badge)
+    await waitFor(() => expect(router.state.location.pathname).toBe('/questions'))
+    expect(await screen.findByText('Which floor?')).toBeInTheDocument()
+    expect(screen.getByText('Which door?')).toBeInTheDocument()
+    expect(screen.queryByText('Which road?')).toBeNull()
+    expect(screen.queryByText('Which colour?')).toBeNull()
+  })
+
+  it('badges no node that switches questions off, and counts its questions outside', async () => {
+    nodes = [{ path: 'p', items: 5, workflow: [], features: { ...allOn, questions: false } }]
+    renderAt('/')
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: /3 questions waiting for you/ })).toHaveTextContent('3 outside pinned nodes'),
+    )
+    expect(screen.getAllByRole('link', { name: /waiting for you/ })).toHaveLength(1)
+  })
+})
+

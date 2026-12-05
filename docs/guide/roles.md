@@ -122,7 +122,7 @@ ariane show --repo examples/demo hermes/express#S003
 - [Node settings](node-settings.md) — the features of a node, and the same editor in its Roles tab.
 - [Health](health.md) — an undeclared role, right or persona, a persona without a role, a persona whose role a story does not name are errors; `roles` or `personas` where their feature is off, and tables never read, are warnings.
 - [`SPEC.md` §1.3](../../SPEC.md#13-core-keys) (`roles`, `personas`) and [§1.5](../../SPEC.md#15-nodetoml) (`[rights]`, `[roles]`, `[personas]`, `[features]`).
-- [ADR-0037](../adr/0037-give-stories-roles-and-rights-beside-personas.md) — roles and rights beside personas, and why they are two notions.
+- [ADR-0038](../adr/0038-give-stories-roles-and-rights-beside-personas.md) — roles and rights beside personas, and why they are two notions.
 - [ADR-0018](../adr/0018-name-the-personas-a-story-is-written-for.md) — personas, and why they are declared per node.
 - [ADR-0035](../adr/0035-switch-features-on-per-node.md) — why roles and personas are off unless a node turns them on.
 - [ADR-0036](../adr/0036-gather-node-settings-in-a-settings-section.md) — why this editor lives under Stories and in Settings › Node.

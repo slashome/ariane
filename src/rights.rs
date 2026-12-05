@@ -1,5 +1,5 @@
 //! The directory of the rights roles hold (`[rights."<id>"]` of
-//! `node.toml`, ADR-0037), as the interface edits it.
+//! `node.toml`, ADR-0038), as the interface edits it.
 //!
 //! Rights are a vocabulary declared on a node and inherited by its
 //! sub-nodes; only roles name them ([`crate::roles`]), never a story. This

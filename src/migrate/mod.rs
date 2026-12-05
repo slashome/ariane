@@ -23,7 +23,7 @@
 //! became a feature off by default (ADR-0035), `[features.stories]
 //! personas = true` written in a node that declares `[personas]` and inherits
 //! the feature off, so that its personas are still read; and, since a persona
-//! holds a role (ADR-0037), `roles = true` written beside it in a node that
+//! holds a role (ADR-0038), `roles = true` written beside it in a node that
 //! switches personas on while roles are off, so that they still are.
 //!
 //! A persona without a `role` is never given one: the role it acts in is the

@@ -64,4 +64,4 @@ ariane show --repo examples/demo hermes/express#S003
 - [Kanban](kanban.md), [List](task-list.md) — the tasks a story groups, worked one by one.
 - [Gantt](gantt.md) — stories on a timeline, grouped by release then epic.
 - [`SPEC.md` §1.3](../../SPEC.md#13-core-keys) (`roles`, `personas`, `parent`).
-- [ADR-0018](../adr/0018-name-the-personas-a-story-is-written-for.md), [ADR-0019](../adr/0019-group-stories-into-epics.md), [ADR-0035](../adr/0035-switch-features-on-per-node.md), [ADR-0037](../adr/0037-give-stories-roles-and-rights-beside-personas.md).
+- [ADR-0018](../adr/0018-name-the-personas-a-story-is-written-for.md), [ADR-0019](../adr/0019-group-stories-into-epics.md), [ADR-0035](../adr/0035-switch-features-on-per-node.md), [ADR-0038](../adr/0038-give-stories-roles-and-rights-beside-personas.md).

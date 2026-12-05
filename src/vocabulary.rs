@@ -1,5 +1,5 @@
 //! What the directories of rights, roles and personas share (ADR-0018,
-//! ADR-0037): the form of their ids, the node that declares an id, and the
+//! ADR-0038): the form of their ids, the node that declares an id, and the
 //! edits of their tables in `node.toml`, made in place, comments and order
 //! kept.
 //!

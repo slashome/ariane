@@ -12,7 +12,7 @@ The node in the header scopes every screen (`?node=`). Its picker draws the node
 
 ## Home
 
-- [Dashboard](dashboard.md) — the pinned nodes: their progress, quick wins and blockers, and the questions waiting for your answer.
+- [Dashboard](dashboard.md) — the pinned nodes: their progress, quick wins and blockers, and how many questions wait for your answer.
 
 ## Tasks
 

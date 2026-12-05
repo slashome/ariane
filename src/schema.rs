@@ -860,7 +860,7 @@ fn features_declaration() -> Json {
 }
 
 /// The declaration of a `[rights]`, `[roles]` or `[personas]` table as JSON
-/// (ADR-0018, ADR-0037): the form of its ids, its keys (`name`,
+/// (ADR-0018, ADR-0038): the form of its ids, its keys (`name`,
 /// `description`, then `extra`), the feature that has it read, and its
 /// key-by-key inheritance.
 fn vocabulary_declaration(table: &str, feature: Feature, extra: &[Json], doc: &str) -> Json {

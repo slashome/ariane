@@ -1,4 +1,4 @@
-# ADR-0037 — Give stories roles and rights beside personas
+# ADR-0038 — Give stories roles and rights beside personas
 
 - **Status:** Accepted
 - **Date:** 2026-12-05
