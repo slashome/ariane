@@ -7,7 +7,10 @@ EXTRA_PATH = $(wildcard /opt/homebrew/opt/node@26/bin $(HOME)/.rustup/toolchains
 export PATH := $(subst $() ,:,$(strip $(EXTRA_PATH) $(PATH)))
 SHELL := env PATH=$(PATH) /bin/bash
 
-VERSION ?=
+ifeq (release,$(firstword $(MAKECMDGOALS)))
+RELEASE_VERSION := $(wordlist 2,$(words $(MAKECMDGOALS)),$(MAKECMDGOALS))
+$(eval $(RELEASE_VERSION):;@:)
+endif
 
 help: ## Show this help
 	@for file in $(FILE_LIST) ; do \
@@ -83,7 +86,7 @@ release-plan: ## Show what the next release would build and publish
 release-generate: ## Regenerate .github/workflows/release.yml after a change to dist-workspace.toml
 	dist generate
 
-release: ## Move the release of VERSION one step further, asking before each step; run it again until it is published (make release VERSION=0.2.0)
-	@./scripts/release.sh "$(VERSION)"
+release: ## Move the release of a version one step further, asking before each step; run it again until it is published (make release 0.2.0)
+	@./scripts/release.sh $(RELEASE_VERSION)
 
 .PHONY: help web-install web-build build install uninstall check check-rust check-web check-no-comments-outside-exceptions check-shipped-skill check-rust-doc-headers check-adr-index check-skills skills-baseline release-plan release-generate release
