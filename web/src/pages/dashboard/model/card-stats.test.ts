@@ -18,6 +18,7 @@ function item(overrides: Partial<Item>): Item {
     closed: null,
     reference: null,
     type: null,
+    roles: [],
     personas: [],
     release: null,
     effective_release: null,

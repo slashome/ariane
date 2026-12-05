@@ -115,7 +115,7 @@ export function PeoplePage() {
     const next = new URLSearchParams(search)
     next.delete('tab')
     const rest = next.toString()
-    return <Navigate to={{ pathname: routes.personas, search: rest === '' ? '' : `?${rest}` }} replace />
+    return <Navigate to={{ pathname: routes.roles, search: rest === '' ? '' : `?${rest}` }} replace />
   }
 
   return (

@@ -4,7 +4,8 @@
 //!
 //! [`report`] gives a node's description, the value of each feature with the
 //! node it comes from, and where the rest of what it inherits comes from: its
-//! workflow, release list, tracker, estimates, people and personas. [`change`]
+//! workflow, release list, tracker, estimates, people, rights, roles and
+//! personas. [`change`]
 //! writes the description and features of the node's own `node.toml` through
 //! [`crate::node::edit`], comments, order and the other tables kept; a feature
 //! set to `None` is removed, so that it is inherited again.
@@ -18,7 +19,7 @@ use serde_json::{Value, json};
 use toml_edit::{DocumentMut, Item as TomlItem, Table, Value as TomlValue};
 
 use super::features::{Feature, Features, origin};
-use super::{FILE as NODE_FILE, set_value};
+use super::{FILE as NODE_FILE, set_text, set_value};
 use crate::cli::{NodeArgs, NodeCommand};
 use crate::estimate::declare::{Sources as EstimateSources, sources as estimate_sources};
 use crate::tree::{NodePath, Tree};
@@ -43,6 +44,10 @@ pub struct Report {
     pub estimates_from: EstimateSources,
     /// The node each person comes from, by handle.
     pub people_from: BTreeMap<String, NodePath>,
+    /// The node each right comes from, by id; empty where roles are off.
+    pub rights_from: BTreeMap<String, NodePath>,
+    /// The node each role comes from, by id; empty where roles are off.
+    pub roles_from: BTreeMap<String, NodePath>,
     /// The node each persona comes from, by id; empty where personas are off.
     pub personas_from: BTreeMap<String, NodePath>,
 }
@@ -62,6 +67,8 @@ impl Report {
                 "tracker_from": self.tracker_from,
                 "estimates_from": self.estimates_from,
                 "people_from": self.people_from,
+                "rights_from": self.rights_from,
+                "roles_from": self.roles_from,
                 "personas_from": self.personas_from,
             },
         })
@@ -80,6 +87,8 @@ pub fn report(tree: &Tree, node: &NodePath) -> Report {
         tracker_from: effective.tracker_from,
         estimates_from: estimate_sources(&tree.configs, node),
         people_from: effective.people_from,
+        rights_from: effective.rights_from,
+        roles_from: effective.roles_from,
         personas_from: effective.personas_from,
     }
 }
@@ -175,28 +184,9 @@ pub fn with_feature(text: &str, feature: Feature, value: bool) -> Result<String,
     Ok(document.to_string())
 }
 
-/// Sets the top-level `description`, written between `"""` when it spans
-/// several lines; an empty or absent one removes the key.
+/// Sets the top-level `description`; an empty or absent one removes the key.
 fn write_description(document: &mut DocumentMut, description: Option<&str>) {
-    let text = description.map(str::trim).unwrap_or_default();
-    if text.is_empty() {
-        document.remove("description");
-        return;
-    }
-    let value = if text.contains('\n') {
-        multiline(text)
-    } else {
-        TomlValue::from(text)
-    };
-    set_value(document.as_table_mut(), "description", value);
-}
-
-/// `text` as a multi-line basic string, `"""` on lines of their own.
-fn multiline(text: &str) -> TomlValue {
-    let escaped = text.replace('\\', "\\\\").replace("\"\"\"", "\"\"\\\"");
-    format!("\"\"\"\n{escaped}\n\"\"\"")
-        .parse::<TomlValue>()
-        .unwrap_or_else(|_| TomlValue::from(format!("{text}\n")))
+    set_text(document.as_table_mut(), "description", description);
 }
 
 /// The `[features]` table of `document`, created implicit when absent.
@@ -221,7 +211,9 @@ fn write_feature(
 ) -> Result<(), String> {
     let table = features_table(document)?;
     match feature {
-        Feature::Stories | Feature::StoriesPersonas => write_stories(table, feature, value)?,
+        Feature::Stories | Feature::StoriesRoles | Feature::StoriesPersonas => {
+            write_stories(table, feature, value)?;
+        }
         _ => match value {
             Some(value) => set_value(table, feature.id(), TomlValue::from(value)),
             None => {
@@ -235,19 +227,16 @@ fn write_feature(
     Ok(())
 }
 
-/// Sets or removes `stories` or `stories.personas`: `stories` stays a
-/// boolean while it is alone, and becomes a `[features.stories]` table, its
-/// value moved to `enabled`, once `personas` is set beside it.
+/// Sets or removes `stories`, `stories.roles` or `stories.personas`:
+/// `stories` stays a boolean while it is alone, and becomes a
+/// `[features.stories]` table, its value moved to `enabled`, once `roles` or
+/// `personas` is set beside it.
 fn write_stories(
     features: &mut Table,
     feature: Feature,
     value: Option<bool>,
 ) -> Result<(), String> {
-    let key = if feature == Feature::Stories {
-        "enabled"
-    } else {
-        "personas"
-    };
+    let key = feature.stories_key().unwrap_or("enabled");
     if let Some(enabled) = features.get("stories").and_then(TomlItem::as_bool) {
         if feature == Feature::Stories {
             match value {
@@ -263,7 +252,7 @@ fn write_stories(
         };
         let mut table = Table::new();
         table.insert("enabled", toml_edit::value(enabled));
-        table.insert("personas", toml_edit::value(value));
+        table.insert(key, toml_edit::value(value));
         features.insert("stories", TomlItem::Table(table));
         return Ok(());
     }
@@ -275,7 +264,7 @@ fn write_stories(
             features.insert("stories", toml_edit::value(value));
         } else {
             let mut table = Table::new();
-            table.insert("personas", toml_edit::value(value));
+            table.insert(key, toml_edit::value(value));
             features.insert("stories", TomlItem::Table(table));
         }
         return Ok(());
@@ -397,7 +386,11 @@ fn describe(report: &Report) -> String {
         };
         let mut origin = origin(node, report.features.source(feature));
         if report.features.value(feature) && !report.features.is_on(feature) {
-            origin.push_str(", but stories are off");
+            let off = match report.features.deciding_off(feature) {
+                Feature::Stories => "stories are off".to_owned(),
+                other => format!("{} is off", other.id()),
+            };
+            origin.push_str(&format!(", but {off}"));
         }
         text.push_str(&format!("    {:<17} {value:<4} {origin}\n", feature.id()));
     }
@@ -421,6 +414,18 @@ fn describe(report: &Report) -> String {
         "people",
         count_by_origin(node, report.people_from.values())
     ));
+    if report.features.is_on(Feature::StoriesRoles) {
+        text.push_str(&format!(
+            "    {:<17} {}\n",
+            "rights",
+            count_by_origin(node, report.rights_from.values())
+        ));
+        text.push_str(&format!(
+            "    {:<17} {}\n",
+            "roles",
+            count_by_origin(node, report.roles_from.values())
+        ));
+    }
     if report.features.is_on(Feature::StoriesPersonas) {
         text.push_str(&format!(
             "    {:<17} {}\n",
@@ -513,13 +518,18 @@ mod tests {
     #[test]
     fn a_child_gets_its_own_key_and_inherits_the_others() {
         let (repo, tree) = sample();
-        set(&tree, "p/c", &["stories.personas=on", "reflexions=off"]).unwrap();
+        set(
+            &tree,
+            "p/c",
+            &["stories.roles=on", "stories.personas=on", "reflexions=off"],
+        )
+        .unwrap();
         let written = read(&repo, "p/c");
         let parsed: crate::node::NodeFile = toml::from_str(&written).unwrap();
         assert_eq!(parsed.features.get(Feature::StoriesPersonas), Some(true));
         assert_eq!(parsed.features.get(Feature::Reflexions), Some(false));
         assert!(
-            written.contains("[features.stories]\npersonas = true\n"),
+            written.contains("[features.stories]\nroles = true\npersonas = true\n"),
             "{written}"
         );
         let tree = Tree::load(repo.root()).unwrap();

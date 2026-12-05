@@ -1,3 +1,4 @@
+import { isFeatureOn } from '@/entities/node'
 import type { NodeSummary } from '@/shared/api'
 import { displayNode } from '@/shared/lib'
 
@@ -42,7 +43,11 @@ export function inheritedSummary(summary: NodeSummary): InheritedRow[] {
     { label: 'Tracker', value: origin(node, summary.tracker_from, 'none') },
     { label: 'People', value: counted(node, summary.people_from) },
   ]
-  if (summary.features?.stories && summary.features['stories.personas']) {
+  if (summary.features !== undefined && isFeatureOn(summary.features, 'stories.roles')) {
+    rows.push({ label: 'Rights', value: counted(node, summary.rights_from) })
+    rows.push({ label: 'Roles', value: counted(node, summary.roles_from) })
+  }
+  if (summary.features !== undefined && isFeatureOn(summary.features, 'stories.personas')) {
     rows.push({ label: 'Personas', value: counted(node, summary.personas_from) })
   }
   return rows

@@ -4,9 +4,11 @@
 //! Five features are switched by a boolean, each on by default: `epics`,
 //! `stories`, `questions`, `reflexions` and `ressources`. Tasks are always
 //! there. The `stories` feature may instead be a `[features.stories]` table,
-//! whose `enabled` switches stories and whose `personas` switches the
-//! sub-feature `stories.personas`, off by default. Each key is inherited on
-//! its own: the nearest node, itself or an ancestor, that declares it wins.
+//! whose `enabled` switches stories, whose `roles` switches the sub-feature
+//! `stories.roles` (the roles and rights stories name, ADR-0038), and whose
+//! `personas` switches `stories.personas`, a sub-feature of `stories.roles`;
+//! both are off by default. Each key is inherited on its own: the nearest
+//! node, itself or an ancestor, that declares it wins.
 
 use serde::de::Error as _;
 use serde::ser::SerializeMap;
@@ -22,7 +24,10 @@ pub enum Feature {
     Epics,
     /// Stories, items of `stories/`.
     Stories,
-    /// The personas stories are written for, a sub-feature of stories.
+    /// The roles stories are written for, with their rights, a sub-feature
+    /// of stories.
+    StoriesRoles,
+    /// The personas stories are written for, a sub-feature of the roles.
     StoriesPersonas,
     /// Questions, items of `questions/`.
     Questions,
@@ -34,9 +39,10 @@ pub enum Feature {
 
 impl Feature {
     /// Every feature, in the order the schema and the interface list them.
-    pub const ALL: [Feature; 6] = [
+    pub const ALL: [Feature; 7] = [
         Feature::Epics,
         Feature::Stories,
+        Feature::StoriesRoles,
         Feature::StoriesPersonas,
         Feature::Questions,
         Feature::Reflexions,
@@ -49,6 +55,7 @@ impl Feature {
         match self {
             Feature::Epics => "epics",
             Feature::Stories => "stories",
+            Feature::StoriesRoles => "stories.roles",
             Feature::StoriesPersonas => "stories.personas",
             Feature::Questions => "questions",
             Feature::Reflexions => "reflexions",
@@ -64,15 +71,28 @@ impl Feature {
     }
 
     /// The value a node gets when no node above it declares the key: every
-    /// feature is on, the personas of stories are off.
+    /// feature is on, the roles and personas of stories are off.
     pub fn default_value(self) -> bool {
-        self != Feature::StoriesPersonas
+        !matches!(self, Feature::StoriesRoles | Feature::StoriesPersonas)
     }
 
-    /// The feature a sub-feature belongs to, `stories` for `stories.personas`.
+    /// The feature a sub-feature belongs to: `stories` for `stories.roles`,
+    /// `stories.roles` for `stories.personas`.
     pub fn parent(self) -> Option<Feature> {
         match self {
-            Feature::StoriesPersonas => Some(Feature::Stories),
+            Feature::StoriesRoles => Some(Feature::Stories),
+            Feature::StoriesPersonas => Some(Feature::StoriesRoles),
+            _ => None,
+        }
+    }
+
+    /// The key of the feature in a `[features.stories]` table, for `stories`
+    /// and its sub-features.
+    pub fn stories_key(self) -> Option<&'static str> {
+        match self {
+            Feature::Stories => Some("enabled"),
+            Feature::StoriesRoles => Some("roles"),
+            Feature::StoriesPersonas => Some("personas"),
             _ => None,
         }
     }
@@ -97,8 +117,11 @@ impl Feature {
             Feature::Stories => {
                 "Stories: the items of `stories/` and their pages; written `stories = <bool>`, or `enabled` in a `[features.stories]` table."
             }
+            Feature::StoriesRoles => {
+                "The roles stories are written for, with their rights: `[roles]` and `[rights]` are read, and `roles` of a story checked, only where it is on, and stories are on too."
+            }
             Feature::StoriesPersonas => {
-                "The personas stories are written for: `[personas]` is read, and `personas` of a story checked, only where it is on, and stories are on too."
+                "The personas stories are written for, each holding a role: `[personas]` is read, and `personas` of a story checked, only where it is on, and `stories.roles` is on too."
             }
             Feature::Questions => "Questions: the items of `questions/` and their pages.",
             Feature::Reflexions => "Reflexions: the items of `reflexions/` and their pages.",
@@ -114,6 +137,8 @@ impl Feature {
 pub struct StoriesDeclaration {
     /// Whether stories are on.
     pub enabled: Option<bool>,
+    /// Whether the roles and rights of stories are on.
+    pub roles: Option<bool>,
     /// Whether the personas of stories are on.
     pub personas: Option<bool>,
 }
@@ -124,7 +149,7 @@ pub struct StoriesDeclaration {
 pub struct Declaration {
     /// Whether epics are on.
     pub epics: Option<bool>,
-    /// Whether stories, and their personas, are on.
+    /// Whether stories, and their roles and personas, are on.
     #[serde(default, deserialize_with = "stories")]
     pub stories: StoriesDeclaration,
     /// Whether questions are on.
@@ -140,6 +165,7 @@ fn stories<'de, D: Deserializer<'de>>(deserializer: D) -> Result<StoriesDeclarat
     match toml::Value::deserialize(deserializer)? {
         toml::Value::Boolean(enabled) => Ok(StoriesDeclaration {
             enabled: Some(enabled),
+            roles: None,
             personas: None,
         }),
         table @ toml::Value::Table(_) => table.try_into().map_err(D::Error::custom),
@@ -155,6 +181,7 @@ impl Declaration {
         match feature {
             Feature::Epics => self.epics,
             Feature::Stories => self.stories.enabled,
+            Feature::StoriesRoles => self.stories.roles,
             Feature::StoriesPersonas => self.stories.personas,
             Feature::Questions => self.questions,
             Feature::Reflexions => self.reflexions,
@@ -168,9 +195,9 @@ impl Declaration {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Features {
     /// The value of each feature, in the order of [`Feature::ALL`].
-    values: [bool; 6],
+    values: [bool; 7],
     /// The node each value comes from, in the same order.
-    sources: [Option<NodePath>; 6],
+    sources: [Option<NodePath>; 7],
 }
 
 impl Default for Features {
@@ -216,6 +243,20 @@ impl Features {
     /// to for a sub-feature.
     pub fn is_on(&self, feature: Feature) -> bool {
         self.value(feature) && feature.parent().is_none_or(|parent| self.is_on(parent))
+    }
+
+    /// The outermost feature, `feature` itself or one it belongs to, whose
+    /// value is off: the one that decides that `feature` is off.
+    pub fn deciding_off(&self, feature: Feature) -> Feature {
+        let mut deciding = feature;
+        let mut current = Some(feature);
+        while let Some(candidate) = current {
+            if !self.value(candidate) {
+                deciding = candidate;
+            }
+            current = candidate.parent();
+        }
+        deciding
     }
 
     /// The values as JSON gives them, keyed by [`Feature::id`].
@@ -277,12 +318,12 @@ mod tests {
     use crate::tree::fixture::Repo;
 
     #[test]
-    fn every_feature_is_on_by_default_but_the_personas_of_stories() {
+    fn every_feature_is_on_by_default_but_the_roles_and_personas_of_stories() {
         let features = Features::default();
         for feature in Feature::ALL {
             assert_eq!(
                 features.is_on(feature),
-                feature != Feature::StoriesPersonas,
+                !matches!(feature, Feature::StoriesRoles | Feature::StoriesPersonas),
                 "{}",
                 feature.id()
             );
@@ -299,8 +340,10 @@ mod tests {
         assert_eq!(file.features.get(Feature::Epics), Some(false));
         assert_eq!(file.features.get(Feature::StoriesPersonas), None);
         let file: NodeFile =
-            toml::from_str("[features.stories]\npersonas = true\nenabled = true\n").unwrap();
+            toml::from_str("[features.stories]\npersonas = true\nroles = true\nenabled = true\n")
+                .unwrap();
         assert_eq!(file.features.get(Feature::StoriesPersonas), Some(true));
+        assert_eq!(file.features.get(Feature::StoriesRoles), Some(true));
         assert_eq!(file.features.get(Feature::Stories), Some(true));
         for text in [
             "[features]\ntasks = false\n",
@@ -318,9 +361,11 @@ mod tests {
         let repo = Repo::new();
         repo.write(
             "hermes/node.toml",
-            "[features]\nreflexions = false\n\n[features.stories]\npersonas = true\n",
+            "[features]\nreflexions = false\n\n[features.stories]\nroles = true\npersonas = true\n",
         )
         .write("hermes/lib/node.toml", "[features]\nreflexions = true\n")
+        .write("hermes/web/node.toml", "[features.stories]\nroles = false\n")
+        .write("hermes/web/tasks/t.md", "# t\n")
         .write("hermes/site/node.toml", "[features]\nstories = false\n")
         .write("hermes/lib/tasks/t.md", "# t\n")
         .write("hermes/site/tasks/t.md", "# t\n");
@@ -342,6 +387,10 @@ mod tests {
         assert!(site.value(Feature::StoriesPersonas));
         assert!(!site.is_on(Feature::StoriesPersonas));
         assert!(!site.is_on(Feature::of_kind(Kind::Story).unwrap()));
+        let web = tree.configs.effective(&NodePath::new("hermes/web")).features;
+        assert!(web.value(Feature::StoriesPersonas));
+        assert!(!web.is_on(Feature::StoriesRoles));
+        assert!(!web.is_on(Feature::StoriesPersonas));
     }
 
     #[test]
@@ -351,7 +400,7 @@ mod tests {
         features.apply(&declaration.features, &NodePath::new("p"));
         assert_eq!(
             serde_json::to_value(features.values()).unwrap(),
-            serde_json::json!({"epics": false, "stories": true, "stories.personas": false, "questions": true, "reflexions": true, "ressources": true})
+            serde_json::json!({"epics": false, "stories": true, "stories.roles": false, "stories.personas": false, "questions": true, "reflexions": true, "ressources": true})
         );
         assert_eq!(
             serde_json::to_value(features.sources()).unwrap()["epics"],

@@ -22,6 +22,10 @@ The `hermes` nodes serve several audiences at once — the company's own develop
 
 > **Amended 2026-12-04: personas are a feature of a node, edited under Stories** ([ADR-0035](0035-switch-features-on-per-node.md), [ADR-0036](0036-gather-node-settings-in-a-settings-section.md), `slashome/ariane#Q6`, `#Q7`). Declaring `[personas]` no longer enables them: `[features.stories] personas = true` does, inherited from the nearest node that sets it and off by default; `[personas]` keeps accumulating, but is read only where the feature is on, and `doctor` warns about a table or a story's `personas` where it is off instead of checking the ids. The *Personas* tab of *People* becomes the *Personas* page of the *Stories* section, and a tab of *Settings › Node*.
 
+> **Amended 2026-12-05: a persona may carry a description** (`slashome/ariane#T173`). Beside `name`, `[personas."<id>"]` takes an optional `description`, Markdown, multi-line like a node's: who the persona is and what they want. `/api/personas` and `/api/nodes` give it; the interface edits it in the persona dialog and shows it under the name in the Personas table. It is not inherited apart from its persona: a sub-node redeclaring an id redeclares the whole persona.
+
+> **Amended 2026-12-05: superseded in part by [ADR-0038](0038-give-stories-roles-and-rights-beside-personas.md)** (`slashome/ariane#Q10`, `#T174`). Personas were mixing actors, typical profiles and access rights. A node now declares `[rights]` and `[roles]` beside `[personas]`; a role holds rights, a persona holds a required `role`, and a story names its roles in `roles`, the role of each of its personas among them. Ids read `[<group>:]<name>`, the group optional. `stories.personas` belongs to a new sub-feature, `stories.roles`, which must be on for personas to be read.
+
 ## Consequences
 
 - Stories of one persona can be listed and filtered by id; a persona's label changes in one place.
@@ -39,11 +43,15 @@ The `hermes` nodes serve several audiences at once — the company's own develop
 
 A persona is a role, not a person: it has no tracker id, nobody waits for it, and `ariane people` would list it among the people to chase. Its ids carry a colon, which a handle does not allow (`^[a-z][a-z0-9-]*$`).
 
+### A persona's description as a ressource of the node
+
+Considered when personas needed a description (2026-12-05), as the *Revisit if* below suggested: a ressource per persona, referenced by id. Rejected: a few lines of who the persona is do not earn an item with a header, a status and a file of its own, and the description would live apart from the name it explains. A `description` key in the persona's table, as a node has one, keeps both in one place.
+
 ### Forbid `personas` outside stories
 
 An error on a task carrying it. Rejected: a task promoted from a story, or a ressource describing a persona's journey, may legitimately keep it while the owner decides; a warning flags it without blocking `doctor`.
 
 ## Revisit if
 
-- Personas need more than a label — goals, a description — at which point they are better as ressources of the node, referenced by id.
+- Personas need more than a label and a description — goals, journeys, research — at which point they are better as ressources of the node, referenced by id.
 - Tasks routinely need personas too, which would make the key general rather than meant for stories.

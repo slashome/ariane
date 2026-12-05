@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { makeItem, type Schema } from '@/shared/api'
+import { makeItem, makeQuestion, type Schema } from '@/shared/api'
 import { routeTree } from './router'
 
 const schema: Schema = {
@@ -33,9 +33,11 @@ const items = [
 ]
 
 let proxy: unknown = {}
+let questions: unknown = []
+let me: unknown = {}
 let nodes: unknown = [{ path: 'p', items: 5, workflow: [], tracker: null }]
 
-const allOn = { epics: true, stories: true, 'stories.personas': false, questions: true, reflexions: true, ressources: true }
+const allOn = { epics: true, stories: true, 'stories.roles': false, 'stories.personas': false, questions: true, reflexions: true, ressources: true }
 
 function section(name: string, navigation = 'Main'): HTMLElement {
   const toggle = within(screen.getByRole('navigation', { name: navigation })).getByRole('button', { name })
@@ -51,7 +53,8 @@ function answer(url: string): unknown {
   if (url.startsWith('/api/nodes')) return nodes
   if (url.startsWith('/api/items')) return items
   if (url.startsWith('/api/doctor')) return []
-  if (url.startsWith('/api/questions')) return []
+  if (url.startsWith('/api/questions')) return questions
+  if (url.startsWith('/api/me')) return me
   if (url.startsWith('/api/dashboard')) return { pinned: ['p'] }
   if (url.startsWith('/api/proxy')) return proxy
   if (url.startsWith('/api/repo')) return { root: '/r', branch: 'main', ahead: 0, uncommitted: [{ code: 'M', path: 'tree/p/tasks/T1.md' }] }
@@ -75,6 +78,8 @@ function renderAt(url: string) {
 
 afterEach(() => {
   proxy = {}
+  questions = []
+  me = {}
   nodes = [{ path: 'p', items: 5, workflow: [], tracker: null }]
   vi.unstubAllGlobals()
   localStorage.clear()
@@ -110,28 +115,32 @@ describe('the navigation', () => {
     expect(within(settings).getByRole('link', { name: 'Node' })).toHaveAttribute('href', '/settings/node')
   })
 
-  it('sends the former Personas tab of People to Stories › Personas', async () => {
+  it('sends the former Personas tab of People, and the former Personas page, to Stories › Roles', async () => {
     const router = renderAt('/people?tab=personas&node=p')
-    await waitFor(() => expect(router.state.location.pathname).toBe('/stories/personas'))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/stories/roles'))
     expect(router.state.location.search).toBe('?node=p')
+    cleanup()
+    const moved = renderAt('/stories/personas?node=p')
+    await waitFor(() => expect(moved.state.location.pathname).toBe('/stories/roles'))
+    expect(moved.state.location.search).toBe('?node=p')
   })
 
-  it('hides the kinds a node switches off, and shows Personas where they are on', async () => {
+  it('hides the kinds a node switches off, and shows Roles where they are on', async () => {
     nodes = [
       { path: 'p', items: 5, workflow: [], features: { ...allOn, epics: false, questions: false } },
-      { path: 'q', items: 0, workflow: [], features: { ...allOn, questions: false, 'stories.personas': true } },
+      { path: 'q', items: 0, workflow: [], features: { ...allOn, questions: false, 'stories.roles': true } },
     ]
     renderAt('/tasks/list?node=p')
     const nav = screen.getByRole('navigation', { name: 'Main' })
     await waitFor(() => expect(within(nav).queryByRole('link', { name: /^Epics/ })).toBeNull())
     expect(within(nav).queryByRole('link', { name: /^Questions/ })).toBeNull()
-    expect(within(section('Stories')).queryByRole('link', { name: 'Personas' })).toBeNull()
+    expect(within(section('Stories')).queryByRole('link', { name: 'Roles' })).toBeNull()
     cleanup()
     renderAt('/tasks/list')
     const all = screen.getByRole('navigation', { name: 'Main' })
     await waitFor(() => expect(within(all).queryByRole('link', { name: /^Questions/ })).toBeNull())
     expect(within(all).getByRole('link', { name: /^Epics/ })).toBeInTheDocument()
-    expect(within(section('Stories')).getByRole('link', { name: 'Personas' })).toHaveAttribute('href', '/stories/personas')
+    expect(within(section('Stories')).getByRole('link', { name: 'Roles' })).toHaveAttribute('href', '/stories/roles')
   })
 
   it('counts each menu entry and the status bar shows the branch and the uncommitted files', async () => {
@@ -189,3 +198,45 @@ describe('the navigation', () => {
     expect(await screen.findByRole('heading', { name: 'Proxy', level: 1 })).toBeInTheDocument()
   })
 })
+
+describe('the questions on the dashboard', () => {
+  beforeEach(() => {
+    me = { owner: 'slashome' }
+    nodes = [
+      { path: 'p', items: 5, workflow: [], features: allOn },
+      { path: 'p/sub', items: 0, workflow: [], features: allOn },
+      { path: 'r', items: 0, workflow: [], features: allOn },
+    ]
+    questions = [
+      makeQuestion({ id: 'Q1', node: 'p', title: 'Which floor?', blocks: ['p#T2'] }),
+      makeQuestion({ id: 'Q2', node: 'p/sub', title: 'Which door?' }),
+      makeQuestion({ id: 'Q3', node: 'r', title: 'Which road?' }),
+      makeQuestion({ id: 'Q4', node: 'p', title: 'Which colour?', asked_to: ['apollo'] }),
+    ]
+  })
+
+  it('sums them up in a banner and badges each pinned node, the badge opening its questions with the sub-nodes', async () => {
+    const router = renderAt('/')
+    const banner = await screen.findByRole('link', { name: /3 questions waiting for you/ })
+    expect(banner).toHaveAttribute('href', '/questions?status=open&mine=1')
+    expect(banner).toHaveTextContent('1 blocking')
+    expect(banner).toHaveTextContent('1 outside pinned nodes')
+    const badge = await screen.findByRole('link', { name: '2 questions waiting for you, 1 blocking' })
+    await userEvent.click(badge)
+    await waitFor(() => expect(router.state.location.pathname).toBe('/questions'))
+    expect(await screen.findByText('Which floor?')).toBeInTheDocument()
+    expect(screen.getByText('Which door?')).toBeInTheDocument()
+    expect(screen.queryByText('Which road?')).toBeNull()
+    expect(screen.queryByText('Which colour?')).toBeNull()
+  })
+
+  it('badges no node that switches questions off, and counts its questions outside', async () => {
+    nodes = [{ path: 'p', items: 5, workflow: [], features: { ...allOn, questions: false } }]
+    renderAt('/')
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: /3 questions waiting for you/ })).toHaveTextContent('3 outside pinned nodes'),
+    )
+    expect(screen.getAllByRole('link', { name: /waiting for you/ })).toHaveLength(1)
+  })
+})
+

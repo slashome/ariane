@@ -244,6 +244,8 @@ fn the_demo_uses_every_feature_of_node_toml_and_the_calendar() {
         "estimates",
         "changelog",
         "people",
+        "rights",
+        "roles",
         "personas",
         "tracker",
         "proxy",
@@ -262,11 +264,36 @@ fn the_demo_uses_every_feature_of_node_toml_and_the_calendar() {
         );
     }
     assert!(has(&|table| table
-        .get("features")
-        .and_then(|features| features.get("stories"))
-        .and_then(|stories| stories.get("personas"))
-        .and_then(toml::Value::as_bool)
-        .unwrap_or_default()));
+        .get("personas")
+        .and_then(toml::Value::as_table)
+        .is_some_and(|personas| personas.values().any(|persona| {
+            persona
+                .get("description")
+                .and_then(toml::Value::as_str)
+                .is_some_and(|description| description.contains('\n'))
+        }))));
+    for feature in ["roles", "personas"] {
+        assert!(has(&|table| table
+            .get("features")
+            .and_then(|features| features.get("stories"))
+            .and_then(|stories| stories.get(feature))
+            .and_then(toml::Value::as_bool)
+            .unwrap_or_default()));
+    }
+    assert!(has(&|table| table
+        .get("roles")
+        .and_then(toml::Value::as_table)
+        .is_some_and(|roles| {
+            let held: BTreeSet<&str> = table
+                .get("personas")
+                .and_then(toml::Value::as_table)
+                .into_iter()
+                .flat_map(|personas| personas.values())
+                .filter_map(|persona| persona.get("role").and_then(toml::Value::as_str))
+                .collect();
+            roles.values().any(|role| role.get("rights").is_some())
+                && roles.keys().any(|role| !held.contains(role.as_str()))
+        })));
     assert!(has(&|table| table.get("features").is_some_and(
         |features| features
             .as_table()
