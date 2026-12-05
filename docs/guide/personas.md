@@ -4,21 +4,22 @@ Stories › Personas: whom the stories of a node are written for, declared on a 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../images/personas-dark.webp">
-  <img alt="Personas of hermes/express: Courier and Sender, both its own, with the stories written for each" src="../images/personas-light.webp">
+  <img alt="Personas of hermes/express: Courier and Sender, both its own, each with its description under its name and the stories written for it" src="../images/personas-light.webp">
 </picture>
 
 ## What it shows
 
-- One row per persona that applies to the node chosen in the header: its name, its id, where it comes from (`own` or `from <node>`), and the stories written for it, each clickable.
+- One row per persona that applies to the node chosen in the header: its name, with its description rendered from Markdown under it, its id, where it comes from (`own` or `from <node>`), and the stories written for it, each clickable.
 - With **All nodes** in the header, one table per node where the feature is on, with the personas it declares.
 - Where the feature is off, the reason — off by default, turned off by this node, or by an ancestor named — and a **Turn personas on here** button.
 - The **Personas** entry under Stories in the sidebar only shows where `stories.personas` is on (with **All nodes**: on in at least one node), and Stories only where `stories` is on.
 
-On the demo, `hermes/express` turns the feature on and declares two personas: Courier (`hermes:courier`), written for by S002, S003 and S004, and Sender (`hermes:sender`), by S001 and S003. `daedalus/icarus-wings` declares Pilot (`wings:pilot`). `hermes/express/courier-app` turns the feature off for itself, so its page offers to turn it on rather than inheriting Courier and Sender.
+On the demo, `hermes/express` turns the feature on and declares two personas: Courier (`hermes:courier`), written for by S002, S003 and S004, and Sender (`hermes:sender`), by S001 and S003. `daedalus/icarus-wings` declares Pilot (`wings:pilot`), whose description spans several lines. `hermes/express/courier-app` turns the feature off for itself, so its page offers to turn it on rather than inheriting Courier and Sender.
 
 ## What you can do
 
-- **Add a persona** to the node: a name, and an id (`group:role`, such as `user:rh`) — what stories write in `personas`.
+- **Add a persona** to the node: a name, an id (`group:role`, such as `user:rh`) — what stories write in `personas` — and, optionally, a description in Markdown: who they are and what they want.
+- **Edit** a persona's description; emptying it removes it from `node.toml`.
 - **Edit** one of the node's own personas; changing its id rewrites every story written for it.
 - **Remove** one; refused while a story is still written for it, which the page then lists.
 - An inherited persona is edited where it is declared: its row says **Edit in <node>**, linking there.
@@ -34,9 +35,23 @@ personas = true
 
 [personas."hermes:courier"]
 name = "Courier"
+description = "Carries the parcels door to door, phone in hand, **never** at a desk."
 
 [personas."hermes:sender"]
 name = "Sender"
+description = "Hands over a parcel and wants to know where it is until it arrives."
+```
+
+`name` is required; `description` is optional Markdown, written between `"""` when it spans several lines, like a node's description:
+
+```toml
+[personas."wings:pilot"]
+name = "Pilot"
+description = """
+Flies the wings, eyes on the horizon rather than on a screen.
+
+Wants to **hear** the danger coming: the wax gives no second warning.
+"""
 ```
 
 `[personas]` accumulate down the tree, a sub-node's declaration of the same id winning, but they are read only where `stories.personas` is on, and `stories` with it. A story names them in its header:

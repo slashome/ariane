@@ -1248,11 +1248,15 @@ mod tests {
             &repo,
             "POST",
             "/api/personas",
-            serde_json::json!({ "node": "p", "id": "user:rh", "name": "RH" }),
+            serde_json::json!({ "node": "p", "id": "user:rh", "name": "RH", "description": "Hires.\n\nReads the **exports**." }),
         )
         .await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body[0]["personas"][0]["used_by"][0], "p#S001");
+        assert_eq!(
+            body[0]["personas"][0]["description"],
+            "Hires.\n\nReads the **exports**.\n"
+        );
         let (status, body) = send(
             &repo,
             "PATCH",
@@ -1264,6 +1268,22 @@ mod tests {
         assert_eq!(body[0]["personas"][0]["id"], "user:hr");
         assert_eq!(body[0]["personas"][0]["name"], "Responsable RH");
         assert_eq!(body[0]["personas"][0]["used_by"][0], "p#S001");
+        assert!(
+            body[0]["personas"][0]["description"]
+                .as_str()
+                .unwrap()
+                .starts_with("Hires.")
+        );
+        let (status, body) = send(
+            &repo,
+            "PATCH",
+            "/api/personas",
+            serde_json::json!({ "node": "p", "id": "user:hr", "description": "" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body[0]["personas"][0]["name"], "Responsable RH");
+        assert!(body[0]["personas"][0].get("description").is_none());
         let (status, body) = send(
             &repo,
             "DELETE",
