@@ -1,5 +1,5 @@
 import type { NodeSummary, PersonaDirectory, RightDirectory, RoleDirectory } from '@/shared/api'
-import { isWithinNode } from '@/shared/lib'
+import { isWithinNode, referenceNode } from '@/shared/lib'
 
 export type VocabularyKind = 'role' | 'persona' | 'right'
 
@@ -28,11 +28,6 @@ export interface RoleRow extends VocabularyRow {
 
 export interface RightRow extends VocabularyRow {
   roles: string[]
-}
-
-function referenceNode(reference: string): string {
-  const hash = reference.lastIndexOf('#')
-  return hash < 0 ? '' : reference.slice(0, hash)
 }
 
 function storiesWithin(references: string[] | undefined, node: string): string[] {
