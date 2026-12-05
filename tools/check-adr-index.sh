@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 adrDir=docs/adr
 index="$adrDir/README.md"
 statusRegex='^- \*\*Status:\*\* (Proposed|Accepted|Superseded|Deprecated)([ ,]|$)'
-requiredHeadings=('## Context' '## Decision' '## Consequences' '## Alternatives')
+requiredHeadings='## Context|## Decision|## Consequences|## Alternatives considered|## Revisit if'
 
 status=0
 
@@ -46,11 +46,10 @@ while IFS= read -r -d '' file; do
   if ! grep -qE "$statusRegex" "$file"; then
     report "$file" 1 "missing a Status line with Proposed, Accepted, Superseded or Deprecated"
   fi
-  for heading in "${requiredHeadings[@]}"; do
-    if ! grep -qE "^$heading" "$file"; then
-      report "$file" 1 "missing the section \"$heading\""
-    fi
-  done
+  headings="$(grep -E '^## ' "$file" | sed -E 's/[[:space:]]+$//' | paste -sd '|' -)"
+  if [[ "$headings" != "$requiredHeadings" ]]; then
+    report "$file" 1 "the sections must be exactly: ${requiredHeadings//|/, }" "found: ${headings//|/, }"
+  fi
 done < <(find "$adrDir" -maxdepth 2 -name '[0-9][0-9][0-9][0-9]-*.md' -print0)
 
 exit "$status"
