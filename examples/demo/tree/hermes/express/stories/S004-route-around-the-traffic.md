@@ -4,6 +4,9 @@ node: hermes/express
 id: S004
 title: Route around the traffic
 status: backlog
+roles:
+- courier
+- dispatcher
 personas:
 - 'hermes:courier'
 parent: E003

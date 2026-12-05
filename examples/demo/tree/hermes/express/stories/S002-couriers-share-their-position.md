@@ -4,6 +4,8 @@ node: hermes/express
 id: S002
 title: Couriers share their position
 status: in_progress
+roles:
+- courier
 personas:
 - 'hermes:courier'
 parent: E001

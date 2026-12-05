@@ -58,6 +58,8 @@ pub struct Row<'a> {
     pub closed: Option<&'a str>,
     /// The node's classification of the item (`type` in the header).
     pub r#type: Option<&'a str>,
+    /// Ids of the roles a story is written for, from the node's `[roles]`.
+    pub roles: Vec<&'a str>,
     /// Ids of the personas a story is written for, from the node's `[personas]`.
     pub personas: Vec<&'a str>,
     /// `release` as written in the item's own header.
@@ -191,6 +193,7 @@ pub fn row<'a>(tree: &'a Tree, item: &'a Item) -> Row<'a> {
         created: document.text("created"),
         closed: document.text(closed::KEY),
         r#type: document.text("type"),
+        roles: document.texts("roles"),
         personas: document.texts("personas"),
         release: document.text("release"),
         effective_release: release::effective(tree, item, &config),

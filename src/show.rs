@@ -202,6 +202,9 @@ fn print_text(shown: &Shown) {
             .collect::<Vec<_>>()
             .join(", ")
     };
+    if !row.roles.is_empty() {
+        println!("roles:      {}", row.roles.join(", "));
+    }
     if !row.personas.is_empty() {
         println!("personas:   {}", row.personas.join(", "));
     }
@@ -279,7 +282,7 @@ mod tests {
         let repo = Repo::new();
         repo.write(
             "p/stories/S1-s.md",
-            "---\nariane: 3\nnode: p\nid: S1\ntitle: S\nstatus: todo\npersonas: [\"hermes:dev\"]\nmod: Kept\n---\n# S\n\nBody.\n",
+            "---\nariane: 3\nnode: p\nid: S1\ntitle: S\nstatus: todo\nroles: [member]\npersonas: [\"hermes:dev\"]\nmod: Kept\n---\n# S\n\nBody.\n",
         )
         .write(
             "p/tasks/T1-a.md",
@@ -368,6 +371,7 @@ mod tests {
         assert_eq!(json["kind"], "story");
         assert_eq!(json["header"]["mod"], "Kept");
         assert_eq!(json["personas"], serde_json::json!(["hermes:dev"]));
+        assert_eq!(json["roles"], serde_json::json!(["member"]));
         assert_eq!(json["body"], "# S\n\nBody.\n");
         assert_eq!(json["relations"]["children"][0]["reference"], "p#T1");
         assert_eq!(json["relations"]["dependents"], serde_json::json!([]));

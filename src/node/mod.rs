@@ -1,10 +1,10 @@
 //! `node.toml`: what a node declares about its items (SPEC.md §1.5, ADR-0008).
 //!
 //! A node may carry a `node.toml` at the root of its directory: a top-level
-//! `description` of the node in Markdown, never inherited, and ten tables:
+//! `description` of the node in Markdown, never inherited, and twelve tables:
 //!
-//! - `[features]` switches the kinds of items the node uses, and the personas
-//!   of its stories (ADR-0035, [`features`]);
+//! - `[features]` switches the kinds of items the node uses, and the roles
+//!   and personas of its stories (ADR-0035, ADR-0037, [`features`]);
 //! - `[fields.<key>]` declares a custom header key and its type;
 //! - `[[workflow]]` lists the statuses its items may take, each with a stable
 //!   `id`, a free `label`, one of the seven fixed categories and, on an
@@ -16,16 +16,18 @@
 //!   ratio and who tests (ADR-0025);
 //! - `[people.<handle>]` names the people an item may wait for, with their ids
 //!   in the node's trackers;
-//! - `[personas."<id>"]` names the personas a user story is written for,
-//!   each with an optional Markdown `description` (ADR-0018);
+//! - `[rights."<id>"]` names the rights a role may hold, `[roles."<id>"]`
+//!   the roles a user story is written for, each holding a set of rights,
+//!   and `[personas."<id>"]` the personas, each holding a role, each with an
+//!   optional Markdown `description` (ADR-0018, ADR-0037);
 //! - `[changelog]` gives the language of a release's changelog and the
 //!   reader it is written for (ADR-0029);
 //! - `[tracker]` binds the node to an external tracker (ADR-0011, not used yet);
 //! - `[proxy]`, or several `[[proxy]]`, give the node's development servers
 //!   local names (ADR-0016).
 //!
-//! A node inherits from its ancestors: features, fields, estimates, changelog, people and personas accumulate key by
-//! key (the nearest declaration wins), personas being read only where `stories.personas` is on, a workflow or a release list replaces the inherited one as a whole, and
+//! A node inherits from its ancestors: features, fields, estimates, changelog, people, rights, roles and personas accumulate key by
+//! key (the nearest declaration wins), rights and roles being read only where `stories.roles` is on and personas only where `stories.personas` is on too, a workflow or a release list replaces the inherited one as a whole, and
 //! a node with no workflow above it uses the default one, one status per category. A node with
 //! no release list above it has none: its items keep free `release` values.
 
@@ -413,15 +415,51 @@ pub struct Person {
 }
 
 /// One persona of a node, `[personas."<id>"]`: a user story names the ids of
-/// the personas it is written for in `personas`. The id, such as `hermes:dev`, is
-/// a quoted TOML key because of its colon. `deny_unknown_fields` refuses a
-/// key other than `name` and `description`.
+/// the personas it is written for in `personas`. The id, such as `penelope` or
+/// `app:phaedra`, is quoted as a TOML key when it holds a colon.
+/// `deny_unknown_fields` refuses a key other than `name`, `description` and
+/// `role`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Persona {
-    /// The readable label, such as `Développeur Hermes`.
+    /// The readable label, such as `penelope`.
     pub name: String,
     /// Who the persona is and what they want, in Markdown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// The id of the role the persona holds, under `[roles]`. Required by the
+    /// specification; read as optional so that `doctor` and `ariane migrate`
+    /// can say which persona lacks it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+}
+
+/// One role of a node, `[roles."<id>"]`: an actor a user story is written
+/// for, holding a set of rights (ADR-0037). A story names the ids of its
+/// roles in `roles`. `deny_unknown_fields` refuses a key other than `name`,
+/// `description` and `rights`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Role {
+    /// The readable label, such as `Membre`.
+    pub name: String,
+    /// Who acts in this role, in Markdown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// The ids of the rights the role holds, under `[rights]`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rights: Vec<String>,
+}
+
+/// One right of a node, `[rights."<id>"]`: what a role may do (ADR-0037).
+/// Only roles name rights. `deny_unknown_fields` refuses a key other than
+/// `name` and `description`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Right {
+    /// The readable label, such as `Administrer le compte`.
+    pub name: String,
+    /// What the right allows, in Markdown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
 }
@@ -457,6 +495,12 @@ pub struct NodeFile {
     /// The people declared by this file, by handle.
     #[serde(default)]
     pub people: BTreeMap<String, Person>,
+    /// The rights declared by this file, by id.
+    #[serde(default)]
+    pub rights: BTreeMap<String, Right>,
+    /// The roles declared by this file, by id.
+    #[serde(default)]
+    pub roles: BTreeMap<String, Role>,
     /// The personas declared by this file, by id.
     #[serde(default)]
     pub personas: BTreeMap<String, Persona>,
@@ -512,6 +556,16 @@ pub struct Effective {
     pub changelog: Changelog,
     /// People of the node and its ancestors, by handle; the nearest wins.
     pub people: BTreeMap<String, Person>,
+    /// Rights of the node and its ancestors, by id; the nearest wins. Empty
+    /// where `stories.roles` is off: they are not read there.
+    pub rights: BTreeMap<String, Right>,
+    /// The node each right of `rights` comes from.
+    pub rights_from: BTreeMap<String, NodePath>,
+    /// Roles of the node and its ancestors, by id; the nearest wins. Empty
+    /// where `stories.roles` is off: they are not read there.
+    pub roles: BTreeMap<String, Role>,
+    /// The node each role of `roles` comes from.
+    pub roles_from: BTreeMap<String, NodePath>,
     /// Personas of the node and its ancestors, by id; the nearest wins. Empty
     /// where `stories.personas` is off: they are not read there.
     pub personas: BTreeMap<String, Persona>,
@@ -644,8 +698,9 @@ impl Configs {
     }
 
     /// Combines the files from the home node down to `node` (SPEC.md §1.5): features, fields,
-    /// estimates, people and personas accumulate, the nearest workflow, release list and
-    /// tracker replace inherited ones. Personas are left out where `stories.personas` is off.
+    /// estimates, people, rights, roles and personas accumulate, the nearest workflow, release list and
+    /// tracker replace inherited ones. Rights and roles are left out where `stories.roles` is off,
+    /// personas where `stories.personas` is.
     pub fn effective(&self, node: &NodePath) -> Effective {
         let mut effective = Effective {
             features: Features::default(),
@@ -657,6 +712,10 @@ impl Configs {
             estimates: Pricing::default(),
             changelog: Changelog::default(),
             people: BTreeMap::new(),
+            rights: BTreeMap::new(),
+            rights_from: BTreeMap::new(),
+            roles: BTreeMap::new(),
+            roles_from: BTreeMap::new(),
             personas: BTreeMap::new(),
             personas_from: BTreeMap::new(),
             people_from: BTreeMap::new(),
@@ -681,6 +740,14 @@ impl Configs {
                     .people_from
                     .insert(handle.clone(), ancestor.clone());
             }
+            for (id, right) in &file.rights {
+                effective.rights.insert(id.clone(), right.clone());
+                effective.rights_from.insert(id.clone(), ancestor.clone());
+            }
+            for (id, role) in &file.roles {
+                effective.roles.insert(id.clone(), role.clone());
+                effective.roles_from.insert(id.clone(), ancestor.clone());
+            }
             for (id, persona) in &file.personas {
                 effective.personas.insert(id.clone(), persona.clone());
                 effective.personas_from.insert(id.clone(), ancestor.clone());
@@ -697,6 +764,12 @@ impl Configs {
                 effective.tracker = Some(tracker.clone());
                 effective.tracker_from = Some(ancestor.clone());
             }
+        }
+        if !effective.features.is_on(Feature::StoriesRoles) {
+            effective.rights.clear();
+            effective.rights_from.clear();
+            effective.roles.clear();
+            effective.roles_from.clear();
         }
         if !effective.features.is_on(Feature::StoriesPersonas) {
             effective.personas.clear();
@@ -911,11 +984,11 @@ category = "done"
         let repo = Repo::new();
         repo.write(
             "hermes/node.toml",
-            "[features.stories]\npersonas = true\n\n[personas.\"hermes:dev\"]\nname = \"Développeur Hermes\"\n\n[personas.\"user:rh\"]\nname = \"RH\"\n",
+            "[features.stories]\nroles = true\npersonas = true\n\n[rights.admin]\nname = \"Administrer\"\n\n[roles.\"hermes:dev\"]\nname = \"Développeur Hermes\"\nrights = [\"admin\"]\n\n[personas.\"hermes:dev\"]\nname = \"Développeur Hermes\"\nrole = \"hermes:dev\"\n\n[personas.\"user:rh\"]\nname = \"RH\"\nrole = \"hermes:dev\"\n",
         )
         .write(
             "hermes/lib/node.toml",
-            "[personas.\"user:rh\"]\nname = \"Responsable RH\"\n",
+            "[roles.member]\nname = \"Membre\"\n\n[personas.\"user:rh\"]\nname = \"Responsable RH\"\nrole = \"member\"\n",
         )
         .write("hermes/lib/stories/s.md", "# s\n")
         .write(
@@ -930,12 +1003,16 @@ category = "done"
         assert_eq!(effective.personas["user:rh"].name, "Responsable RH");
         assert_eq!(effective.personas_from["hermes:dev"], NodePath::new("hermes"));
         assert_eq!(effective.personas_from["user:rh"], NodePath::new("hermes/lib"));
-        assert!(
-            tree.configs
-                .effective(&NodePath::new("hermes/site"))
-                .personas
-                .is_empty()
+        assert_eq!(
+            effective.personas["user:rh"].role.as_deref(),
+            Some("member")
         );
+        assert_eq!(effective.roles["hermes:dev"].rights, ["admin"]);
+        assert_eq!(effective.roles_from["member"], NodePath::new("hermes/lib"));
+        assert_eq!(effective.rights_from["admin"], NodePath::new("hermes"));
+        let site = tree.configs.effective(&NodePath::new("hermes/site"));
+        assert!(site.personas.is_empty());
+        assert_eq!(site.roles.len(), 1);
         assert!(
             tree.configs
                 .effective(&NodePath::new("p"))
@@ -963,7 +1040,34 @@ category = "done"
     }
 
     #[test]
-    fn a_persona_takes_a_name_a_description_and_nothing_else() {
+    fn roles_and_rights_are_read_only_where_stories_roles_is_on() {
+        let repo = Repo::new();
+        repo.write(
+            "dc/node.toml",
+            "[rights.share]\nname = \"Partager\"\n\n[roles.member]\nname = \"Membre\"\ndescription = \"Has an account.\"\nrights = [\"share\"]\n",
+        )
+        .write("dc/app/node.toml", "[features.stories]\nroles = true\n")
+        .write("dc/app/stories/s.md", "# s\n");
+        let tree = Tree::load(repo.root()).unwrap();
+        assert!(tree.configs.errors.is_empty(), "{:?}", tree.configs.errors);
+        assert!(
+            tree.configs
+                .effective(&NodePath::new("dc"))
+                .roles
+                .is_empty()
+        );
+        let app = tree.configs.effective(&NodePath::new("dc/app"));
+        assert_eq!(
+            app.roles["member"].description.as_deref(),
+            Some("Has an account.")
+        );
+        assert_eq!(app.rights["share"].name, "Partager");
+        assert!(toml::from_str::<NodeFile>("[roles.x]\nname = \"X\"\nrole = \"y\"\n").is_err());
+        assert!(toml::from_str::<NodeFile>("[rights.x]\nname = \"X\"\nrights = []\n").is_err());
+    }
+
+    #[test]
+    fn a_persona_takes_a_name_a_description_a_role_and_nothing_else() {
         let described: NodeFile = toml::from_str(
             "[personas.\"app:phaedra\"]\nname = \"penelope\"\ndescription = \"\"\"\nCreates and shares her **parcels**.\n\"\"\"\n",
         )
