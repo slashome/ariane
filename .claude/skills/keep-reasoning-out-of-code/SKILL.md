@@ -16,13 +16,24 @@ A comment is a second description of the code that nothing keeps true. It drifts
 Ask what the comment is trying to say.
 
 - **What the code does.** The code is unclear. Rename the variable or function, extract a well-named function, or split the block. Then delete the comment.
-- **The contract of a Rust item**: what a module is for, what a public function promises, an invariant a caller must respect. Write it as rustdoc: a `//!` header on the file (every file under `src/` has one), `///` on the item. In English. Rustdoc documents an item; it never narrates a function body, so no `//` inside bodies.
+- **The contract of a Rust item**: what a module is for, what a function promises, an invariant a caller must respect. Write it as rustdoc, in English (see *Rust documentation* below). Rustdoc documents an item; it never narrates a function body.
 - **Why a choice was made, and what was rejected.** If it is costly to undo or someone could reasonably undo it, it is a decision: record it in an ADR (see the `write-an-adr` skill) and let the code stand without it. If an ADR already covers it, delete the comment.
 - **A workaround for a bug in a dependency or a tool.** Keep a short comment with the link to the upstream issue, so it can be removed when the issue is fixed.
 - **Something a tool requires**: a lint suppression (`eslint-disable`, `@ts-expect-error`, `noqa:`) with the reason the tool needs, a license or SPDX header, a shebang, a `##` help line in the `Makefile`.
 - **A TODO, or reasoning still in progress.** It belongs in the task or the pull request that tracks it, not in the code.
 
 The precedent is task `slashome/ariane#T159`: three rationale comments of the Rust code became rustdoc on the items they explained, and a fourth was dropped because an ADR already recorded it.
+
+## Rust documentation
+
+The rule, in Rust:
+
+- a `//!` header on every file;
+- a `///` doc on every function, type and module;
+- in English;
+- no `//` comment inside a function body.
+
+The repository does not meet it yet: every file under `src/` has its `//!` header, but about 621 of 1,740 functions have no `///`. That backfill is tracked separately. It is not a reason to skip the rule: any function, type or module you add or touch gets its `///` in the same change.
 
 ## Data is not code
 
