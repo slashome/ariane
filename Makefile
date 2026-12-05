@@ -83,14 +83,7 @@ release-plan: ## Show what the next release would build and publish
 release-generate: ## Regenerate .github/workflows/release.yml after a change to dist-workspace.toml
 	dist generate
 
-release: ## Bump to VERSION, commit, tag and push: the CI builds and publishes to the tap (make release VERSION=0.2.0)
-	@test -n "$(VERSION)" || { echo "usage: make release VERSION=x.y.z"; exit 1; }
-	@test -z "$$(git status --porcelain)" || { echo "the working tree is not clean"; exit 1; }
-	@test "$$(git branch --show-current)" = develop || { echo "releases are cut from develop"; exit 1; }
-	sed -i '' 's/^version = ".*"$$/version = "$(VERSION)"/' Cargo.toml
-	cargo update --workspace --offline
-	git commit -am "chore(release): v$(VERSION)"
-	git tag "v$(VERSION)"
-	git push origin develop "v$(VERSION)"
+release: ## Move the release of VERSION one step further, asking before each step; run it again until it is published (make release VERSION=0.2.0)
+	@./scripts/release.sh "$(VERSION)"
 
 .PHONY: help web-install web-build build install uninstall check check-rust check-web check-no-comments-outside-exceptions check-shipped-skill check-rust-doc-headers check-adr-index check-skills skills-baseline release-plan release-generate release
