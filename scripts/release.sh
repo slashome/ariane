@@ -6,8 +6,8 @@ cd "$(dirname "$0")/.."
 readonly node="slashome/ariane"
 
 version="${1:-}"
-if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "usage: make release VERSION=x.y.z"
+if [[ -n "${2:-}" || ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "usage: make release x.y.z"
   exit 1
 fi
 readonly version
@@ -176,7 +176,7 @@ propose_pull_request() {
 
 create_pull_request() {
   gh pr create --base develop --head "$branch" --title "Release $tag" \
-    --body "Bump the version to $version. Run \`make release VERSION=$version\` again to merge it and publish."
+    --body "Bump the version to $version. Run \`make release $version\` again to merge it and publish."
 }
 
 start_release() {
