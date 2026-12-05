@@ -16,7 +16,7 @@ import { RepoPage } from '@/pages/repo'
 import { GanttPage, ReleasesPage } from '@/pages/roadmap'
 import { RessourcesPage } from '@/pages/ressources'
 import { CalendarSettingsPage, DisplaySettingsPage, NodeSettingsPage } from '@/pages/settings'
-import { PersonasPage, StoriesPage } from '@/pages/stories'
+import { RolesPage, StoriesPage } from '@/pages/stories'
 import { StoryPage } from '@/pages/story'
 import { TasksPage } from '@/pages/tasks'
 import { routes } from '@/shared/config'
@@ -48,7 +48,8 @@ export const routeTree: RouteObject[] = [
       { path: 'epics', element: <EpicsPage /> },
       { path: 'epics/*', element: <EpicPage /> },
       { path: 'stories', element: <StoriesPage /> },
-      { path: 'stories/personas', element: <PersonasPage /> },
+      { path: 'stories/roles', element: <RolesPage /> },
+      { path: 'stories/personas', element: <MovedKeepingSearch to={routes.roles} /> },
       { path: 'stories/*', element: <StoryPage /> },
       { path: 'reflexions', element: <ReflexionsPage /> },
       { path: 'reflexions/journal', element: <JournalPage /> },

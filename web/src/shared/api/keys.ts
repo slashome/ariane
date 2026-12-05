@@ -16,6 +16,8 @@ export const queryKeys = {
   me: ['me'],
   people: ['people'],
   personas: ['personas'],
+  roles: ['roles'],
+  rights: ['rights'],
   proxy: ['proxy'],
   calendar: ['calendar'],
   roadmap: (node: string) => ['roadmap', node] as const,

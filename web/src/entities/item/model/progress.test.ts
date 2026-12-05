@@ -18,6 +18,7 @@ const item = (id: string, extra: Partial<Item> = {}): Item => ({
   created: null,
   closed: null,
   type: null,
+  roles: [],
   personas: [],
   release: null,
   effective_release: null,

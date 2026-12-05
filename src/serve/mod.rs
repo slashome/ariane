@@ -190,6 +190,20 @@ pub fn router(state: Arc<State>) -> Router {
                 .delete(api::remove_persona),
         )
         .route(
+            "/api/roles",
+            get(api::roles)
+                .post(api::add_role)
+                .patch(api::change_role)
+                .delete(api::remove_role),
+        )
+        .route(
+            "/api/rights",
+            get(api::rights)
+                .post(api::add_right)
+                .patch(api::change_right)
+                .delete(api::remove_right),
+        )
+        .route(
             "/api/releases",
             post(api::add_release)
                 .patch(api::change_release)
@@ -1242,17 +1256,42 @@ mod tests {
         let repo = sample();
         repo.write(
             "p/stories/S001-a.md",
-            "---\nariane: 3\nnode: p\nid: S001\ntitle: A\nstatus: a-faire\npersonas: [\"user:rh\"]\n---\n",
+            "---\nariane: 3\nnode: p\nid: S001\ntitle: A\nstatus: a-faire\nroles: [hr]\npersonas: [\"user:rh\"]\n---\n",
         );
+        let (status, _) = send(
+            &repo,
+            "PATCH",
+            "/api/nodes",
+            serde_json::json!({ "node": "p", "features": { "stories.roles": true, "stories.personas": true } }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let (status, _) = send(
+            &repo,
+            "POST",
+            "/api/personas",
+            serde_json::json!({ "node": "p", "id": "user:rh", "name": "RH", "role": "hr" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        let (status, _) = send(
+            &repo,
+            "POST",
+            "/api/roles",
+            serde_json::json!({ "node": "p", "id": "hr", "name": "HR" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
         let (status, body) = send(
             &repo,
             "POST",
             "/api/personas",
-            serde_json::json!({ "node": "p", "id": "user:rh", "name": "RH", "description": "Hires.\n\nReads the **exports**." }),
+            serde_json::json!({ "node": "p", "id": "user:rh", "name": "RH", "role": "hr", "description": "Hires.\n\nReads the **exports**." }),
         )
         .await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body[0]["personas"][0]["used_by"][0], "p#S001");
+        assert_eq!(body[0]["personas"][0]["role"], "hr");
         assert_eq!(
             body[0]["personas"][0]["description"],
             "Hires.\n\nReads the **exports**.\n"
@@ -1297,10 +1336,95 @@ mod tests {
             &repo,
             "POST",
             "/api/personas",
-            serde_json::json!({ "node": "p", "id": "rh", "name": "X" }),
+            serde_json::json!({ "node": "p", "id": "Rh", "name": "X", "role": "hr" }),
         )
         .await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    }
+
+    #[tokio::test]
+    async fn the_roles_and_rights_are_listed_added_renamed_and_kept_while_used() {
+        let repo = sample();
+        repo.write(
+            "p/stories/S001-a.md",
+            "---\nariane: 3\nnode: p\nid: S001\ntitle: A\nstatus: a-faire\nroles: [member]\n---\n",
+        );
+        let (status, _) = send(
+            &repo,
+            "PATCH",
+            "/api/nodes",
+            serde_json::json!({ "node": "p", "features": { "stories.roles": true } }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let (status, body) = send(
+            &repo,
+            "POST",
+            "/api/rights",
+            serde_json::json!({ "node": "p", "id": "share", "name": "Share", "description": "Shares a list." }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body[0]["rights"][0]["description"], "Shares a list.");
+        let (status, body) = send(
+            &repo,
+            "POST",
+            "/api/roles",
+            serde_json::json!({ "node": "p", "id": "member", "name": "Member", "rights": ["share"] }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body[0]["roles"][0]["rights"][0], "share");
+        assert_eq!(body[0]["roles"][0]["used_by"][0], "p#S001");
+        let (status, _) = send(
+            &repo,
+            "PATCH",
+            "/api/roles",
+            serde_json::json!({ "node": "p", "id": "member", "rights": ["nothing"] }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        let (status, body) = send(
+            &repo,
+            "DELETE",
+            "/api/rights",
+            serde_json::json!({ "node": "p", "id": "share" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(body["items"][0], "role member");
+        let (status, body) = send(
+            &repo,
+            "PATCH",
+            "/api/rights",
+            serde_json::json!({ "node": "p", "id": "share", "rename_to": "lists:share" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body[0]["rights"][0]["id"], "lists:share");
+        assert_eq!(body[0]["rights"][0]["roles"][0], "member");
+        let (status, body) = send(
+            &repo,
+            "PATCH",
+            "/api/roles",
+            serde_json::json!({ "node": "p", "id": "member", "name": "Membre", "rename_to": "user:member" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body[0]["roles"][0]["id"], "user:member");
+        assert_eq!(body[0]["roles"][0]["rights"][0], "lists:share");
+        assert_eq!(body[0]["roles"][0]["used_by"][0], "p#S001");
+        let (status, _) = send(&repo, "GET", "/api/rights", serde_json::Value::Null).await;
+        assert_eq!(status, StatusCode::OK);
+        let (status, body) = send(
+            &repo,
+            "DELETE",
+            "/api/roles",
+            serde_json::json!({ "node": "p", "id": "user:member" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(body["items"][0], "p#S001");
     }
 
     #[tokio::test]

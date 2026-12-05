@@ -55,6 +55,7 @@ export interface Item {
   created: string | null
   closed: string | null
   type: string | null
+  roles: string[]
   personas: string[]
   release: string | null
   effective_release: EffectiveRelease | null
@@ -179,6 +180,18 @@ export interface Person {
 }
 
 export interface Persona {
+  name: string
+  description?: string
+  role?: string
+}
+
+export interface Role {
+  name: string
+  description?: string
+  rights?: string[]
+}
+
+export interface Right {
   name: string
   description?: string
 }
@@ -394,7 +407,7 @@ export interface CalendarRefusal {
   problems?: CalendarProblem[]
 }
 
-export type FeatureKey = 'epics' | 'stories' | 'stories.personas' | 'questions' | 'reflexions' | 'ressources'
+export type FeatureKey = 'epics' | 'stories' | 'stories.roles' | 'stories.personas' | 'questions' | 'reflexions' | 'ressources'
 
 export type Features = Record<FeatureKey, boolean>
 
@@ -423,6 +436,8 @@ export interface NodeReport {
     tracker_from: string | null
     estimates_from: EstimateSources
     people_from: Record<string, string>
+    rights_from: Record<string, string>
+    roles_from: Record<string, string>
     personas_from: Record<string, string>
   }
 }
@@ -443,6 +458,10 @@ export interface NodeSummary {
   changelog?: ChangelogSettings
   people?: Record<string, Person>
   people_from?: Record<string, string>
+  rights?: Record<string, Right>
+  rights_from?: Record<string, string>
+  roles?: Record<string, Role>
+  roles_from?: Record<string, string>
   personas?: Record<string, Persona>
   personas_from?: Record<string, string>
   tracker_from?: string | null
@@ -547,6 +566,7 @@ export interface PersonaEntry {
   id: string
   name: string
   description?: string
+  role: string | null
   used_by: string[]
 }
 
@@ -556,6 +576,50 @@ export interface PersonaDirectory {
 }
 
 export interface PersonaChange {
+  node: string
+  id: string
+  name?: string
+  description?: string
+  role?: string
+  rename_to?: string
+}
+
+export interface RoleEntry {
+  id: string
+  name: string
+  description?: string
+  rights: string[]
+  personas: string[]
+  used_by: string[]
+}
+
+export interface RoleDirectory {
+  node: string
+  roles: RoleEntry[]
+}
+
+export interface RoleChange {
+  node: string
+  id: string
+  name?: string
+  description?: string
+  rights?: string[]
+  rename_to?: string
+}
+
+export interface RightEntry {
+  id: string
+  name: string
+  description?: string
+  roles: string[]
+}
+
+export interface RightDirectory {
+  node: string
+  rights: RightEntry[]
+}
+
+export interface RightChange {
   node: string
   id: string
   name?: string
