@@ -225,7 +225,7 @@ flowchart LR
 
 ## Develop
 
-`make check` runs every check the CI runs: format, clippy and tests on the Rust side; typecheck, lint, Feature-Sliced Design and tests on the front. `make release VERSION=x.y.z` tags a release, which the CI builds and publishes to the Homebrew tap.
+`make check` runs every check the CI runs: format, clippy and tests on the Rust side; typecheck, lint, Feature-Sliced Design and tests on the front. Both `develop` and `main` are protected: every change goes through a pull request with green CI. `make release VERSION=x.y.z` moves a release one step further each time it runs, describing where it stands and asking before acting: it refuses a version that is not the next patch, minor or major step after the last tag, opens the version bump as a pull request into `develop` with its `CHANGELOG.md` section (drafted by Claude from the Ariane release and the merged pull requests, if you accept), merges it once green, then tags it, and the CI builds and publishes to the Homebrew tap.
 
 The screenshots in `docs/images/` are taken on the demo, in dark and light: `pnpm -C docs/screenshots install`, then `pnpm -C docs/screenshots capture` after `cargo build`.
 
