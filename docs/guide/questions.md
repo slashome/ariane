@@ -13,11 +13,11 @@ A question is a decision put to someone — whom it's asked to, its options and 
 - A segmented filter — **open / answered / dropped** — and a **Mine** switch that keeps only the questions asked to you — the `owner` of the machine's configuration, `ariane config set owner <handle>`; the switch is disabled until it is declared.
 - Per row: the title (linking to its detail page), a status badge, the node (when out of scope), "Part of <story/epic>" when it names one in `parent`, "Asked to <names>", its age in days since `created`, a red **blocks N item(s)** badge when something depends on it, and — for an open question — "Recommends: <label>"; for an answered one, "Answered: <label>".
 - The empty state: "A question is a decision put to someone, created with `ariane ask` or an agent's questionnaire" — the interface never creates a question, only answers or drops one.
-- The dashboard's **Waiting for your answer** panel reuses the same data for one person: the open questions asked to you, across every node, sorted by how many items they block, then by age; it shows nothing when none are asked to you.
+- The dashboard counts the same data for one person: a banner gives the open questions asked to you across every node and how many block an item, and each pinned card a badge for its node; both open this page filtered on them.
 
 ## What you can do
 
-- Filter by status, toggle **Mine**, scope to a node; click a row to open the question.
+- Filter by status, toggle **Mine**, scope to a node; click a row to open the question. The address keeps them: `?status=open&mine=1&node=<path>`, and `descendants=1` includes the node's sub-nodes whatever the switch says, as the dashboard's badges do.
 - On an open question: choose one of its options (the recommended one pre-selected and tagged **Recommended**), or **Other** to add a new option's id and label on the spot, or — without options — type a free-text answer; add the **Reasoning**, written into the body's `## Réponse` section; optionally list **Tasks to create from this answer**, one title per line; then **Answer**.
 - On an answered or dropped question: see "Answered: <label> on <date>" or "Dropped", and a **Created** list linking every item its `outcome` names, including the tasks planned from the answer.
 - Follow a **blocks N item(s)** badge, or a question's `parent`, to the work it holds up: until the question is answered or dropped, that work — and anything waiting on it in turn, through its story or epic — is left unscheduled, reason `open_question`, in the Gantt's unscheduled strip rather than on the timeline.
@@ -76,7 +76,7 @@ ariane answer --repo examples/demo minos/labyrinth#Q004 seven \
 
 ## See also
 
-- [Dashboard](dashboard.md) — the "Waiting for your answer" panel.
+- [Dashboard](dashboard.md) — the banner and the badges that count your open questions.
 - [Gantt](gantt.md) — where work held by an open question shows as unscheduled.
 - [Epics](epics.md), [Stories](stories.md) — the `parent` a question can show with.
 - [`SPEC.md` §1.1](../../SPEC.md#11-scope), [§1.3](../../SPEC.md#13-core-keys) ("Questions"), [§3.2](../../SPEC.md#32-work).

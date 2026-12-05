@@ -4,6 +4,7 @@ import { indexByReference, useItems } from '@/entities/item'
 import { useOwner, useQuestions } from '@/entities/question'
 import { inScope, useItemFilters } from '@/features/filter-items'
 import type { Question } from '@/shared/api'
+import { searchParamKeys } from '@/shared/config'
 import { useSearchParam } from '@/shared/lib'
 import { EmptyState, ErrorState, LoadingState, PageHeader, Segmented, Switch } from '@/shared/ui'
 import { filterQuestions, groupByNode, type StatusFilter } from '../model/questions'
@@ -16,8 +17,8 @@ export function QuestionsPage() {
   const owner = useOwner()
   const { data: items = [] } = useItems()
   const { filters } = useItemFilters()
-  const [status, setStatus] = useSearchParam('status')
-  const [mine, setMine] = useSearchParam('mine')
+  const [status, setStatus] = useSearchParam(searchParamKeys.status)
+  const [mine, setMine] = useSearchParam(searchParamKeys.mine)
 
   const scoped = useMemo(
     () => questions.filter((question) => inScope(question.node, filters.node, filters.includeDescendants)),
