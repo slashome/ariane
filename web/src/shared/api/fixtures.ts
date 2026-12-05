@@ -19,6 +19,7 @@ export function makeItem(overrides: Partial<Item> = {}): Item {
     created: null,
     closed: null,
     type: null,
+    roles: [],
     personas: [],
     release: null,
     effective_release: null,

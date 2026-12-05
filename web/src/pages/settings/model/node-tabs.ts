@@ -3,7 +3,7 @@ export const nodeTabs = [
   { value: 'sizes', label: 'Sizes' },
   { value: 'releases', label: 'Releases' },
   { value: 'people', label: 'People' },
-  { value: 'personas', label: 'Personas' },
+  { value: 'roles', label: 'Roles' },
   { value: 'routes', label: 'Routes' },
   { value: 'workflow', label: 'Workflow' },
   { value: 'tracker', label: 'Tracker' },
@@ -15,9 +15,10 @@ export type NodeTab = (typeof nodeTabs)[number]['value']
 
 export const tabParam = 'tab'
 
-export function tabOf(value: string | null, personasOn: boolean): NodeTab {
-  const found = nodeTabs.find((entry) => entry.value === value)
-  if (found === undefined || (found.value === 'personas' && !personasOn)) {
+export function tabOf(value: string | null, rolesOn: boolean): NodeTab {
+  const wanted = value === 'personas' ? 'roles' : value
+  const found = nodeTabs.find((entry) => entry.value === wanted)
+  if (found === undefined || (found.value === 'roles' && !rolesOn)) {
     return 'general'
   }
   return found.value

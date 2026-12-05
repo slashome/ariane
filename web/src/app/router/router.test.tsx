@@ -35,7 +35,7 @@ const items = [
 let proxy: unknown = {}
 let nodes: unknown = [{ path: 'p', items: 5, workflow: [], tracker: null }]
 
-const allOn = { epics: true, stories: true, 'stories.personas': false, questions: true, reflexions: true, ressources: true }
+const allOn = { epics: true, stories: true, 'stories.roles': false, 'stories.personas': false, questions: true, reflexions: true, ressources: true }
 
 function section(name: string, navigation = 'Main'): HTMLElement {
   const toggle = within(screen.getByRole('navigation', { name: navigation })).getByRole('button', { name })
@@ -110,28 +110,32 @@ describe('the navigation', () => {
     expect(within(settings).getByRole('link', { name: 'Node' })).toHaveAttribute('href', '/settings/node')
   })
 
-  it('sends the former Personas tab of People to Stories › Personas', async () => {
+  it('sends the former Personas tab of People, and the former Personas page, to Stories › Roles', async () => {
     const router = renderAt('/people?tab=personas&node=p')
-    await waitFor(() => expect(router.state.location.pathname).toBe('/stories/personas'))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/stories/roles'))
     expect(router.state.location.search).toBe('?node=p')
+    cleanup()
+    const moved = renderAt('/stories/personas?node=p')
+    await waitFor(() => expect(moved.state.location.pathname).toBe('/stories/roles'))
+    expect(moved.state.location.search).toBe('?node=p')
   })
 
-  it('hides the kinds a node switches off, and shows Personas where they are on', async () => {
+  it('hides the kinds a node switches off, and shows Roles where they are on', async () => {
     nodes = [
       { path: 'p', items: 5, workflow: [], features: { ...allOn, epics: false, questions: false } },
-      { path: 'q', items: 0, workflow: [], features: { ...allOn, questions: false, 'stories.personas': true } },
+      { path: 'q', items: 0, workflow: [], features: { ...allOn, questions: false, 'stories.roles': true } },
     ]
     renderAt('/tasks/list?node=p')
     const nav = screen.getByRole('navigation', { name: 'Main' })
     await waitFor(() => expect(within(nav).queryByRole('link', { name: /^Epics/ })).toBeNull())
     expect(within(nav).queryByRole('link', { name: /^Questions/ })).toBeNull()
-    expect(within(section('Stories')).queryByRole('link', { name: 'Personas' })).toBeNull()
+    expect(within(section('Stories')).queryByRole('link', { name: 'Roles' })).toBeNull()
     cleanup()
     renderAt('/tasks/list')
     const all = screen.getByRole('navigation', { name: 'Main' })
     await waitFor(() => expect(within(all).queryByRole('link', { name: /^Questions/ })).toBeNull())
     expect(within(all).getByRole('link', { name: /^Epics/ })).toBeInTheDocument()
-    expect(within(section('Stories')).getByRole('link', { name: 'Personas' })).toHaveAttribute('href', '/stories/personas')
+    expect(within(section('Stories')).getByRole('link', { name: 'Roles' })).toHaveAttribute('href', '/stories/roles')
   })
 
   it('counts each menu entry and the status bar shows the branch and the uncommitted files', async () => {
