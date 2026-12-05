@@ -51,6 +51,8 @@ Two constraints are already settled elsewhere. ADR-0005 puts the CLI in Rust, as
 
 > **Amended 2026-12-04: the matrix places epics and the work outside any epic** ([ADR-0033](0033-size-in-fibonacci-points-and-place-epics-on-the-matrix.md)). Its columns are no longer sizes but the hours of each unit's estimate, in weeks of the node's calendar (≤ 1 week, ≤ 2 weeks, ≤ 1 month, ≤ 1 quarter, more); it places epics, stories without epic and tasks without story, and dragging sets the impact only. The dashboard's quick wins are the high-impact units of its two smallest columns.
 
+> **Amended 2026-12-05: a card counts the questions waiting for the owner** ([ADR-0037](0037-surface-waiting-questions-as-dashboard-badges.md)). Next to the node's name, a badge counts the open questions asked to the owner in the node and its sub-nodes, and how many of them block an item; it links to them on the Questions page. A one-line banner above the cards gives the same count for the whole tree.
+
 > **Amended 2026-10-23.** Pins and their order, and the interface's theme, live in `settings.toml` at the root of the content repository, not in `config.toml`, which is versioned nowhere ([ADR-0013](0013-define-the-configuration-schema-in-code.md), amended). The interface's git actions cover `settings.toml` next to `tree/`.
 
 **Permanent availability.**

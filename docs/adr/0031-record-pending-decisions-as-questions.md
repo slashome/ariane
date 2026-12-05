@@ -1,6 +1,6 @@
 # ADR-0031 — Record pending decisions as questions
 
-- **Status:** Accepted
+- **Status:** Accepted, amended by [ADR-0037](0037-surface-waiting-questions-as-dashboard-badges.md)
 - **Date:** 2026-11-26
 - **Concerns:** SPEC §1.1, §1.3, §1.4, §1.6, §1.7, §3.2, §3.3; epic `slashome/ariane#E010`, story `slashome/ariane#S044`; [ADR-0008](0008-give-every-item-a-versioned-front-matter.md), [ADR-0015](0015-name-whom-an-item-waits-for.md), [ADR-0019](0019-group-stories-into-epics.md), [ADR-0028](0028-compute-the-forecast-in-one-place.md)
 
@@ -37,6 +37,8 @@ The `waiting` category (ADR-0015) names whom an item waits for, but on the item 
 
 - The roadmaps lose the hours invented for decisions, and gain an `open_question` list of unscheduled work, which says exactly which answer holds which part of the plan.
 - One place answers "what waits for me": `ariane questions --asked-to <handle>` and the dashboard panel, across every node.
+
+> **Amended 2026-12-05: the dashboard summarises, the Questions page lists** ([ADR-0037](0037-surface-waiting-questions-as-dashboard-badges.md)). The dashboard panel listed every open question asked to the owner, and with 26 of them it buried the pinned cards. It gives way to a one-line banner — how many questions wait for the owner across the tree, how many block an item, how many sit outside the pinned nodes — and to a badge on each pinned card counting the node's own, sub-nodes included. Both link to the Questions page, filtered on the owner's open questions, which remains the place to read and answer them.
 - The owner must be declared under `[people]` wherever questions are asked to them; their handle is declared once at the root of the tree, so that every node can ask them.
 - An answer turns into planned work in one step, but only on confirmation: the tool never guesses tasks from an answer.
 - A sixth kind touches every list, filter, count and route that enumerates kinds, and `ariane schema --json` grows a kind, a prefix, a status vocabulary and five keys.
