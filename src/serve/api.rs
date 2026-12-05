@@ -195,7 +195,7 @@ pub async fn show(Shared(state): Shared<Arc<State>>, Query(query): Query<ShowQue
 
 /// `GET /api/nodes`: every node with its own `description`, its item count, its features
 /// (`[features]`, inherited key by key) and the node each comes from (`features_from`, `null` for a
-/// default, ADR-0035), effective workflow, releases in delivery order (`[[release]]`, inherited, `null` when none applies) and the node that declares them, what sizes cost (`[estimates]`, inherited key by key) and the node each key comes from (`estimates_from`, `null` for the value of ADR-0025), people (`[people]`, inherited) and the node each comes from (`people_from`), personas (`[personas]`, inherited, empty where `stories.personas` is off) and the node each comes from (`personas_from`), and tracker binding (after `node.toml` inheritance, ADR-0008 and
+/// default, ADR-0035), effective workflow, releases in delivery order (`[[release]]`, inherited, `null` when none applies) and the node that declares them, what sizes cost (`[estimates]`, inherited key by key) and the node each key comes from (`estimates_from`, `null` for the value of ADR-0025), people (`[people]`, inherited) and the node each comes from (`people_from`), rights and roles (`[rights]`, `[roles]`, inherited, empty where `stories.roles` is off) and the node each comes from (`rights_from`, `roles_from`), personas (`[personas]`, inherited, empty where `stories.personas` is off) and the node each comes from (`personas_from`), and tracker binding (after `node.toml` inheritance, ADR-0008 and
 /// ADR-0011), the date of its latest commit, computed when the tree was
 /// loaded, and the columns of its size × impact matrix in weeks of its
 /// carrier's focused hours on the personal calendar (`matrix`, ADR-0033). The
@@ -241,6 +241,10 @@ pub async fn nodes(Shared(state): Shared<Arc<State>>) -> Response {
                     "changelog": effective.changelog,
                     "people": effective.people,
                     "people_from": effective.people_from,
+                    "rights": effective.rights,
+                    "rights_from": effective.rights_from,
+                    "roles": effective.roles,
+                    "roles_from": effective.roles_from,
                     "personas": effective.personas,
                     "personas_from": effective.personas_from,
                     "tracker": effective.tracker,
@@ -1078,17 +1082,45 @@ pub async fn remove_person(
     .await
 }
 
-/// `GET /api/personas`: the nodes that declare a tracker or personas, with
-/// their personas and the items written for each.
+/// `GET /api/personas`: the nodes of the directory (those that declare a
+/// tracker, rights, roles or personas, or switch roles or personas on), with
+/// their personas, the role each holds and the items written for each.
 pub async fn personas(Shared(state): Shared<Arc<State>>) -> Response {
-    with_tree(&state, |tree| {
-        serde_json::to_value(crate::personas::list(tree)).unwrap_or(Value::Null)
-    })
+    with_tree(&state, personas_directory)
 }
 
-/// The body of the writes of `/api/personas`.
+/// The directory of personas as JSON.
+fn personas_directory(tree: &crate::tree::Tree) -> Value {
+    serde_json::to_value(crate::personas::list(tree)).unwrap_or(Value::Null)
+}
+
+/// `GET /api/roles`: the nodes of the directory, with their roles, the
+/// rights each holds, the personas that hold each and the items written for
+/// each.
+pub async fn roles(Shared(state): Shared<Arc<State>>) -> Response {
+    with_tree(&state, roles_directory)
+}
+
+/// The directory of roles as JSON.
+fn roles_directory(tree: &crate::tree::Tree) -> Value {
+    serde_json::to_value(crate::roles::list(tree)).unwrap_or(Value::Null)
+}
+
+/// `GET /api/rights`: the nodes of the directory, with their rights and the
+/// roles that hold each.
+pub async fn rights(Shared(state): Shared<Arc<State>>) -> Response {
+    with_tree(&state, rights_directory)
+}
+
+/// The directory of rights as JSON.
+fn rights_directory(tree: &crate::tree::Tree) -> Value {
+    serde_json::to_value(crate::rights::list(tree)).unwrap_or(Value::Null)
+}
+
+/// The body of the writes of `/api/personas`, `/api/roles` and
+/// `/api/rights`.
 #[derive(Debug, Deserialize)]
-pub struct PersonaRequest {
+pub struct VocabularyRequest {
     pub node: String,
     pub id: String,
     #[serde(default)]
@@ -1096,19 +1128,27 @@ pub struct PersonaRequest {
     /// The description in Markdown; an empty one removes it.
     #[serde(default)]
     pub description: Option<String>,
-    /// A new id, rewritten in the items that name the persona.
+    /// The role a persona holds.
+    #[serde(default)]
+    pub role: Option<String>,
+    /// The rights a role holds; an empty list removes them.
+    #[serde(default)]
+    pub rights: Option<Vec<String>>,
+    /// A new id, rewritten wherever the entry is named.
     #[serde(default)]
     pub rename_to: Option<String>,
 }
 
-/// Runs one change of the personas, reloads the tree and answers the new
-/// directory; `422` for a refused change, `409` with the items for a persona
-/// still named.
-async fn change_personas(
+/// The outcome of one change of a directory.
+type Changed = anyhow::Result<Result<(), crate::vocabulary::Refusal>>;
+
+/// Runs one change of a directory, reloads the tree and answers the new
+/// `directory`; `422` for a refused change, `409` with what still names an
+/// entry being removed.
+async fn change_vocabulary(
     state: Arc<State>,
-    change: impl FnOnce(&crate::tree::Tree) -> anyhow::Result<Result<(), crate::personas::Refusal>>
-    + Send
-    + 'static,
+    change: impl FnOnce(&crate::tree::Tree) -> Changed + Send + 'static,
+    directory: fn(&crate::tree::Tree) -> Value,
 ) -> Response {
     exclusive(state, move |state| {
         let outcome = match state.tree.read() {
@@ -1117,10 +1157,10 @@ async fn change_personas(
         };
         match outcome {
             Err(failure) => return error(StatusCode::INTERNAL_SERVER_ERROR, &format!("{failure:#}")),
-            Ok(Err(crate::personas::Refusal::Used(items))) => {
+            Ok(Err(crate::vocabulary::Refusal::Used(items))) => {
                 return (
                     StatusCode::CONFLICT,
-                    Json(json!({ "error": crate::personas::Refusal::Used(items.clone()).to_string(), "items": items })),
+                    Json(json!({ "error": crate::vocabulary::Refusal::Used(items.clone()).to_string(), "items": items })),
                 )
                     .into_response();
             }
@@ -1130,68 +1170,254 @@ async fn change_personas(
         if let Err(failure) = state.reload() {
             return error(StatusCode::INTERNAL_SERVER_ERROR, &format!("{failure:#}"));
         }
-        with_tree(state, |tree| serde_json::to_value(crate::personas::list(tree)).unwrap_or(Value::Null))
+        with_tree(state, directory)
     })
     .await
 }
 
-/// `POST /api/personas`: declares a persona.
+/// Changes the name and the description of `request.id` with the setters
+/// of its directory, stopping at the first refusal.
+fn rename_and_describe(
+    tree: &crate::tree::Tree,
+    request: &VocabularyRequest,
+    set_name: fn(&crate::tree::Tree, &crate::tree::NodePath, &str, &str) -> Changed,
+    set_description: fn(&crate::tree::Tree, &crate::tree::NodePath, &str, &str) -> Changed,
+) -> Changed {
+    let node = crate::tree::NodePath::new(&request.node);
+    if let Some(name) = request.name.as_deref()
+        && let Err(refusal) = set_name(tree, &node, &request.id, name)?
+    {
+        return Ok(Err(refusal));
+    }
+    if let Some(description) = request.description.as_deref()
+        && let Err(refusal) = set_description(tree, &node, &request.id, description)?
+    {
+        return Ok(Err(refusal));
+    }
+    Ok(Ok(()))
+}
+
+/// The new id of `request`, when it renames the entry.
+fn renamed(request: &VocabularyRequest) -> Option<&str> {
+    request.rename_to.as_deref().filter(|to| *to != request.id)
+}
+
+/// `POST /api/personas`: declares a persona, holding `role`.
 pub async fn add_persona(
     Shared(state): Shared<Arc<State>>,
-    Json(request): Json<PersonaRequest>,
+    Json(request): Json<VocabularyRequest>,
 ) -> Response {
-    change_personas(state, move |tree| {
-        crate::personas::add(
-            tree,
-            &crate::tree::NodePath::new(&request.node),
-            &request.id,
-            request.name.as_deref().unwrap_or_default(),
-            request.description.as_deref(),
-        )
-    })
+    change_vocabulary(
+        state,
+        move |tree| {
+            crate::personas::add(
+                tree,
+                &crate::tree::NodePath::new(&request.node),
+                &request.id,
+                request.name.as_deref().unwrap_or_default(),
+                request.description.as_deref(),
+                request.role.as_deref().unwrap_or_default(),
+            )
+        },
+        personas_directory,
+    )
     .await
 }
 
-/// `PATCH /api/personas`: changes a persona's name or description, and renames the id
-/// (items rewritten) when `rename_to` is given.
+/// `PATCH /api/personas`: changes a persona's name, description or role,
+/// and renames the id (items rewritten) when `rename_to` is given.
 pub async fn change_persona(
     Shared(state): Shared<Arc<State>>,
-    Json(request): Json<PersonaRequest>,
+    Json(request): Json<VocabularyRequest>,
 ) -> Response {
-    change_personas(state, move |tree| {
-        let node = crate::tree::NodePath::new(&request.node);
-        if let Some(name) = request.name.as_deref()
-            && let Err(refusal) = crate::personas::set_name(tree, &node, &request.id, name)?
-        {
-            return Ok(Err(refusal));
-        }
-        if let Some(description) = request.description.as_deref()
-            && let Err(refusal) =
-                crate::personas::set_description(tree, &node, &request.id, description)?
-        {
-            return Ok(Err(refusal));
-        }
-        match request.rename_to.as_deref().filter(|to| *to != request.id) {
-            Some(to) => crate::personas::rename(tree, &node, &request.id, to)
-                .map(|outcome| outcome.map(|_| ())),
-            None => Ok(Ok(())),
-        }
-    })
+    change_vocabulary(
+        state,
+        move |tree| {
+            let node = crate::tree::NodePath::new(&request.node);
+            if let Err(refusal) = rename_and_describe(
+                tree,
+                &request,
+                crate::personas::set_name,
+                crate::personas::set_description,
+            )? {
+                return Ok(Err(refusal));
+            }
+            if let Some(role) = request.role.as_deref()
+                && let Err(refusal) = crate::personas::set_role(tree, &node, &request.id, role)?
+            {
+                return Ok(Err(refusal));
+            }
+            match renamed(&request) {
+                Some(to) => crate::personas::rename(tree, &node, &request.id, to)
+                    .map(|outcome| outcome.map(|_| ())),
+                None => Ok(Ok(())),
+            }
+        },
+        personas_directory,
+    )
     .await
 }
 
 /// `DELETE /api/personas`: removes a persona no item names.
 pub async fn remove_persona(
     Shared(state): Shared<Arc<State>>,
-    Json(request): Json<PersonaRequest>,
+    Json(request): Json<VocabularyRequest>,
 ) -> Response {
-    change_personas(state, move |tree| {
-        crate::personas::remove(
-            tree,
-            &crate::tree::NodePath::new(&request.node),
-            &request.id,
-        )
-    })
+    change_vocabulary(
+        state,
+        move |tree| {
+            crate::personas::remove(
+                tree,
+                &crate::tree::NodePath::new(&request.node),
+                &request.id,
+            )
+        },
+        personas_directory,
+    )
+    .await
+}
+
+/// `POST /api/roles`: declares a role, holding `rights`.
+pub async fn add_role(
+    Shared(state): Shared<Arc<State>>,
+    Json(request): Json<VocabularyRequest>,
+) -> Response {
+    change_vocabulary(
+        state,
+        move |tree| {
+            crate::roles::add(
+                tree,
+                &crate::tree::NodePath::new(&request.node),
+                &request.id,
+                request.name.as_deref().unwrap_or_default(),
+                request.description.as_deref(),
+                request.rights.as_deref().unwrap_or_default(),
+            )
+        },
+        roles_directory,
+    )
+    .await
+}
+
+/// `PATCH /api/roles`: changes a role's name, description or rights, and
+/// renames the id (items and personas rewritten) when `rename_to` is given.
+pub async fn change_role(
+    Shared(state): Shared<Arc<State>>,
+    Json(request): Json<VocabularyRequest>,
+) -> Response {
+    change_vocabulary(
+        state,
+        move |tree| {
+            let node = crate::tree::NodePath::new(&request.node);
+            if let Err(refusal) = rename_and_describe(
+                tree,
+                &request,
+                crate::roles::set_name,
+                crate::roles::set_description,
+            )? {
+                return Ok(Err(refusal));
+            }
+            if let Some(rights) = request.rights.as_deref()
+                && let Err(refusal) = crate::roles::set_rights(tree, &node, &request.id, rights)?
+            {
+                return Ok(Err(refusal));
+            }
+            match renamed(&request) {
+                Some(to) => crate::roles::rename(tree, &node, &request.id, to)
+                    .map(|outcome| outcome.map(|_| ())),
+                None => Ok(Ok(())),
+            }
+        },
+        roles_directory,
+    )
+    .await
+}
+
+/// `DELETE /api/roles`: removes a role no item names and no persona holds.
+pub async fn remove_role(
+    Shared(state): Shared<Arc<State>>,
+    Json(request): Json<VocabularyRequest>,
+) -> Response {
+    change_vocabulary(
+        state,
+        move |tree| {
+            crate::roles::remove(
+                tree,
+                &crate::tree::NodePath::new(&request.node),
+                &request.id,
+            )
+        },
+        roles_directory,
+    )
+    .await
+}
+
+/// `POST /api/rights`: declares a right.
+pub async fn add_right(
+    Shared(state): Shared<Arc<State>>,
+    Json(request): Json<VocabularyRequest>,
+) -> Response {
+    change_vocabulary(
+        state,
+        move |tree| {
+            crate::rights::add(
+                tree,
+                &crate::tree::NodePath::new(&request.node),
+                &request.id,
+                request.name.as_deref().unwrap_or_default(),
+                request.description.as_deref(),
+            )
+        },
+        rights_directory,
+    )
+    .await
+}
+
+/// `PATCH /api/rights`: changes a right's name or description, and renames
+/// the id (roles rewritten) when `rename_to` is given.
+pub async fn change_right(
+    Shared(state): Shared<Arc<State>>,
+    Json(request): Json<VocabularyRequest>,
+) -> Response {
+    change_vocabulary(
+        state,
+        move |tree| {
+            let node = crate::tree::NodePath::new(&request.node);
+            if let Err(refusal) = rename_and_describe(
+                tree,
+                &request,
+                crate::rights::set_name,
+                crate::rights::set_description,
+            )? {
+                return Ok(Err(refusal));
+            }
+            match renamed(&request) {
+                Some(to) => crate::rights::rename(tree, &node, &request.id, to)
+                    .map(|outcome| outcome.map(|_| ())),
+                None => Ok(Ok(())),
+            }
+        },
+        rights_directory,
+    )
+    .await
+}
+
+/// `DELETE /api/rights`: removes a right no role holds.
+pub async fn remove_right(
+    Shared(state): Shared<Arc<State>>,
+    Json(request): Json<VocabularyRequest>,
+) -> Response {
+    change_vocabulary(
+        state,
+        move |tree| {
+            crate::rights::remove(
+                tree,
+                &crate::tree::NodePath::new(&request.node),
+                &request.id,
+            )
+        },
+        rights_directory,
+    )
     .await
 }
 

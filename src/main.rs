@@ -64,7 +64,7 @@ mod monday;
 mod node;
 /// `ariane people`: whom items may wait for.
 mod people;
-/// The personas a story is written for, as the interface edits them.
+/// The personas a story is written for, each holding a role, as the interface edits them.
 mod personas;
 /// `ariane proxy`: local names for the interface and the projects' servers.
 mod proxy;
@@ -79,8 +79,12 @@ mod relations;
 mod release;
 /// Discovery of the content repository on disk.
 mod repo;
+/// The rights roles hold, as the interface edits them.
+mod rights;
 /// `ariane roadmap`: the forecast of a node, as text or JSON.
 mod roadmap;
+/// The roles a story is written for, each holding rights, as the interface edits them.
+mod roles;
 /// The core header schema, declared once as data.
 mod schema;
 /// `ariane search`: items found by header and body.
@@ -98,6 +102,8 @@ mod show;
 mod tasks;
 /// The whole content repository loaded in memory.
 mod tree;
+/// What the directories of rights, roles and personas share.
+mod vocabulary;
 /// The branches and pull requests of items.
 mod work;
 
