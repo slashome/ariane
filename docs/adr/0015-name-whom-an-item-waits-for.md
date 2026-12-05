@@ -45,3 +45,9 @@ The faithful mapping, but the board belongs to the whole team; changing its stat
 ### Remembering the status left, to return to it
 
 Automatic, but the status before the wait is rarely the right one after it: a review done sends the work forward, not back to "in progress".
+
+## Revisit if
+
+- The team's monday board gains a waiting status or a column for the person awaited, so that a wait no longer has to share "Bloqué" with `blocked`.
+- Waits turn out to be mostly on things rather than people, so that `waiting_for` routinely has no one to name.
+- The status left before a wait turns out to be the right one after it most of the time, which would argue for remembering it rather than asking.

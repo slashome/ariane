@@ -63,7 +63,7 @@ check-shipped-skill: ## Fail on an ADR mention or a relative link in the shipped
 check-rust-doc-headers: ## Fail on a Rust file under src/ or tests/ that does not start with a //! doc header
 	./tools/check-rust-doc-headers.sh
 
-check-adr-index: ## Fail on an ADR missing from the index, a row without its file, a reused number, a bad Status or a missing section
+check-adr-index: ## Fail on an ADR missing from the index, a row without its file, a reused number, a bad Status or sections out of the template
 	./tools/check-adr-index.sh
 
 check-skill-front-matter: ## Fail on a SKILL.md whose front-matter name differs from its folder or whose description is empty
