@@ -304,12 +304,15 @@ category = "done"
         assert_eq!(checks(&repo), vec![]);
     }
 
-    /// A node declaring two personas, with a story and a task of its own.
+    /// The roles and rights of `c`'s `node.toml`.
+    const ROLES: &str = "[rights.admin]\nname = \"Administrer\"\n\n[roles.dev]\nname = \"Développeur\"\nrights = [\"admin\"]\n\n[roles.\"user:rh\"]\nname = \"RH\"\n\n";
+
+    /// A node declaring two roles and two personas, one holding each.
     fn personas_base() -> Repo {
         let repo = Repo::new();
         repo.write(
             "c/node.toml",
-            "[features.stories]\npersonas = true\n\n[personas.\"cmc:dev\"]\nname = \"Développeur CMC\"\n\n[personas.\"user:rh\"]\nname = \"RH\"\n",
+            &format!("[features.stories]\nroles = true\npersonas = true\n\n{ROLES}[personas.\"cmc:dev\"]\nname = \"Développeur CMC\"\nrole = \"dev\"\n\n[personas.\"user:rh\"]\nname = \"RH\"\nrole = \"user:rh\"\n"),
         );
         repo
     }
@@ -325,7 +328,7 @@ category = "done"
         only(&repo, Check::PersonasOff);
         repo.write(
             "c/node.toml",
-            "[personas.\"cmc:dev\"]\nname = \"Développeur CMC\"\n",
+            "[features.stories]\nroles = true\n\n[personas.\"cmc:dev\"]\nname = \"Développeur CMC\"\n",
         );
         let tree = Tree::load(repo.root()).unwrap();
         let findings = diagnose(&tree, None, false);
@@ -387,16 +390,108 @@ category = "done"
         let repo = personas_base();
         repo.write(
             "c/web/stories/S1-a.md",
-            &story("personas: [\"cmc:dev\", \"user:rh\"]\n"),
+            &story("roles: [dev, \"user:rh\"]\npersonas: [\"cmc:dev\", \"user:rh\"]\n"),
         );
         assert_eq!(checks(&repo), vec![]);
         repo.write(
             "c/web/stories/S1-a.md",
-            &story("personas: [\"cmc:dev\", \"user:ceo\"]\n"),
+            &story("roles: [dev]\npersonas: [\"cmc:dev\", \"user:ceo\"]\n"),
         );
         only(&repo, Check::UnknownPersona);
-        repo.write("c/web/stories/S1-a.md", &story("personas: cmc:dev\n"));
+        repo.write(
+            "c/web/stories/S1-a.md",
+            &story("roles: [dev]\npersonas: cmc:dev\n"),
+        );
         only(&repo, Check::WrongType);
+    }
+
+    #[test]
+    fn a_story_names_the_role_of_each_of_its_personas() {
+        let repo = personas_base();
+        repo.write(
+            "c/web/stories/S1-a.md",
+            &story("roles: [\"user:rh\", ceo]\npersonas: [\"cmc:dev\"]\n"),
+        );
+        let tree = Tree::load(repo.root()).unwrap();
+        let findings = diagnose(&tree, None, false);
+        let found: Vec<Check> = findings.iter().map(|finding| finding.check).collect();
+        assert_eq!(
+            found,
+            [Check::UnknownRole, Check::PersonaRoleNotNamed],
+            "{findings:?}"
+        );
+        assert!(
+            matches!(&findings[1].remedy, Remedy::Human { resolutions } if resolutions[0] == "add `dev` to `roles`"),
+            "{:?}",
+            findings[1].remedy
+        );
+        repo.write("c/web/stories/S1-a.md", &story("roles: [dev]\n"));
+        assert_eq!(checks(&repo), vec![]);
+    }
+
+    #[test]
+    fn roles_hold_declared_rights_and_personas_a_declared_role() {
+        let repo = Repo::new();
+        repo.write(
+            "c/node.toml",
+            "[features.stories]\nroles = true\npersonas = true\n\n[roles.dev]\nname = \"Dev\"\nrights = [\"deploy\"]\n\n[personas.ana]\nname = \"Ana\"\n\n[personas.bob]\nname = \"Bob\"\nrole = \"ops\"\n",
+        )
+        .write("c/tasks/T1-a.md", "---\nariane: 3\nnode: c\nid: T1\ntitle: A\nstatus: todo\n---\n");
+        let tree = Tree::load(repo.root()).unwrap();
+        let findings = diagnose(&tree, None, false);
+        let found: Vec<Check> = findings.iter().map(|finding| finding.check).collect();
+        assert_eq!(
+            found,
+            [
+                Check::UnknownRight,
+                Check::PersonaWithoutRole,
+                Check::UnknownRole
+            ],
+            "{findings:?}"
+        );
+        assert!(
+            findings
+                .iter()
+                .all(|finding| finding.severity == Severity::Error)
+        );
+        assert!(
+            matches!(&findings[1].remedy, Remedy::Human { resolutions } if resolutions[0].contains("set `role = \"<role>\"` on `[personas.\"ana\"]`") && resolutions[1].contains("one of: dev")),
+            "{:?}",
+            findings[1].remedy
+        );
+    }
+
+    #[test]
+    fn roles_where_the_feature_is_off_are_never_read() {
+        let repo = Repo::new();
+        repo.write(
+            "c/node.toml",
+            &format!("[features.stories]\npersonas = true\n\n{ROLES}"),
+        )
+        .write(
+            "c/web/stories/S1-a.md",
+            &story("roles: [dev]\npersonas: [x]\n"),
+        );
+        let tree = Tree::load(repo.root()).unwrap();
+        let findings = diagnose(&tree, None, false);
+        let found: Vec<Check> = findings.iter().map(|finding| finding.check).collect();
+        assert_eq!(
+            found,
+            [Check::UnreadRoles, Check::RolesOff, Check::PersonasOff],
+            "{findings:?}"
+        );
+        assert!(
+            findings[2]
+                .message
+                .contains("`stories.roles` is off (default)"),
+            "{}",
+            findings[2].message
+        );
+        assert!(
+            matches!(&findings[2].remedy, Remedy::Human { resolutions } if resolutions[0].contains("ariane node set c/web --feature stories.roles=on`")),
+            "{:?}",
+            findings[2].remedy
+        );
     }
 
     #[test]

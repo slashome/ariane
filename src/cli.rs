@@ -86,7 +86,7 @@ pub enum Command {
     )]
     Doctor(DoctorArgs),
     #[command(
-        about = "Bring items, and the [estimates] and personas of node.toml files, to the current schema version"
+        about = "Bring items, and the [estimates], personas and roles of node.toml files, to the current schema version"
     )]
     Migrate(MigrateArgs),
     #[command(
@@ -782,7 +782,7 @@ pub struct NodeArgs {
 #[derive(Subcommand)]
 pub enum NodeCommand {
     #[command(
-        about = "Set the node's description, or a feature: epics, stories, stories.personas, questions, reflexions, ressources"
+        about = "Set the node's description, or a feature: epics, stories, stories.roles, stories.personas, questions, reflexions, ressources"
     )]
     Set {
         node: String,

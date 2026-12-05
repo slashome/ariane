@@ -2,11 +2,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import type { NodeSummary, PersonaDirectory } from '@/shared/api'
+import type { NodeSummary, PersonaDirectory, RightDirectory, RoleDirectory } from '@/shared/api'
 import { NodeSettingsPage } from './node-page'
 
-const features = { epics: true, stories: true, 'stories.personas': false, questions: true, reflexions: true, ressources: true }
-const unset = { epics: null, stories: null, 'stories.personas': null, questions: null, reflexions: null, ressources: null }
+const features = { epics: true, stories: true, 'stories.roles': false, 'stories.personas': false, questions: true, reflexions: true, ressources: true }
+const unset = { epics: null, stories: null, 'stories.roles': null, 'stories.personas': null, questions: null, reflexions: null, ressources: null }
 
 const nodes: NodeSummary[] = [
   {
@@ -32,17 +32,25 @@ const nodes: NodeSummary[] = [
     path: 'cmc/cmc-lib',
     workflow: [],
     items: 0,
-    features: { ...features, 'stories.personas': true },
-    features_from: { ...unset, 'stories.personas': 'cmc' },
-    personas: { 'cmc:dev': { name: 'Développeur' }, 'lib:int': { name: 'Intégrateur' } },
+    features: { ...features, 'stories.roles': true, 'stories.personas': true },
+    features_from: { ...unset, 'stories.roles': 'cmc', 'stories.personas': 'cmc' },
+    rights: { admin: { name: 'Administrer' } },
+    rights_from: { admin: 'cmc' },
+    roles: { dev: { name: 'Dev', rights: ['admin'] } },
+    roles_from: { dev: 'cmc' },
+    personas: { 'cmc:dev': { name: 'Développeur', role: 'dev' }, 'lib:int': { name: 'Intégrateur', role: 'dev' } },
     personas_from: { 'cmc:dev': 'cmc', 'lib:int': 'cmc/cmc-lib' },
   },
 ]
 
 const personas: PersonaDirectory[] = [
-  { node: 'cmc', personas: [{ id: 'cmc:dev', name: 'Développeur', used_by: ['cmc/cmc-lib#S1'] }] },
-  { node: 'cmc/cmc-lib', personas: [{ id: 'lib:int', name: 'Intégrateur', used_by: [] }] },
+  { node: 'cmc', personas: [{ id: 'cmc:dev', name: 'Développeur', role: 'dev', used_by: ['cmc/cmc-lib#S1'] }] },
+  { node: 'cmc/cmc-lib', personas: [{ id: 'lib:int', name: 'Intégrateur', role: 'dev', used_by: [] }] },
 ]
+
+const roles: RoleDirectory[] = [{ node: 'cmc', roles: [{ id: 'dev', name: 'Dev', rights: ['admin'], personas: ['cmc:dev', 'lib:int (cmc/cmc-lib)'], used_by: [] }] }]
+
+const rights: RightDirectory[] = [{ node: 'cmc', rights: [{ id: 'admin', name: 'Administrer', roles: ['dev'] }] }]
 
 function renderAt(url: string) {
   const fetch = vi.fn(async (input: string, init?: RequestInit) => {
@@ -52,6 +60,10 @@ function renderAt(url: string) {
       body = nodes
     } else if (input.startsWith('/api/personas')) {
       body = personas
+    } else if (input.startsWith('/api/roles')) {
+      body = roles
+    } else if (input.startsWith('/api/rights')) {
+      body = rights
     } else if (input.startsWith('/api/items')) {
       body = []
     } else if (input.startsWith('/api/proxy')) {
@@ -98,11 +110,11 @@ describe('the node settings', () => {
     expect(screen.getByTestId('feature-origin-epics')).toHaveTextContent('default')
     expect(within(screen.getByRole('group', { name: 'Reflexions' })).getByRole('button', { name: 'off' })).toHaveAttribute('aria-pressed', 'true')
     expect(within(screen.getByRole('group', { name: 'Epics' })).getByRole('button', { name: 'inherit' })).toHaveAttribute('aria-pressed', 'true')
-    await userEvent.click(within(screen.getByRole('group', { name: 'Personas of stories' })).getByRole('button', { name: 'on' }))
+    await userEvent.click(within(screen.getByRole('group', { name: 'Roles of stories' })).getByRole('button', { name: 'on' }))
     await userEvent.click(within(screen.getByRole('group', { name: 'Reflexions' })).getByRole('button', { name: 'inherit' }))
     await waitFor(() =>
       expect(sent(fetch, 'PATCH', '/api/nodes')).toEqual([
-        { node: 'slashome/pharmakon', features: { 'stories.personas': true } },
+        { node: 'slashome/pharmakon', features: { 'stories.roles': true } },
         { node: 'slashome/pharmakon', features: { reflexions: null } },
       ]),
     )
@@ -127,20 +139,23 @@ describe('the node settings', () => {
     )
   })
 
-  it('offers the Personas tab only where the feature is on', async () => {
-    renderAt('/settings/node?node=slashome/pharmakon&tab=personas')
+  it('offers the Roles tab only where the feature is on', async () => {
+    renderAt('/settings/node?node=slashome/pharmakon&tab=roles')
     expect(await screen.findByRole('tab', { name: 'General' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.queryByRole('tab', { name: 'Personas' })).toBeNull()
+    expect(screen.queryByRole('tab', { name: 'Roles' })).toBeNull()
   })
 
-  it('lists the personas of the node, its own and those it inherits', async () => {
+  it('lists the roles, personas and rights of the node, its own and those it inherits', async () => {
     renderAt('/settings/node?node=cmc/cmc-lib&tab=personas')
-    expect(await screen.findByRole('tab', { name: 'Personas' })).toHaveAttribute('aria-selected', 'true')
+    expect(await screen.findByRole('tab', { name: 'Roles' })).toHaveAttribute('aria-selected', 'true')
+    expect(await screen.findByTestId('role-origin-dev')).toHaveTextContent('from cmc')
+    expect(screen.getByTestId('right-origin-admin')).toHaveTextContent('from cmc')
+    expect(within(screen.getByRole('table', { name: 'Roles of cmc/cmc-lib' })).getByText('Administrer')).toBeInTheDocument()
     expect(await screen.findByTestId('persona-origin-cmc:dev')).toHaveTextContent('from cmc')
     expect(screen.getByTestId('persona-origin-lib:int')).toHaveTextContent('own')
     expect(screen.getByRole('button', { name: 'Edit Intégrateur' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Edit Développeur' })).toBeNull()
-    expect(screen.getByRole('link', { name: 'cmc' })).toBeInTheDocument()
+    expect(screen.getAllByRole('link', { name: 'cmc' }).length).toBeGreaterThan(0)
   })
 
   it('shows where each estimate comes from, writes this node and resets its own keys', async () => {

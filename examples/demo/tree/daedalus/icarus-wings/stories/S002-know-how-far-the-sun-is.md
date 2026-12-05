@@ -4,6 +4,8 @@ node: daedalus/icarus-wings
 id: S002
 title: Know how far the sun is
 status: todo
+roles:
+- pilot
 personas:
 - 'wings:pilot'
 parent: E001

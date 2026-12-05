@@ -87,7 +87,7 @@ export function PeoplePage() {
       id: 'awaited',
       header: 'Awaited by',
       sortValue: (person) => person.awaited_by.length || null,
-      cell: (person) => <ItemReferences references={person.awaited_by} />,
+      cell: (person) => <ItemReferences references={person.awaited_by} relativeTo={scope} />,
     },
     {
       id: 'actions',
@@ -115,7 +115,7 @@ export function PeoplePage() {
     const next = new URLSearchParams(search)
     next.delete('tab')
     const rest = next.toString()
-    return <Navigate to={{ pathname: routes.personas, search: rest === '' ? '' : `?${rest}` }} replace />
+    return <Navigate to={{ pathname: routes.roles, search: rest === '' ? '' : `?${rest}` }} replace />
   }
 
   return (

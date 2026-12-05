@@ -4,6 +4,8 @@ node: hermes/express
 id: S001
 title: Senders see the courier on a map
 status: in_progress
+roles:
+- sender
 personas:
 - 'hermes:sender'
 parent: E001

@@ -41,7 +41,7 @@ uninstall: ## Remove the binary installed by `make install`
 ## ------
 ##
 
-check: check-rust check-web check-no-comments-outside-exceptions ## Run every check the CI runs
+check: check-rust check-web check-no-comments-outside-exceptions check-shipped-skill check-rust-doc-headers check-adr-index check-skills ## Run every check the CI runs
 
 check-rust: ## Format, clippy and tests on the Rust side
 	cargo fmt --check
@@ -57,6 +57,21 @@ check-web: web-install ## Typecheck, lint (incl. no-comments-outside-exceptions)
 check-no-comments-outside-exceptions: ## Fail on a Rust/Makefile/shell/tools comment outside the license, external-bug, tool-directive or rustdoc exceptions
 	./tools/check-no-comments.sh
 
+check-shipped-skill: ## Fail on an ADR mention or a relative link in the shipped skill
+	./tools/check-shipped-skill.sh
+
+check-rust-doc-headers: ## Fail on a Rust file under src/ or tests/ that does not start with a //! doc header
+	./tools/check-rust-doc-headers.sh
+
+check-adr-index: ## Fail on an ADR missing from the index, a row without its file, a reused number, a bad Status or sections out of the template
+	./tools/check-adr-index.sh
+
+check-skills: ## Run SkillEvaluator tier 1 (static, no LLM) on every skill, with the audited baseline and a policy that blocks oversized skills
+	./tools/check-skills.sh
+
+skills-baseline: ## Regenerate the SkillEvaluator baseline after an edit to the shipped SKILL.md, then review its diff
+	./tools/update-skills-baseline.sh
+
 ##
 ## Release (Homebrew: brew install slashome/tap/ariane)
 ## -------
@@ -71,4 +86,4 @@ release-generate: ## Regenerate .github/workflows/release.yml after a change to 
 release: ## Move the release of VERSION one step further, asking before each step; run it again until it is published (make release VERSION=0.2.0)
 	@./scripts/release.sh "$(VERSION)"
 
-.PHONY: help web-install web-build build install uninstall check check-rust check-web check-no-comments-outside-exceptions release-plan release-generate release
+.PHONY: help web-install web-build build install uninstall check check-rust check-web check-no-comments-outside-exceptions check-shipped-skill check-rust-doc-headers check-adr-index check-skills skills-baseline release-plan release-generate release

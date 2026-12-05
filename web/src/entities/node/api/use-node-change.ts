@@ -7,7 +7,7 @@ export function useNodeChange() {
   return useMutation({
     mutationFn: changeNode,
     onSuccess: () => {
-      for (const queryKey of [queryKeys.nodes, queryKeys.doctor, queryKeys.personas, queryKeys.dashboard, queryKeys.repo]) {
+      for (const queryKey of [queryKeys.nodes, queryKeys.doctor, queryKeys.personas, queryKeys.roles, queryKeys.rights, queryKeys.dashboard, queryKeys.repo]) {
         void queryClient.invalidateQueries({ queryKey })
       }
     },

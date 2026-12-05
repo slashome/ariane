@@ -4,7 +4,9 @@
 //!
 //! 1. **structural**: unreadable files, invalid `node.toml`, leftover
 //!    `INDEX.md` files (ADR-0017), `[proxy]` tables that cannot become a route,
-//!    `[personas]` declared where `stories.personas` is off (ADR-0035);
+//!    `[rights]`, `[roles]` or `[personas]` declared where their feature is
+//!    off (ADR-0035), and the rights of roles and the role of personas
+//!    checked against what the node declares (ADR-0038);
 //! 2. **per item**: the directory first (an item still in the former
 //!    `backlog/` is reported, and checked on), then the schema version (a file that needs `migrate` gets
 //!    that single finding and nothing else), then every core key by iterating
@@ -216,7 +218,7 @@ fn structural(tree: &Tree, scope: Option<&NodePath>, found: &mut Vec<Finding>) {
             remedy: Remedy::migrate(node),
         });
     }
-    unread_personas(tree, scope, found);
+    vocabularies(tree, scope, found);
     for (node, path) in &tree.leftover_indexes {
         if scope.is_some_and(|scope| !node.is_within(scope)) {
             continue;
@@ -245,35 +247,171 @@ fn structural(tree: &Tree, scope: Option<&NodePath>, found: &mut Vec<Finding>) {
     }
 }
 
-/// Reports the `[personas]` tables of the nodes where `stories.personas` is
-/// off: they are never read (ADR-0035).
-fn unread_personas(tree: &Tree, scope: Option<&NodePath>, found: &mut Vec<Finding>) {
+/// Reports, for each `node.toml` in scope, the `[rights]`, `[roles]` and
+/// `[personas]` tables where their feature is off: they are never read
+/// (ADR-0035); and, where they are read, a role holding a right the node does
+/// not declare, and a persona without a role or holding one the node does
+/// not declare (ADR-0038).
+fn vocabularies(tree: &Tree, scope: Option<&NodePath>, found: &mut Vec<Finding>) {
     for (node, file) in &tree.configs.files {
-        if file.personas.is_empty() || scope.is_some_and(|scope| !node.is_within(scope)) {
+        if scope.is_some_and(|scope| !node.is_within(scope)) {
             continue;
         }
-        let features = tree.configs.features(node);
-        if features.is_on(Feature::StoriesPersonas) {
-            continue;
-        }
-        let shown = if node.is_home() { "." } else { node.as_str() };
-        found.push(Finding {
-            check: Check::UnreadPersonas,
-            severity: Severity::Warning,
-            node: Some(node.clone()),
-            path: Some(relative(tree, &tree.node_dir(node).join(NODE_FILE))),
-            message: format!(
-                "[personas] is declared, but {}: it is never read",
-                off_origin(node, &features, Feature::StoriesPersonas)
-            ),
-            remedy: Remedy::human([
+        let path = Some(relative(tree, &tree.node_dir(node).join(NODE_FILE)));
+        let effective = tree.configs.effective(node);
+        let features = &effective.features;
+        let mut finding = |check: Check, severity: Severity, message: String, remedy: Remedy| {
+            found.push(Finding {
+                check,
+                severity,
+                node: Some(node.clone()),
+                path: path.clone(),
+                message,
+                remedy,
+            });
+        };
+        let roles_on = features.is_on(Feature::StoriesRoles);
+        if (!file.roles.is_empty() || !file.rights.is_empty()) && !roles_on {
+            finding(
+                Check::UnreadRoles,
+                Severity::Warning,
                 format!(
-                    "turn the personas on: `ariane node set {shown} --feature stories.personas=on`"
+                    "[roles] or [rights] is declared, but {}: they are never read",
+                    off_origin(node, features, Feature::StoriesRoles)
                 ),
-                format!("remove the `[personas]` tables of this {NODE_FILE}"),
-            ]),
-        });
+                Remedy::human([
+                    format!(
+                        "turn the roles on: {}",
+                        switch_on(node, features, Feature::StoriesRoles)
+                    ),
+                    format!("remove the `[roles]` and `[rights]` tables of this {NODE_FILE}"),
+                ]),
+            );
+        }
+        if !file.personas.is_empty() && !features.is_on(Feature::StoriesPersonas) {
+            finding(
+                Check::UnreadPersonas,
+                Severity::Warning,
+                format!(
+                    "[personas] is declared, but {}: it is never read",
+                    off_origin(node, features, Feature::StoriesPersonas)
+                ),
+                Remedy::human([
+                    format!(
+                        "turn the personas on: {}",
+                        switch_on(node, features, Feature::StoriesPersonas)
+                    ),
+                    format!("remove the `[personas]` tables of this {NODE_FILE}"),
+                ]),
+            );
+        }
+        if roles_on {
+            for (id, role) in &file.roles {
+                for right in role
+                    .rights
+                    .iter()
+                    .filter(|right| !effective.rights.contains_key(*right))
+                {
+                    finding(
+                        Check::UnknownRight,
+                        Severity::Error,
+                        format!("role `{id}` holds `{right}`, no right declared under `[rights]`"),
+                        Remedy::human(declare_or_pick(
+                            "rights",
+                            right,
+                            effective.rights.keys(),
+                            format!("remove `{right}` from the `rights` of `[roles.\"{id}\"]`"),
+                        )),
+                    );
+                }
+            }
+        }
+        if !features.is_on(Feature::StoriesPersonas) {
+            continue;
+        }
+        for (id, persona) in &file.personas {
+            match persona.role.as_deref() {
+                None => finding(
+                    Check::PersonaWithoutRole,
+                    Severity::Error,
+                    format!("persona `{id}` holds no role: a persona holds the role it acts in"),
+                    Remedy::human(persona_role_resolutions(id, effective.roles.keys())),
+                ),
+                Some(role) if !effective.roles.contains_key(role) => finding(
+                    Check::UnknownRole,
+                    Severity::Error,
+                    format!("persona `{id}` holds `{role}`, no role declared under `[roles]`"),
+                    Remedy::human(declare_or_pick(
+                        "roles",
+                        role,
+                        effective.roles.keys(),
+                        format!("set another `role` on `[personas.\"{id}\"]`"),
+                    )),
+                ),
+                Some(_) => {}
+            }
+        }
     }
+}
+
+/// The resolutions of a persona without a role: declare a role and hold
+/// it, or hold one the node already declares.
+fn persona_role_resolutions<'a>(id: &str, known: impl Iterator<Item = &'a String>) -> Vec<String> {
+    let mut resolutions = vec![format!(
+        "declare the role the persona acts in, `[roles.\"<role>\"]` with its `name` (and its `rights`), in this {NODE_FILE} or an ancestor's, then set `role = \"<role>\"` on `[personas.\"{id}\"]`"
+    )];
+    let known: Vec<&str> = known.map(String::as_str).collect();
+    if !known.is_empty() {
+        resolutions.push(format!(
+            "set `role` on `[personas.\"{id}\"]` to one of: {}",
+            known.join(", ")
+        ));
+    }
+    resolutions
+}
+
+/// The resolutions of an id named but not declared in the table `table`:
+/// declare it, use one of the `known` ids, or `remove`.
+fn declare_or_pick<'a>(
+    table: &str,
+    id: &str,
+    known: impl Iterator<Item = &'a String>,
+    remove: String,
+) -> Vec<String> {
+    let mut resolutions = vec![format!(
+        "declare `[{table}.\"{id}\"]` with its `name` in the node's {NODE_FILE}"
+    )];
+    let known: Vec<&str> = known.map(String::as_str).collect();
+    if !known.is_empty() {
+        resolutions.push(format!("use one of: {}", known.join(", ")));
+    }
+    resolutions.push(remove);
+    resolutions
+}
+
+/// The command that turns `feature` on at `node`, with the features it
+/// belongs to that are off too: `ariane node set <node> --feature
+/// stories.roles=on --feature stories.personas=on`.
+fn switch_on(
+    node: &NodePath,
+    features: &crate::node::features::Features,
+    feature: Feature,
+) -> String {
+    let shown = if node.is_home() { "." } else { node.as_str() };
+    let mut chain = Vec::new();
+    let mut current = Some(feature);
+    while let Some(candidate) = current {
+        if !features.value(candidate) {
+            chain.push(candidate);
+        }
+        current = candidate.parent();
+    }
+    let switches: Vec<String> = chain
+        .iter()
+        .rev()
+        .map(|feature| format!("--feature {}=on", feature.id()))
+        .collect();
+    format!("`ariane node set {shown} {}`", switches.join(" "))
 }
 
 /// Why `feature` is off on `node`: where its value, or that of the feature
@@ -283,10 +421,7 @@ fn off_origin(
     features: &crate::node::features::Features,
     feature: Feature,
 ) -> String {
-    let deciding = match feature.parent() {
-        Some(parent) if !features.is_on(parent) => parent,
-        _ => feature,
-    };
+    let deciding = features.deciding_off(feature);
     format!(
         "`{}` is off ({})",
         deciding.id(),
@@ -383,6 +518,7 @@ fn check_item(
     report.release(mapping, &effective);
     report.waiting(mapping, &effective);
     report.closed(mapping, &effective);
+    report.roles(mapping, &effective);
     report.personas(mapping, &effective);
     report.question(mapping, &effective);
     report.custom(mapping, &effective);
@@ -582,7 +718,7 @@ impl Reporter<'_> {
                 }
                 None => self.wrong_type(name, key.value.expected()),
             },
-            ValueType::People | ValueType::Personas => {
+            ValueType::People | ValueType::Roles | ValueType::Personas => {
                 if string_list(value).is_none() {
                     self.wrong_type(name, key.value.expected());
                 }
@@ -950,8 +1086,62 @@ impl Reporter<'_> {
         );
     }
 
+    /// Warns that `key`, a list naming ids of `feature`'s table, is not read
+    /// on an item of a node where `feature` is off.
+    fn feature_off(&mut self, check: Check, key: &str, effective: &Effective, feature: Feature) {
+        let node = self.item.node.clone();
+        self.push(
+            check,
+            Severity::Warning,
+            format!(
+                "`{key}` is not read in a node where {}",
+                off_origin(&node, &effective.features, feature)
+            ),
+            Remedy::human([
+                format!(
+                    "turn the {key} on: {}",
+                    switch_on(&node, &effective.features, feature)
+                ),
+                format!("remove `{key}` from the header"),
+            ]),
+        );
+    }
+
+    /// Checks that every id of `roles` is declared under `[roles]` of an
+    /// applicable `node.toml` (SPEC.md §1.5, ADR-0038); where `stories.roles`
+    /// is off, warns instead that the key is not read.
+    fn roles(&mut self, mapping: &Mapping, effective: &Effective) {
+        let ids = mapping
+            .get("roles")
+            .and_then(string_list)
+            .unwrap_or_default();
+        if ids.is_empty() {
+            return;
+        }
+        if !effective.features.is_on(Feature::StoriesRoles) {
+            self.feature_off(Check::RolesOff, "roles", effective, Feature::StoriesRoles);
+            return;
+        }
+        for id in ids
+            .into_iter()
+            .filter(|id| !effective.roles.contains_key(*id))
+        {
+            self.error(
+                Check::UnknownRole,
+                format!("`roles: {id}` is no role declared under `[roles]`"),
+                Remedy::human(declare_or_pick(
+                    "roles",
+                    id,
+                    effective.roles.keys(),
+                    format!("remove `{id}` from `roles`"),
+                )),
+            );
+        }
+    }
+
     /// Checks that every id of `personas` is declared under `[personas]` of an
-    /// applicable `node.toml` (SPEC.md §1.5); where `stories.personas` is off,
+    /// applicable `node.toml` (SPEC.md §1.5), and, on a story, that the role
+    /// of each is among its `roles` (ADR-0038); where `stories.personas` is off,
     /// warns instead that the key is not read.
     fn personas(&mut self, mapping: &Mapping, effective: &Effective) {
         let ids = mapping
@@ -962,38 +1152,51 @@ impl Reporter<'_> {
             return;
         }
         if !effective.features.is_on(Feature::StoriesPersonas) {
-            let node = self.item.node.clone();
-            let shown = if node.is_home() { "." } else { node.as_str() };
-            self.push(
+            self.feature_off(
                 Check::PersonasOff,
-                Severity::Warning,
-                format!(
-                    "`personas` is not read in a node where {}",
-                    off_origin(&node, &effective.features, Feature::StoriesPersonas)
-                ),
-                Remedy::human([
-                    format!("turn the personas on: `ariane node set {shown} --feature stories.personas=on`"),
-                    "remove `personas` from the header".to_owned(),
-                ]),
+                "personas",
+                effective,
+                Feature::StoriesPersonas,
             );
             return;
         }
-        for id in ids
-            .into_iter()
-            .filter(|id| !effective.personas.contains_key(*id))
-        {
-            let known: Vec<&str> = effective.personas.keys().map(String::as_str).collect();
-            let mut resolutions = vec![format!(
-                "declare `[personas.\"{id}\"]` with its `name` in the node's {NODE_FILE}"
-            )];
-            if !known.is_empty() {
-                resolutions.push(format!("use one of: {}", known.join(", ")));
+        let roles = mapping
+            .get("roles")
+            .and_then(string_list)
+            .unwrap_or_default();
+        for id in ids {
+            let Some(persona) = effective.personas.get(id) else {
+                self.error(
+                    Check::UnknownPersona,
+                    format!("`personas: {id}` is no persona declared under `[personas]`"),
+                    Remedy::human(declare_or_pick(
+                        "personas",
+                        id,
+                        effective.personas.keys(),
+                        format!("remove `{id}` from `personas`"),
+                    )),
+                );
+                continue;
+            };
+            let Some(role) = persona
+                .role
+                .as_deref()
+                .filter(|_| self.item.kind == Kind::Story)
+            else {
+                continue;
+            };
+            if roles.contains(&role) {
+                continue;
             }
-            resolutions.push(format!("remove `{id}` from `personas`"));
             self.error(
-                Check::UnknownPersona,
-                format!("`personas: {id}` is no persona declared under `[personas]`"),
-                Remedy::human(resolutions),
+                Check::PersonaRoleNotNamed,
+                format!(
+                    "persona `{id}` holds the role `{role}`, missing from `roles`: a story names the role of each of its personas"
+                ),
+                Remedy::human([
+                    format!("add `{role}` to `roles`"),
+                    format!("remove `{id}` from `personas`"),
+                ]),
             );
         }
     }

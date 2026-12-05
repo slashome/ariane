@@ -7,8 +7,9 @@ describe('tabOf', () => {
     expect(tabOf('nope', true)).toBe('general')
   })
 
-  it('opens Personas only where the feature is on', () => {
-    expect(tabOf('personas', true)).toBe('personas')
-    expect(tabOf('personas', false)).toBe('general')
+  it('opens Roles only where the feature is on, and from the former Personas tab', () => {
+    expect(tabOf('roles', true)).toBe('roles')
+    expect(tabOf('personas', true)).toBe('roles')
+    expect(tabOf('roles', false)).toBe('general')
   })
 })

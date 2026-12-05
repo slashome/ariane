@@ -26,6 +26,10 @@ import type {
   PersonChange,
   PersonaChange,
   PersonaDirectory,
+  RightChange,
+  RightDirectory,
+  RoleChange,
+  RoleDirectory,
   ProxyReport,
   Question,
   QuestionAnswerRequest,
@@ -129,6 +133,14 @@ export const fetchPersonas = () => request<PersonaDirectory[]>('GET', '/api/pers
 export const addPersona = (persona: PersonaChange) => request<PersonaDirectory[]>('POST', '/api/personas', persona)
 export const changePersona = (persona: PersonaChange) => request<PersonaDirectory[]>('PATCH', '/api/personas', persona)
 export const removePersona = (persona: Pick<PersonaChange, 'node' | 'id'>) => request<PersonaDirectory[]>('DELETE', '/api/personas', persona)
+export const fetchRoles = () => request<RoleDirectory[]>('GET', '/api/roles')
+export const addRole = (role: RoleChange) => request<RoleDirectory[]>('POST', '/api/roles', role)
+export const changeRole = (role: RoleChange) => request<RoleDirectory[]>('PATCH', '/api/roles', role)
+export const removeRole = (role: Pick<RoleChange, 'node' | 'id'>) => request<RoleDirectory[]>('DELETE', '/api/roles', role)
+export const fetchRights = () => request<RightDirectory[]>('GET', '/api/rights')
+export const addRight = (right: RightChange) => request<RightDirectory[]>('POST', '/api/rights', right)
+export const changeRight = (right: RightChange) => request<RightDirectory[]>('PATCH', '/api/rights', right)
+export const removeRight = (right: Pick<RightChange, 'node' | 'id'>) => request<RightDirectory[]>('DELETE', '/api/rights', right)
 export const findMondayUsers = (account: string, q: string) =>
   request<MondayUser[]>('GET', `/api/monday/users?${new URLSearchParams({ account, q }).toString()}`)
 export const syncMonday = (path: string) => request<SyncReport>('POST', '/api/sync/monday', { path })

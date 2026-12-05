@@ -1,6 +1,6 @@
 //! The core header schema, declared once as data (SPEC.md §1.3, ADR-0008).
 //!
-//! [`CORE_KEYS`](crate::schema::CORE_KEYS) describes each of the twenty-three core keys a single time: its value
+//! [`CORE_KEYS`](crate::schema::CORE_KEYS) describes each core key a single time: its value
 //! type, whether it is required depending on the item kind, and its place in the
 //! canonical key order. Everything else reads this table instead of keeping its
 //! own list:
@@ -104,6 +104,8 @@ pub enum ValueType {
     PullRequests,
     /// A list of handles of the node's people (`[people.<handle>]`).
     People,
+    /// A list of ids of the node's roles (`[roles."<id>"]`).
+    Roles,
     /// A list of ids of the node's personas (`[personas."<id>"]`).
     Personas,
     /// One string out of a fixed vocabulary. `&'static` means the vocabulary is
@@ -136,6 +138,7 @@ impl ValueType {
             ValueType::Branches => "list<branch>",
             ValueType::PullRequests => "list<url>",
             ValueType::People => "list<person>",
+            ValueType::Roles => "list<role>",
             ValueType::Personas => "list<persona>",
             ValueType::Enum(_) => "enum",
             ValueType::Size => "size",
@@ -159,6 +162,7 @@ impl ValueType {
             ValueType::Branches => "a list of `<owner>/<repo>:<branch>` strings",
             ValueType::PullRequests => "a list of `https://` URLs",
             ValueType::People => "a list of handles declared under `[people]`",
+            ValueType::Roles => "a list of role ids declared under `[roles]`",
             ValueType::Personas => "a list of persona ids declared under `[personas]`",
             ValueType::Enum(_) => "one of its vocabulary",
             ValueType::Size => "an unquoted integer out of 1, 2, 3, 5, 8, 13",
@@ -221,6 +225,12 @@ pub const CORE_KEYS: &[CoreKey] = &[
         ],
     },
     key("type", ValueType::Text, Requirement::May),
+    CoreKey {
+        name: "roles",
+        value: ValueType::Roles,
+        requirement: Requirement::ShouldNot,
+        by_kind: &[(Kind::Story, Requirement::May)],
+    },
     CoreKey {
         name: "personas",
         value: ValueType::Personas,
@@ -787,6 +797,34 @@ pub fn export() -> Json {
             "estimates": estimates_declaration(),
             "changelog": changelog_declaration(),
             "features": features_declaration(),
+            "rights": vocabulary_declaration(
+                "[rights.\"<id>\"]",
+                Feature::StoriesRoles,
+                &[],
+                "What a role may do; only roles name rights, never a story.",
+            ),
+            "roles": vocabulary_declaration(
+                "[roles.\"<id>\"]",
+                Feature::StoriesRoles,
+                &[json!({
+                    "name": "rights",
+                    "type": "list<right>",
+                    "requirement": Requirement::May,
+                    "doc": "The ids of the rights the role holds, each declared under `[rights]`.",
+                })],
+                "An actor a story is written for, holding a set of rights; a story names its roles in `roles`.",
+            ),
+            "personas": vocabulary_declaration(
+                "[personas.\"<id>\"]",
+                Feature::StoriesPersonas,
+                &[json!({
+                    "name": "role",
+                    "type": "role",
+                    "requirement": Requirement::Must,
+                    "doc": "The id of the role the persona holds, declared under `[roles]`.",
+                })],
+                "A typical user a story is written for, holding a role; a story names its personas in `personas`, and the role of each in `roles`.",
+            ),
         },
         "calendar_toml": calendar_declaration(),
     })
@@ -818,6 +856,36 @@ fn features_declaration() -> Json {
         "keys": keys,
         "always_on": [kind_id(Kind::Task)],
         "inheritance": "key",
+    })
+}
+
+/// The declaration of a `[rights]`, `[roles]` or `[personas]` table as JSON
+/// (ADR-0018, ADR-0038): the form of its ids, its keys (`name`,
+/// `description`, then `extra`), the feature that has it read, and its
+/// key-by-key inheritance.
+fn vocabulary_declaration(table: &str, feature: Feature, extra: &[Json], doc: &str) -> Json {
+    let mut keys = vec![
+        json!({
+            "name": "name",
+            "type": "text",
+            "requirement": Requirement::Must,
+            "doc": "The readable label.",
+        }),
+        json!({
+            "name": "description",
+            "type": "markdown",
+            "requirement": Requirement::May,
+            "doc": "What it is, in Markdown, between `\"\"\"` when it spans several lines.",
+        }),
+    ];
+    keys.extend(extra.iter().cloned());
+    json!({
+        "table": table,
+        "id": "^[a-z][a-z0-9-]*(:[a-z][a-z0-9-]*)?$",
+        "keys": keys,
+        "feature": feature.id(),
+        "inheritance": "key",
+        "doc": doc,
     })
 }
 
@@ -878,6 +946,7 @@ mod tests {
                 "title",
                 "status",
                 "type",
+                "roles",
                 "personas",
                 "parent",
                 "depends_on",
@@ -942,6 +1011,7 @@ mod tests {
             "release",
             "target",
             "closed",
+            "roles",
             "personas",
             "waiting_for",
             "waiting_on",
@@ -970,7 +1040,11 @@ mod tests {
     }
 
     #[test]
-    fn personas_are_meant_for_stories_only() {
+    fn roles_and_personas_are_meant_for_stories_only() {
+        let roles = core_key("roles").unwrap();
+        assert_eq!(roles.requirement_for(Kind::Story), Requirement::May);
+        assert_eq!(roles.requirement_for(Kind::Epic), Requirement::ShouldNot);
+        assert_eq!(roles.value.id(), "list<role>");
         let personas = core_key("personas").unwrap();
         assert_eq!(personas.requirement_for(Kind::Story), Requirement::May);
         assert_eq!(personas.requirement_for(Kind::Task), Requirement::ShouldNot);
@@ -1120,16 +1194,26 @@ mod tests {
             [
                 "epics",
                 "stories",
+                "stories.roles",
                 "stories.personas",
                 "questions",
                 "reflexions",
                 "ressources"
             ]
         );
-        let personas = &features["keys"][2];
+        let roles = &features["keys"][2];
+        assert_eq!(roles["default"], false);
+        assert_eq!(roles["parent"], "stories");
+        let personas = &features["keys"][3];
         assert_eq!(personas["default"], false);
-        assert_eq!(personas["parent"], "stories");
+        assert_eq!(personas["parent"], "stories.roles");
         assert_eq!(personas["kind"], Json::Null);
+        let node_toml = &export()["node_toml"];
+        assert_eq!(node_toml["roles"]["feature"], "stories.roles");
+        assert_eq!(node_toml["roles"]["keys"][2]["name"], "rights");
+        assert_eq!(node_toml["rights"]["table"], "[rights.\"<id>\"]");
+        assert_eq!(node_toml["personas"]["keys"][2]["name"], "role");
+        assert_eq!(node_toml["personas"]["keys"][2]["requirement"], "must");
         assert_eq!(features["keys"][0]["kind"], "epic");
         assert_eq!(features["keys"][0]["default"], true);
         let changelog = &export()["node_toml"]["changelog"];
