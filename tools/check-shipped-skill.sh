@@ -4,8 +4,6 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 skillDir=adapters/claude/skills/ariane
-skillFile="$skillDir/SKILL.md"
-maxChars=10000
 
 status=0
 
@@ -28,12 +26,5 @@ while IFS= read -r -d '' file; do
     fi
   done < "$file"
 done < <(find "$skillDir" -type f -print0)
-
-chars="$(LC_ALL=en_US.UTF-8 wc -m < "$skillFile" | tr -d ' ')"
-if (( chars > maxChars )); then
-  echo "$skillFile: $chars characters, over the budget of $maxChars"
-  echo "    move detail into $skillDir/references/ and point to it from SKILL.md"
-  status=1
-fi
 
 exit "$status"

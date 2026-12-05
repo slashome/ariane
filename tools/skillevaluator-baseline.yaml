@@ -1,0 +1,11 @@
+version: 2
+scanner_version: 2.13.6
+rules: []
+fingerprints:
+- hash: sha256:a2bb8aac7c39a3444705f6f47823bf35f20609088cb40c314a5dca53ea135fda
+  rule_id: AS1
+  file: SKILL.md
+  reason: 'SKILL.md tells the user to install the hook by merging adapters/claude/hooks.json
+    into ~/.claude/settings.json. Accepted until `ariane install` writes it (slashome/ariane#R016).
+    The fingerprint binds this exact SKILL.md: regenerate it with `make skills-baseline`
+    after any edit, and check that it still holds this one AS1 finding only.'

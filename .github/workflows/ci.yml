@@ -42,8 +42,24 @@ jobs:
       - name: ADR index
         run: ./tools/check-adr-index.sh
 
-      - name: Skill front-matter
-        run: ./tools/check-skill-front-matter.sh
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: tools/skillevaluator-requirements.txt
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.local/share/skillevaluator
+            ~/.cache/uv
+          key: skillevaluator-${{ runner.os }}-${{ hashFiles('tools/skillevaluator-requirements.txt') }}
+
+      - name: Install SkillEvaluator
+        run: python -m pip install -r tools/skillevaluator-requirements.txt
+
+      - name: SkillEvaluator tier 1
+        run: ./tools/check-skills.sh
 
   web:
     runs-on: ubuntu-latest
