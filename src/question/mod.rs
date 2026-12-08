@@ -211,28 +211,76 @@ fn header(entries: Vec<(&str, Option<Value>)>) -> Mapping {
     mapping
 }
 
+/// The digit width of an id allocated in a node without any id yet, the
+/// three digits of SPEC.md §1.4's examples (`T038`) and of `ariane migrate`.
+const DEFAULT_ID_WIDTH: usize = 3;
+
 /// The next `count` free ids of `kind` in `node`, in order: the highest
 /// number already used after the kind's prefix, archived items included,
-/// then one more each (SPEC.md §1.4), the way `ariane migrate` numbers new
-/// ids. Asking for several at once lets a single command create more than
-/// one item without repeating an id the loaded tree does not know about yet.
+/// then one more each (SPEC.md §1.4), written in the node's style
+/// ([`id_width`]). Asking for several at once lets a single command create
+/// more than one item without repeating an id the loaded tree does not know
+/// about yet.
 fn next_ids(tree: &Tree, node: &NodePath, kind: Kind, count: usize) -> Vec<String> {
     let prefix = schema::id_prefix(kind);
-    let mut next = tree
+    let numerals: Vec<(char, &str)> = tree
         .items_within(Some(node))
         .filter(|item| item.node == *node)
         .filter_map(Item::id)
-        .filter_map(|id| id.strip_prefix(prefix)?.parse::<u32>().ok())
+        .filter_map(numeral)
+        .collect();
+    let own: Vec<&str> = numerals
+        .iter()
+        .filter(|(letter, _)| *letter == prefix)
+        .map(|(_, digits)| *digits)
+        .collect();
+    let width = if own.is_empty() {
+        id_width(numerals.iter().map(|(_, digits)| *digits))
+    } else {
+        id_width(own.iter().copied())
+    };
+    let mut next = own
+        .iter()
+        .filter_map(|digits| digits.parse::<u32>().ok())
         .max()
         .unwrap_or(0)
         + 1;
     (0..count)
         .map(|_| {
-            let id = format!("{prefix}{next}");
+            let id = format!("{prefix}{next:0width$}");
             next += 1;
             id
         })
         .collect()
+}
+
+/// The prefix letter and the digits of an id made of one letter followed by
+/// digits, such as `('T', "038")` for `T038`; `None` for any other id.
+fn numeral(id: &str) -> Option<(char, &str)> {
+    let mut chars = id.chars();
+    let letter = chars.next().filter(char::is_ascii_alphabetic)?;
+    let digits = chars.as_str();
+    (!digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit())).then_some((letter, digits))
+}
+
+/// The digit width new ids take after the existing ones whose digits are
+/// `digits`: the widest of those written with leading zeros (`T045` gives 3),
+/// no padding when none is (`Q1` … `Q13` give 1), [`DEFAULT_ID_WIDTH`] when
+/// there are none.
+fn id_width<'a>(digits: impl Iterator<Item = &'a str>) -> usize {
+    let mut any = false;
+    let mut padded = 0;
+    for numeral in digits {
+        any = true;
+        if numeral.len() > 1 && numeral.starts_with('0') {
+            padded = padded.max(numeral.len());
+        }
+    }
+    match (any, padded) {
+        (false, _) => DEFAULT_ID_WIDTH,
+        (true, 0) => 1,
+        (true, width) => width,
+    }
 }
 
 /// The next free id of `kind` in `node` (see [`next_ids`]).
@@ -405,11 +453,48 @@ mod tests {
         let tree = Tree::load(repo.root()).unwrap();
         assert_eq!(next_id(&tree, &NodePath::new("p"), Kind::Question), "Q6");
         assert_eq!(next_id(&tree, &NodePath::new("q"), Kind::Question), "Q2");
-        assert_eq!(next_id(&tree, &NodePath::new("r"), Kind::Question), "Q1");
+        assert_eq!(next_id(&tree, &NodePath::new("r"), Kind::Question), "Q001");
         assert_eq!(
             next_ids(&tree, &NodePath::new("r"), Kind::Task, 3),
-            ["T1", "T2", "T3"]
+            ["T001", "T002", "T003"]
         );
+    }
+
+    #[test]
+    fn the_next_id_keeps_the_zero_padding_of_the_node() {
+        let repo = Repo::new();
+        repo.write("p/tasks/T044-a.md", "---\nid: T044\n---\n")
+            .write("p/archives/tasks/T009-b.md", "---\nid: T009\n---\n")
+            .write("p/tasks/T45-c.md", "---\nid: T45\n---\n")
+            .write("p/questions/Q1-d.md", "---\nid: Q1\n---\n")
+            .write("p/questions/Q13-e.md", "---\nid: Q13\n---\n");
+        let tree = Tree::load(repo.root()).unwrap();
+        assert_eq!(
+            next_ids(&tree, &NodePath::new("p"), Kind::Task, 2),
+            ["T046", "T047"]
+        );
+        assert_eq!(next_id(&tree, &NodePath::new("p"), Kind::Question), "Q14");
+    }
+
+    #[test]
+    fn a_first_id_of_its_kind_follows_the_other_ids_of_the_node() {
+        let repo = Repo::new();
+        repo.write("p/tasks/T012-a.md", "---\nid: T012\n---\n")
+            .write("q/tasks/T7-b.md", "---\nid: T7\n---\n");
+        let tree = Tree::load(repo.root()).unwrap();
+        assert_eq!(next_id(&tree, &NodePath::new("p"), Kind::Question), "Q001");
+        assert_eq!(next_id(&tree, &NodePath::new("q"), Kind::Question), "Q1");
+    }
+
+    #[test]
+    fn padding_reaches_past_its_width_without_truncating() {
+        assert_eq!(id_width(["098", "099"].into_iter()), 3);
+        assert_eq!(id_width(["099", "100"].into_iter()), 3);
+        assert_eq!(id_width(["100", "182"].into_iter()), 1);
+        assert_eq!(id_width(std::iter::empty()), DEFAULT_ID_WIDTH);
+        assert_eq!(numeral("T038"), Some(('T', "038")));
+        assert_eq!(numeral("auth-1"), None);
+        assert_eq!(numeral("T"), None);
     }
 
     #[test]
