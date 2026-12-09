@@ -5,8 +5,8 @@ const monday = { kind: 'monday', account: 'acme', board: 4815162342 }
 
 describe('externalUrl', () => {
   it('links a monday id to its pulse on the board of the node', () => {
-    expect(externalUrl(monday, 'monday:7300000000')).toBe(
-      'https://acme.monday.com/boards/4815162342/pulses/7300000000',
+    expect(externalUrl(monday, 'monday:1234567890')).toBe(
+      'https://acme.monday.com/boards/4815162342/pulses/1234567890',
     )
   })
 

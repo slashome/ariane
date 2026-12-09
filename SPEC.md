@@ -35,13 +35,13 @@ Keys MUST be written in English, in lower case, with `_` as the word separator. 
 | Key | Type | Required | Values |
 |---|---|---|---|
 | `ariane` | integer | **MUST** | The schema version of this file. This specification defines version `3`; version `1` also carried `milestone`, which `ariane migrate` turns into `release` ([ADR-0024](docs/adr/0024-remove-milestone-from-the-header.md)), and version `2` wrote sizes `XS` to `XL`, which `ariane migrate` turns into `1` to `8` ([ADR-0033](docs/adr/0033-size-in-fibonacci-points-and-place-epics-on-the-matrix.md)). |
-| `node` | string | **MUST** | The logical path of the node holding the file, e.g. `hermes/courier`. MUST equal the file's location under `tree/`; for an item of the home node, directly under `tree/`, it is the empty string `''`. |
+| `node` | string | **MUST** | The logical path of the node holding the file, e.g. `hermes/express`. MUST equal the file's location under `tree/`; for an item of the home node, directly under `tree/`, it is the empty string `''`. |
 | `id` | string | **MUST** | Matches `^[A-Za-z][A-Za-z0-9-]*$`. Unique within the node. |
 | `title` | string | **MUST** | Non-empty. |
 | `status` | string | MUST for tasks, epics and stories; MUST for reflexions and questions; MUST NOT for ressources | A status id from the node's workflow (§1.5). Reflexions use `open`, `trial` (a decision applied on trial, not yet confirmed) or `settled`. Questions use `open`, `answered` or `dropped`. |
 | `type` | string | MAY | A classification declared by the node (`[fields.type]` in `node.toml`); free when undeclared. The changelog entry reads three values: `bug` and `fix` go to `Fixed`, `removal` to `Removed` (§1.5). |
 | `roles` | list of strings | MAY for stories; SHOULD NOT otherwise | The roles the story is written for, each an id declared under `[roles]` (§1.5), e.g. `member` or `user:rh`. The role of each persona in `personas` MUST be among them ([ADR-0038](docs/adr/0038-give-stories-roles-and-rights-beside-personas.md)). |
-| `personas` | list of strings | MAY for stories; SHOULD NOT otherwise | The personas the story is written for, each an id declared under `[personas]` (§1.5), e.g. `penelope` or `app:phaedra`; the role each holds is named in `roles`. |
+| `personas` | list of strings | MAY for stories; SHOULD NOT otherwise | The personas the story is written for, each an id declared under `[personas]` (§1.5), e.g. `penelope` or `hermes:sender`; the role each holds is named in `roles`. |
 | `parent` | reference | MAY; MUST NOT for epics | One item reference (§1.4). Only a story or a question may name an epic; a question names a story or an epic, and no item names a question. |
 | `depends_on` | list of references | MAY | Item references (§1.4). |
 | `size` | integer | MAY | `1`, `2`, `3`, `5`, `8`, `13`, points of the Fibonacci sequence written unquoted (`size: 5`): hours of focused work, priced by the node's `[estimates]` (§1.5). On a story or an epic, a provisional estimate that yields to the sum of its tasks once it has some ([ADR-0025](docs/adr/0025-estimate-in-hours-of-focused-work-per-node.md), [ADR-0033](docs/adr/0033-size-in-fibonacci-points-and-place-epics-on-the-matrix.md)). A size of version `2` (`XS`, `S`, `M`, `L`, `XL`) is still read as the size at the same place (`1`, `2`, `3`, `5`, `8`) until `ariane migrate` rewrites it. |
@@ -90,7 +90,7 @@ The body of the item MUST NOT restate in prose a fact the header carries.
 - An `id` identifies an item **within its node**.
 - Inside the same node, an item is referenced by its bare id: `T022`.
 - Across nodes, an item is referenced as `<node>#<id>`: `daedalus/talos#T022`.
-- A file name MUST begin with the item's id followed by `-` and a slug: `T022-tirage-du-temperament.md`.
+- A file name MUST begin with the item's id followed by `-` and a slug: `T022-oil-the-ankle-valve.md`.
 - An id SHOULD start with the prefix of its kind followed by a number: `T` for tasks, `E` for epics, `S` for stories, `Q` for questions, `R` for reflexions, `D` for ressources (`T038`, `E002`, `S004`, `Q003`, `R012`, `D002`). A new id takes the number after the highest of its prefix in the node, archives included, written in the node's style: padded with zeros to the widest padded id of that prefix (`T045` after `T044`), unpadded where none of them is (`Q14` after `Q13`), in the style of the node's other ids for the first id of its prefix, and with three digits in a node without ids. `ariane ask` and `ariane answer` allocate ids this way; `ariane migrate` allocates them per node and per prefix with three digits.
 
 ### 1.5 `node.toml`
@@ -101,10 +101,10 @@ A node MAY carry a `node.toml` file at the root of its directory. It describes t
 
 ```toml
 description = """
-Shared front-end library of the `hermes` apps, hosted in `hermes/courier`.
+Same-day delivery for gods and mortals: tracking, couriers, proof of delivery. Hosted in `hermes/express`.
 
-- Stack: Vue 3, TypeScript, Vite.
-- Sources of truth: the design system named **flow** by hermes; the CI of the other repositories is aligned on this one.
+- Stack: TypeScript, Node, React.
+- Tracker: the monday board of Hermes Express, which the statuses are sent to.
 """
 ```
 
@@ -161,7 +161,7 @@ stage = "testing"
 - `parking` MAY be `true` to mark a release that is never scheduled and never closed, such as `plus-tard`; it defaults to `false`.
 - `target` MAY give a desired date, `YYYY-MM-DD`, as a TOML date or a string. It only checks a forecast; it never changes the order.
 - `closed` MAY give the day the release was closed, `YYYY-MM-DD`, as a TOML date or a string. `ariane release close` writes it (§1.5 "Closing a release"); a parking release MUST NOT carry it. A closed release takes no more work ([ADR-0029](docs/adr/0029-close-a-release-in-node-toml-and-give-its-changelog.md)).
-- `depends_on` MAY list the releases that must be delivered before any work of this one starts ([ADR-0030](docs/adr/0030-let-a-release-depend-on-releases-of-other-nodes.md)), each written `<node>@<release>`: `<node>` is the path of a node and `<release>` a release of the list that node plans against, whichever node declares it, so `hermes/courier@1.1.0`. `@<release>`, the node left out, names a release of the same list. The text before the first `@` is the node, the rest the release, both trimmed; a reference without `@` or without a release is refused, so the `node.toml` does not parse.
+- `depends_on` MAY list the releases that must be delivered before any work of this one starts ([ADR-0030](docs/adr/0030-let-a-release-depend-on-releases-of-other-nodes.md)), each written `<node>@<release>`: `<node>` is the path of a node and `<release>` a release of the list that node plans against, whichever node declares it, so `hermes/express/courier-app@1.4`. `@<release>`, the node left out, names a release of the same list. The text before the first `@` is the node, the rest the release, both trimmed; a reference without `@` or without a release is refused, so the `node.toml` does not parse.
 
 No other key is allowed. The order of entries is the delivery order, which `depends_on` may change only across the releases the forecast pools (§3.3).
 
@@ -179,10 +179,10 @@ parking = true
 ```
 
 ```toml
-# tree/hermes/agora/bazaar/node.toml
+# tree/hermes/express/node.toml
 [[release]]
-name = "0.11.0"
-depends_on = ["hermes/courier@1.1.0"]
+name = "3.0"
+depends_on = ["hermes/express/courier-app@1.4"]
 ```
 
 **Estimates.** An `[estimates]` table says what each size costs in hours of focused work, and how testing is added ([ADR-0025](docs/adr/0025-estimate-in-hours-of-focused-work-per-node.md)). Every key is optional:
@@ -246,19 +246,19 @@ The id of a right, a role or a persona reads `[<group>:]<name>`, each part match
 roles = true
 personas = true
 
-[rights."lists:share"]
-name = "Partager une liste"
+[rights."parcels:track"]
+name = "Track a parcel"
 
-[roles.member]
-name = "Membre"
-description = "Has an account."
-rights = ["lists:share"]
+[roles.sender]
+name = "Sender"
+description = "Has handed over at least one parcel."
+rights = ["parcels:track"]
 
 [personas.penelope]
-name = "penelope"
-role = "member"
+name = "Penelope"
+role = "sender"
 description = """
-Creates and shares her **parcels**.
+Sends a parcel to Ithaca and wants to follow it **to the door**.
 """
 ```
 
@@ -278,7 +278,7 @@ Creates and shares her **parcels**.
 
 **Tracker.** A `[tracker]` table binds the node to an external tracker. Its content is specified with the connectors (ADR-0011) and is out of scope of this section.
 
-**Proxy.** A `[proxy]` table gives the node's development server a local name (ADR-0016): `host` MUST be a host name — labels of lowercase letters, digits and inner hyphens, separated by dots, such as `forge.local` — and `port` MUST be the port it listens on, on `127.0.0.1`, from 1 to 65535. A node that runs several servers declares one `[[proxy]]` entry per server instead, each with its own `host` and `port`. No two entries of the tree MAY declare the same `host`. Routes are not inherited.
+**Proxy.** A `[proxy]` table gives the node's development server a local name (ADR-0016): `host` MUST be a host name — labels of lowercase letters, digits and inner hyphens, separated by dots, such as `express.local` — and `port` MUST be the port it listens on, on `127.0.0.1`, from 1 to 65535. A node that runs several servers declares one `[[proxy]]` entry per server instead, each with its own `host` and `port`. No two entries of the tree MAY declare the same `host`. Routes are not inherited.
 
 **Changing releases.** A release list is changed only in the `node.toml` that declares it, through `ariane release` or the interface (`POST`, `PATCH` and `DELETE /api/releases`, and `release` in `PATCH /api/items`), which run the same code; both write at once and never commit:
 
@@ -306,15 +306,15 @@ A node that inherits its list cannot change it: the change is refused, naming th
 **Changelog entry.** `ariane release changelog <node> <name>` (and `--json`), or `GET /api/releases/changelog?node=&name=`, gives the raw changelog entry of a release at any time; closing prints the same. It lists the finished work whose effective release is the release, archived or not: tasks, and stories or epics not split yet, of the `done` category. Its format is shared by every node:
 
 ```
-## 0.10.0
+## 2.4
 
 ### Added
 
-- **Company page**: about page of the organisation; parent and subsidiaries. (T014, T015)
+- **Live tracking**: live courier map; ETA on the tracking page. (T001, T002)
 
 ### Fixed
 
-- **Company page**: the certified results tabs are clickable. (T031)
+- **Live tracking**: the tracking page stays readable in dark mode. (T014)
 ```
 
 - The title is the release's name, without a date.
@@ -382,17 +382,17 @@ A node that inherits its list cannot change it: the change is refused, naming th
 
 ### 1.7 Examples
 
-An item, `tree/daedalus/talos/tasks/T038-blessure-au-couteau-et-compte-a-rebours.md`:
+An item, `tree/daedalus/talos/tasks/T038-chauffer-la-coque-avant-le-contact.md`:
 
 ```markdown
 ---
 ariane: 3
 node: daedalus/talos
 id: T038
-title: Blessure au couteau et compte à rebours
+title: Chauffer la coque avant le contact
 status: valide
 type: code
-parent: T035
+parent: S003
 depends_on:
   - T036
 size: 3
@@ -400,62 +400,62 @@ impact: high
 created: 2026-09-12
 release: "0.1"
 refs:
-  - DR 0018
+  - docs/adr/0004-heat-before-contact.md
 branches:
-  - daedalus/talos:feat/knife-wound
+  - daedalus/talos:feat/hot-hull
 pull_requests:
   - https://github.com/daedalus/talos/pull/12
-mod: NonLethalTakedowns
+part: hull
 tests:
-  - knife_wound
-  - bleed_out
+  - heat_up
+  - contact_burn
 ---
 
-# T038 — Blessure au couteau et compte à rebours
+# T038 — Chauffer la coque avant le contact
 
 …
 ```
 
-A question, `tree/minos/platform/pod/questions/Q001-identifiants-des-entites.md`, which `T003` of the same node names in its `depends_on`:
+A question, `tree/minos/labyrinth/questions/Q005-identifiants-des-salles.md`, which `T003` of the same node names in its `depends_on`:
 
 ```markdown
 ---
 ariane: 3
-node: minos/platform/pod
-id: Q001
-title: Comment identifier une entité ?
+node: minos/labyrinth
+id: Q005
+title: Comment identifier une salle du labyrinthe ?
 status: answered
 asked_to:
-  - slashome
+  - minos
 asked_by: agent
 options:
-  - id: uuid
-    label: UUID v7
-    summary: Triable dans le temps, indépendant du contenu.
-  - id: content-hash
-    label: Empreinte BLAKE3 du contenu
-    summary: Aligné sur l'adressage du Blob ; change à chaque version.
-recommended: uuid
-answer: uuid
+  - id: sequence
+    label: Numéro d'ordre de construction
+    summary: Stable, mais ne dit rien de la position de la salle.
+  - id: coordinates
+    label: Coordonnées sur la grille
+    summary: Lisible sur un plan ; change dès que la salle est déplacée.
+recommended: sequence
+answer: sequence
 answered: 2026-11-28
 outcome:
   - T012
 created: 2026-11-26
 ---
 
-# Q001 — Comment identifier une entité ?
+# Q005 — Comment identifier une salle du labyrinthe ?
 
 …
 
 ## Réponse
 
-UUID v7 : une entité garde son identité d'une version à l'autre ; l'empreinte identifie la version, pas l'entité.
+Numéro d'ordre : une salle garde son identité quand les murs bougent ; les coordonnées décrivent sa place, pas la salle.
 ```
 
 Its node, `tree/daedalus/talos/node.toml`:
 
 ```toml
-[fields.mod]
+[fields.part]
 type = "string"
 required = true
 
@@ -509,23 +509,23 @@ The calendar is `calendar.toml`, at the root of the owner's **personal** content
 
 ```toml
 version = 1
-timezone = "Europe/Paris"
+timezone = "Europe/Athens"
 days_off = ["2026-12-24..2027-01-02"]
 busy = [
-  { days = "tue,thu", from = "19:00", to = "22:00", label = "Boxing" },
-  { days = "fri", from = "19:00", to = "22:00", every = 2, since = "2026-12-11", label = "Choirsophy" },
+  { days = "sat", from = "12:00", to = "13:00", label = "Market" },
+  { days = "thu", from = "20:00", to = "23:00", every = 2, since = "2026-11-05", label = "Choir" },
 ]
 
 [node."hermes"]
-focus = 0.6
-blocks = [{ days = "mon-fri", from = "09:00", to = "18:00" }]
+focus = 0.7
+blocks = [{ days = "mon-wed", from = "09:00", to = "17:00" }]
 
 [node."daedalus/talos"]
-focus = 1.0
-days_off = ["2026-08-03..2026-08-14"]
+focus = 0.9
+days_off = ["2027-08-02..2027-08-13"]
 blocks = [
   { days = "tue,thu", from = "20:00", to = "23:00" },
-  { days = "sat", from = "10:00", to = "13:00" },
+  { days = "sat", from = "09:00", to = "13:00" },
 ]
 ```
 
@@ -579,7 +579,7 @@ A node works on the blocks of the nearest node, itself or an ancestor, whose tab
 Besides `ariane calendar edit`, the calendar is changed one node or one global key at a time, through `ariane calendar set|unset` or the interface (`PATCH` and `DELETE /api/calendar`), which run the same code, write at once and never commit:
 
 - `ariane calendar set <node>` with `--blocks "mon-fri 09:00-18:00; sat 10:00-13:00"` (the days, then the hours, blocks separated by `;`; empty for none) replaces the node's blocks, `--focus <0..1>` sets its focus and `--no-focus` removes it, `--days-off "2026-12-24..2027-01-02, 2027-05-01"` (separated by `,`; empty for none) replaces its own days off. The node's table is created, last, when it has none.
-- `ariane calendar set` without a node, with `--timezone <IANA>`, `--days-off` and `--busy "tue,thu 19:00-22:00 Boxing; fri 19:00-22:00 every 2 since 2026-12-11 Choirsophy"` (per slot the days, the hours, then `every <weeks>` and `since <date>` in any order, then the label; slots separated by `;`; empty for none, which removes the key), sets the keys of every node. `--timezone` and `--busy` are refused with a node, `--blocks` and `--focus` without one.
+- `ariane calendar set` without a node, with `--timezone <IANA>`, `--days-off` and `--busy "sat 12:00-13:00 Market; thu 20:00-23:00 every 2 since 2026-11-05 Choir"` (per slot the days, the hours, then `every <weeks>` and `since <date>` in any order, then the label; slots separated by `;`; empty for none, which removes the key), sets the keys of every node. `--timezone` and `--busy` are refused with a node, `--blocks` and `--focus` without one.
 - `ariane calendar unset <node>` removes the node's table.
 - `PATCH /api/calendar` takes `node` with `blocks` (a list of `{days, from, to}`), `focus` (`null` removes it) and `days_off`, or no `node` with `timezone`, `days_off` and `busy` (a list of `{days, from, to, label?, every?, since?}`, replacing the old one); an absent key is left as it is. `DELETE /api/calendar` takes `node`. Both answer as `GET /api/calendar`.
 

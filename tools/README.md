@@ -37,7 +37,7 @@ checkout and mean nothing.
 
 ### Two things it reports beyond the table
 
-**Suspect materializations.** A `ariane-content` path must resolve inside `tree/` onto a
+**Suspect materializations.** An `ariane-content` path must resolve inside `tree/` onto a
 directory carrying an `INDEX.md`. Anything else is deployment drift, shown in a
 banner. This overlaps `ariane doctor` (ADR-0004) by accident, not by design —
 `doctor` is the real answer, and it is read-only there too.

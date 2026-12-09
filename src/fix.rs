@@ -739,8 +739,8 @@ mod tests {
         assert_eq!(target_stem("T1", "T10-a").as_deref(), Some("T1-a"));
         assert_eq!(target_stem("E2", "E002-epic").as_deref(), Some("E2-epic"));
         assert_eq!(
-            target_stem("T5", "7300000000-migrer").as_deref(),
-            Some("T5-7300000000-migrer")
+            target_stem("T5", "7300001102-migrer").as_deref(),
+            Some("T5-7300001102-migrer")
         );
         assert_eq!(target_stem("T1", "Tables").as_deref(), Some("T1-Tables"));
         assert_eq!(target_stem("T1", "T1"), None);

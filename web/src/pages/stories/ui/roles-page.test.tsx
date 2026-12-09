@@ -92,14 +92,14 @@ describe('RolesPage', () => {
     expect(await screen.findByTestId('persona-origin-user:rh')).toHaveTextContent('from hermes')
     expect(within(screen.getByRole('table', { name: 'Personas of hermes/lib' })).getByText('#S1')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /Add a persona/ }))
-    await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'penelope')
+    await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'Penelope')
     await userEvent.type(screen.getByRole('textbox', { name: /^Id/ }), 'penelope')
     expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled()
     await userEvent.selectOptions(screen.getByRole('combobox', { name: /^Role/ }), 'hr')
     await userEvent.type(screen.getByRole('textbox', { name: /^Description/ }), 'Builds the **site**.')
     await userEvent.click(screen.getByRole('button', { name: 'Add' }))
     await waitFor(() =>
-      expect(posted(fetch, '/api/personas')).toEqual([{ node: 'hermes/lib', id: 'penelope', name: 'penelope', description: 'Builds the **site**.', role: 'hr' }]),
+      expect(posted(fetch, '/api/personas')).toEqual([{ node: 'hermes/lib', id: 'penelope', name: 'Penelope', description: 'Builds the **site**.', role: 'hr' }]),
     )
   })
 

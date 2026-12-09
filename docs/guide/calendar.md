@@ -21,7 +21,7 @@ What each size costs in hours is not personal: it is the node's `[estimates]`, s
 - Set `focus` with the slider or the number field, from just above 0 to 1.
 - Give the node its own blocks, detaching it from its carrier, or drop them to share the carrier's hours again.
 - Add or remove days off, a single date or a range, global to every node or scoped to this one.
-- Add, edit or remove **busy slots**: evenings or hours taken every week, or one week in several from a start date (boxing on Tuesday and Thursday, a class one Friday in two). They apply to every node; the forecast works around them on the dates they fall on, and the weekly line takes them off on average (`9 h of blocks − 1.5 h busy on average × 1 = 7.5 h of focused work per week`). A slot repeating less than weekly needs its start date before **Save** is allowed.
+- Add, edit or remove **busy slots**: evenings or hours taken every week, or one week in several from a start date (the market on Saturday at noon, a choir one Thursday in two). They apply to every node; the forecast works around them on the dates they fall on, and the weekly line takes them off on average (`9 h of blocks − 1.5 h busy on average × 1 = 7.5 h of focused work per week`). A slot repeating less than weekly needs its start date before **Save** is allowed.
 - Change the time zone every block is written in.
 - A save bar appears once something changes: **Save** is blocked, with the reason, while two blocks of different nodes still share time, until the overlap is gone; **Discard** drops the draft.
 
@@ -40,7 +40,7 @@ ariane calendar hermes/express
 ariane calendar edit
 ariane calendar set hermes --blocks "mon-wed 09:00-17:00; sat 10:00-13:00" --focus 0.7
 ariane calendar set --days-off "2026-12-24..2027-01-02"
-ariane calendar set --busy "tue,thu 19:00-22:00 Boxing; fri 19:00-22:00 every 2 since 2026-12-11 Choirsophy"
+ariane calendar set --busy "sat 12:00-13:00 Market; thu 20:00-23:00 every 2 since 2026-11-05 Choir"
 ```
 
 `calendar` without a subcommand prints what applies to a node and where each value comes from; `set` writes one node or one key at a time, at once, never committing; `edit` opens `calendar.toml` in `$VISUAL` or `$EDITOR`, and saves it only once it is valid.

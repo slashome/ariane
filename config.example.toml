@@ -7,6 +7,9 @@ version = 1
 # The content repository, used when the current directory leads to none.
 # repo = "~/path/to/ariane-content"
 
+# Name of the link through which a host repository materializes its node; ignore it once in the global git excludes.
+dir_name = "ariane-content"
+
 # Who uses the interface on this machine, a handle declared under `[people]`: the questions asked to them are theirs.
 # owner = "slashome"
 

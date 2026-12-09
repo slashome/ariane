@@ -82,6 +82,7 @@ pub fn get(file: &Path, name: &str) -> Result<String> {
     Ok(match schema_key.name {
         "version" => config.version.to_string(),
         "repo" => config.repo.unwrap_or_default(),
+        "dir_name" => config.dir_name,
         "owner" => config.owner.unwrap_or_default(),
         "server.port" => config.server.port.to_string(),
         "server.host" => config.server.host,
@@ -223,6 +224,13 @@ fn parse_value(kind: Kind, raw: &str) -> Result<Value> {
                 bail!("`{raw}` is not a handle such as `slashome`");
             }
             Ok(Value::from(handle))
+        }
+        Kind::Name => {
+            let name = raw.trim();
+            if !super::is_name(name) {
+                bail!("`{raw}` is not a file name such as `ariane-content`");
+            }
+            Ok(Value::from(name))
         }
         Kind::Host => {
             let host = raw.trim();

@@ -704,8 +704,9 @@ mod tests {
     #[test]
     fn personas_without_a_role_need_a_human_and_roles_follow_personas_on() {
         let repo = Repo::new();
-        let dc = "[features.stories]\npersonas = true\n\n[personas.penelope]\nname = \"penelope\"\n";
-        repo.write("dc/node.toml", dc)
+        let dc =
+            "[features.stories]\npersonas = true\n\n[personas.penelope]\nname = \"Penelope\"\n";
+        repo.write("delphi/node.toml", dc)
             .write(
                 "hermes/node.toml",
                 "[features.stories]\npersonas = true\n\n[roles.\"user:rh\"]\nname = \"RH\"\n\n[personas.\"user:rh\"]\nname = \"RH\"\nrole = \"user:rh\"\n",
@@ -715,7 +716,7 @@ mod tests {
         let entries = plan(&tree, None).unwrap();
         let dc_entry = entries
             .iter()
-            .find(|entry| entry.path == "tree/dc/node.toml")
+            .find(|entry| entry.path == "tree/delphi/node.toml")
             .unwrap();
         assert_eq!(dc_entry.outcome, Outcome::NeedsHuman);
         assert!(dc_entry.reasons[0].contains("persona `penelope` holds no role"));
@@ -729,7 +730,7 @@ mod tests {
         let code = run(&tree, &args(true), None).unwrap();
         assert_eq!(code, ExitCode::from(2));
         assert_eq!(
-            std::fs::read_to_string(repo.root().join("tree/dc/node.toml")).unwrap(),
+            std::fs::read_to_string(repo.root().join("tree/delphi/node.toml")).unwrap(),
             dc
         );
         assert!(

@@ -78,7 +78,7 @@ describe('PeoplePage', () => {
     await userEvent.click(await screen.findByRole('button', { name: /Add a person/ }))
     await userEvent.type(screen.getByRole('textbox', { name: 'Search monday users by name' }), 'dor')
     await userEvent.click(screen.getByRole('button', { name: 'Search monday' }))
-    await userEvent.click(await screen.findByRole('button', { name: /Pythia B\./ }))
+    await userEvent.click(await screen.findByRole('button', { name: /Pythia D\./ }))
     expect(screen.getByRole('textbox', { name: /^Handle/ })).toHaveValue('pythia')
     await userEvent.click(screen.getByRole('button', { name: 'Add' }))
     await waitFor(() => {

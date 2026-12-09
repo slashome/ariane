@@ -6,11 +6,11 @@
 
 ## Context
 
-A decision the owner has to make is recorded today as a task with a custom `type: decision`. On 2026-11-26 the content tree holds 69 of them outside `archives/`, 41 under `minos` alone (`grep -rlE "^type: '?decision" --include='*.md' tree | grep -v archives | wc -l`). The owner has decided to restructure the ATLAS plan only once its open decisions can be born as something better than tasks.
+A decision the owner has to make is recorded today as a task with a custom `type: decision`. A large plan accumulates dozens of them outside `archives/`, often on one node (`grep -rlE "^type: '?decision" --include='*.md' tree | grep -v archives | wc -l` counts them), and restructuring such a plan is only worth it once its open decisions can be born as something better than tasks.
 
 A task is the wrong shape for a decision:
 
-- **It weighs hours.** The forecast (ADR-0028) prices a task at its `size`, else the node's `default` (`M`, 12 hours): none of the 69 carries a `size`, so under the default table they add some 800 hours of invented work to the roadmaps, and nothing tells the forecast that the work after a decision cannot start before it.
+- **It weighs hours.** The forecast (ADR-0028) prices a task at its `size`, else the node's `default` (`M`, 12 hours): decision tasks rarely carry a `size`, so under the default table each adds 12 hours of invented work to the roadmaps, hundreds across a large plan, and nothing tells the forecast that the work after a decision cannot start before it.
 - **Its options are prose.** The choices, the recommended one and why live in the body, in a different layout per node; nothing can list them, offer them in a form, or check that the answer is one of them.
 - **Its answer is a status.** `done` says the decision was taken, not what was decided, when, nor what it produced — an ADR, a reflexion, tasks.
 - **Nothing asks.** `type` is a custom key ([SPEC §1.3](../../SPEC.md)); the tool cannot tell a decision from code work, so no view can say "these wait for your answer".
@@ -38,7 +38,7 @@ The `waiting` category (ADR-0015) names whom an item waits for, but on the item 
 - The roadmaps lose the hours invented for decisions, and gain an `open_question` list of unscheduled work, which says exactly which answer holds which part of the plan.
 - One place answers "what waits for me": `ariane questions --asked-to <handle>` and the dashboard panel, across every node.
 
-> **Amended 2026-12-05: the dashboard summarises, the Questions page lists** ([ADR-0037](0037-surface-waiting-questions-as-dashboard-badges.md)). The dashboard panel listed every open question asked to the owner, and with 26 of them it buried the pinned cards. It gives way to a one-line banner — how many questions wait for the owner across the tree, how many block an item, how many sit outside the pinned nodes — and to a badge on each pinned card counting the node's own, sub-nodes included. Both link to the Questions page, filtered on the owner's open questions, which remains the place to read and answer them.
+> **Amended 2026-12-05: the dashboard summarises, the Questions page lists** ([ADR-0037](0037-surface-waiting-questions-as-dashboard-badges.md)). The dashboard panel listed every open question asked to the owner, and once they numbered a few dozen it buried the pinned cards. It gives way to a one-line banner — how many questions wait for the owner across the tree, how many block an item, how many sit outside the pinned nodes — and to a badge on each pinned card counting the node's own, sub-nodes included. Both link to the Questions page, filtered on the owner's open questions, which remains the place to read and answer them.
 - The owner must be declared under `[people]` wherever questions are asked to them; their handle is declared once at the root of the tree, so that every node can ask them.
 - An answer turns into planned work in one step, but only on confirmation: the tool never guesses tasks from an answer.
 - A sixth kind touches every list, filter, count and route that enumerates kinds, and `ariane schema --json` grows a kind, a prefix, a status vocabulary and five keys.
@@ -49,7 +49,7 @@ The `waiting` category (ADR-0015) names whom an item waits for, but on the item 
 
 ### A view over decision tasks
 
-No new kind: the interface filters tasks by `type: decision` into a "pending decisions" page. Attractive because it costs no schema change and the 69 items are already there. It fails on every point of the context: `type` is a custom key, free per node, so `decision` is a convention the tool cannot rely on (a node may spell it `décision`, or declare no `type` at all); the forecast would still price each decision at the default size; and the options, the recommendation and the answer would stay prose, so the view could list decisions but neither offer their options nor record which one was chosen.
+No new kind: the interface filters tasks by `type: decision` into a "pending decisions" page. Attractive because it costs no schema change and the decision tasks are already there. It fails on every point of the context: `type` is a custom key, free per node, so `decision` is a convention the tool cannot rely on (a node may spell it `décision`, or declare no `type` at all); the forecast would still price each decision at the default size; and the options, the recommendation and the answer would stay prose, so the view could list decisions but neither offer their options nor record which one was chosen.
 
 ### Question keys on decision tasks
 

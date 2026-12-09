@@ -6,7 +6,7 @@
 
 ## Context
 
-The calendar of ADR-0026 only knows weekly blocks of work per node. The owner's evenings are not free every week: boxing on Tuesday and Thursday 19:00–22:00, philosophy one Friday in two, 19:00–22:00, from 2026-12-11. These commitments are about the person, not a project: every node's evening blocks lose them. Writing them as holes in each node's blocks is wrong twice: a block is weekly, so a slot one week in two cannot be expressed at all, and the same evening would have to be repeated in every node that works evenings. `slashome/ariane#Q5` settled the shape: one global list in `calendar.toml`, with a recurrence and an anchor date, and a block that overlaps it is cut, not refused.
+The calendar of ADR-0026 only knows weekly blocks of work per node. The owner's evenings are not free every week: a sport on two weekday evenings, a class one Friday in two from a given date. These commitments are about the person, not a project: every node's evening blocks lose them. Writing them as holes in each node's blocks is wrong twice: a block is weekly, so a slot one week in two cannot be expressed at all, and the same evening would have to be repeated in every node that works evenings. `slashome/ariane#Q5` settled the shape: one global list in `calendar.toml`, with a recurrence and an anchor date, and a block that overlaps it is cut, not refused.
 
 ## Decision
 

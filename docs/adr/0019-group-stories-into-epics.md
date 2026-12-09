@@ -6,7 +6,7 @@
 
 ## Context
 
-A task groups nothing; a story groups tasks through their `parent`. Nothing groups stories. A large piece of work — sharing a content repository between several people, absorbing Labyrinth into Ariane — spans several stories, each with its own tasks, and today it lives only as prose in the body of one of them, or in a file the tool does not read: `ariane-content` already keeps four such files under `tree/slashome/ariane/epics/`, invisible to `ariane tasks`, `show` and `doctor`.
+A task groups nothing; a story groups tasks through their `parent`. Nothing groups stories. A large piece of work — sharing a content repository between several people, adding a roadmap — spans several stories, each with its own tasks, and today it lives only as prose in the body of one of them, or in a file the tool does not read, such as a hand-made `epics/` directory, invisible to `ariane tasks`, `show` and `doctor`.
 
 ## Decision
 

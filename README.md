@@ -96,7 +96,7 @@ To keep it running in the background, at login and after a crash: `ariane servic
 
 ### 6. Work from your repositories (optional)
 
-A node is **materialized** in the repository it describes by a symlink named `ariane-content`. Ignore that name once, in your global git excludes, so that it never shows up in a team's repository:
+A node is **materialized** in the repository it describes by a symlink named `ariane-content` (or the name `dir_name` gives in `config.toml`). Ignore that name once, in your global git excludes, so that it never shows up in a team's repository:
 
 ```sh
 # ~/.config/git/ignore is git's default; use the file core.excludesFile names, if you set one.

@@ -364,14 +364,20 @@ mod tests {
             "[features]\nreflexions = false\n\n[features.stories]\nroles = true\npersonas = true\n",
         )
         .write("hermes/lib/node.toml", "[features]\nreflexions = true\n")
-        .write("hermes/web/node.toml", "[features.stories]\nroles = false\n")
+        .write(
+            "hermes/web/node.toml",
+            "[features.stories]\nroles = false\n",
+        )
         .write("hermes/web/tasks/t.md", "# t\n")
         .write("hermes/site/node.toml", "[features]\nstories = false\n")
         .write("hermes/lib/tasks/t.md", "# t\n")
         .write("hermes/site/tasks/t.md", "# t\n");
         let tree = Tree::load(repo.root()).unwrap();
         assert!(tree.configs.errors.is_empty(), "{:?}", tree.configs.errors);
-        let lib = tree.configs.effective(&NodePath::new("hermes/lib")).features;
+        let lib = tree
+            .configs
+            .effective(&NodePath::new("hermes/lib"))
+            .features;
         assert!(lib.is_on(Feature::Reflexions));
         assert_eq!(
             lib.source(Feature::Reflexions),
@@ -382,12 +388,18 @@ mod tests {
             lib.source(Feature::StoriesPersonas),
             Some(&NodePath::new("hermes"))
         );
-        let site = tree.configs.effective(&NodePath::new("hermes/site")).features;
+        let site = tree
+            .configs
+            .effective(&NodePath::new("hermes/site"))
+            .features;
         assert!(!site.is_on(Feature::Reflexions));
         assert!(site.value(Feature::StoriesPersonas));
         assert!(!site.is_on(Feature::StoriesPersonas));
         assert!(!site.is_on(Feature::of_kind(Kind::Story).unwrap()));
-        let web = tree.configs.effective(&NodePath::new("hermes/web")).features;
+        let web = tree
+            .configs
+            .effective(&NodePath::new("hermes/web"))
+            .features;
         assert!(web.value(Feature::StoriesPersonas));
         assert!(!web.is_on(Feature::StoriesRoles));
         assert!(!web.is_on(Feature::StoriesPersonas));

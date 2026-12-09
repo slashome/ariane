@@ -453,7 +453,9 @@ mod tests {
         let repo = sample();
         let tree = Tree::load(repo.root()).unwrap();
         let hermes = NodePath::new("hermes");
-        add(&tree, &hermes, "pythia", "Pythia", None).unwrap().unwrap();
+        add(&tree, &hermes, "pythia", "Pythia", None)
+            .unwrap()
+            .unwrap();
         assert!(matches!(
             add(&tree, &hermes, "pythia", "D", None).unwrap(),
             Err(Refusal::Invalid(_))
@@ -503,10 +505,13 @@ mod tests {
             Err(Refusal::Awaited(vec!["hermes/lib#T1".to_owned()]))
         );
         assert_eq!(
-            rename(&tree, &hermes, "apollo", "aloxias").unwrap().unwrap(),
+            rename(&tree, &hermes, "apollo", "aloxias")
+                .unwrap()
+                .unwrap(),
             ["hermes/lib#T1"]
         );
-        let task = std::fs::read_to_string(repo.root().join("tree/hermes/lib/tasks/T1-a.md")).unwrap();
+        let task =
+            std::fs::read_to_string(repo.root().join("tree/hermes/lib/tasks/T1-a.md")).unwrap();
         assert!(task.contains("waiting_for:\n- aloxias\n"), "{task}");
         let tree = Tree::load(repo.root()).unwrap();
         let unknown = crate::doctor::diagnose(&tree, None, false)

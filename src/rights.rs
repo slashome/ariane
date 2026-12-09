@@ -239,7 +239,9 @@ mod tests {
             ]))
         );
         assert_eq!(
-            rename(&tree, &hermes, "hermes:admin", "admin").unwrap().unwrap(),
+            rename(&tree, &hermes, "hermes:admin", "admin")
+                .unwrap()
+                .unwrap(),
             ["admin", "user:rh (hermes/lib)"]
         );
         let text = std::fs::read_to_string(repo.root().join("tree/hermes/node.toml")).unwrap();
@@ -256,6 +258,12 @@ mod tests {
         );
         remove(&tree, &hermes, "export").unwrap().unwrap();
         let tree = Tree::load(repo.root()).unwrap();
-        assert!(!tree.configs.effective(&hermes).rights.contains_key("export"));
+        assert!(
+            !tree
+                .configs
+                .effective(&hermes)
+                .rights
+                .contains_key("export")
+        );
     }
 }

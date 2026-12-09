@@ -35,7 +35,7 @@ Four parts, none optional:
 3. **A back-pointer.** Each `INDEX.md` carries `node: slashome/dotflies` in its front-matter. It is redundant with the file's location, and that is the point: redundancy is what lets `doctor` distinguish *moved deliberately* from *moved by accident*.
 4. **Anchors live in the local configuration**, not in the central repository. They are the only registry, they are a handful of lines, and being per-machine they can never conflict.
 
-On node names: **forbid rather than encode.** A node is a project or a repository; there is no legitimate reason for it to be named `.github`, contain a space, or run to 200 characters. `doctor` refuses such names with an explicit error rather than transforming them silently, and flags sibling nodes differing only in case (APFS is case-insensitive here — verified: `/Users/me/workspace` resolves). chezmoi encodes because it *must* accept pre-existing dotfiles; Ariane has no such debt and must not adopt it.
+On node names: **forbid rather than encode.** A node is a project or a repository; there is no legitimate reason for it to be named `.github`, contain a space, or run to 200 characters. `doctor` refuses such names with an explicit error rather than transforming them silently, and flags sibling nodes differing only in case (APFS is case-insensitive by default — verified: a home path typed in the wrong case resolves). chezmoi encodes because it *must* accept pre-existing dotfiles; Ariane has no such debt and must not adopt it.
 
 ## Consequences
 
@@ -84,4 +84,4 @@ Rejected on a factual basis: git does not store renames, it detects them by simi
 - **A single Ariane content subtree must serve several *logically distinct* nodes.** The mirror is 1:1 by construction. Note that git worktrees are **not** this case: several materializations of the *same* logical node share one central subtree through several symlinks, which the mirror handles natively (see ADR-0003).
 - **Multi-user projects** (post-v1) require one central repository to hold several users' trees.
 - **A node's content must outlive the node with a citable external identity** (permalinks, archival), which would call for an opaque ID.
-- **Scale changes**: beyond a few hundred nodes with weekly renames, the churn of rename commits would become the dominant cost. Currently around 45 nodes with rare renames.
+- **Scale changes**: beyond a few hundred nodes with weekly renames, the churn of rename commits would become the dominant cost.

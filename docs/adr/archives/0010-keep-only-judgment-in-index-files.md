@@ -14,15 +14,15 @@ In practice an index carries two kinds of content that look alike and behave in 
 1. **Judgment** — what the node is for, which priorities come first **and why**, what is blocked and on whom, what was settled, where to look. No tool can produce it; it is written by hand and it is the reason the file exists.
 2. **Copies of item data** — tables listing every item with its status. Each row restates something the item file already says.
 
-The second kind drifts, and the reference content repository shows it doing so:
+The second kind drifts:
 
-- `tree/hermes/courier/INDEX.md` has a *Statut* column whose cells hold **priorities** — `🔴 **PRIORITÉ ABSOLUE**`, `🔴 **priorité haute**` — not statuses. The column means whatever the last writer needed it to mean.
-- When the `hermes` node was triaged on 2026-08-17, statuses were copied into the new indexes **without checking a single one**: four items announced as "à faire" work delivered since June (`tree/slashome/ariane/INDEX.md`, *Chantiers ouverts*).
+- An index's *Statut* column ends up holding **priorities** — `🔴 **PRIORITÉ ABSOLUE**`, `🔴 **priorité haute**` — not statuses. The column means whatever the last writer needed it to mean.
+- When a node is triaged, statuses get copied into the new indexes **without checking a single one**, and items keep announcing as "à faire" work delivered months before.
 - The same status therefore lives in two places — the item and its row — and the priorities across repositories in three. Nothing says which one is true when they disagree.
 
 ADR-0008 makes every item's status machine-readable. Once it is, every row of those tables is **derivable**, and a derivable value maintained by hand is a value that will eventually be wrong.
 
-The content repository has already arbitrated the neighbouring question. Its reflection *README comme tableau de bord* (`ariane-content`, `tree/slashome/ariane/reflexions/`) settled that `tree/INDEX.md` holds **judgment written by hand** and `README.md` holds **facts recomputed** from the tree — and that the two must not be mixed.
+The neighbouring question has already been arbitrated: `tree/INDEX.md` holds **judgment written by hand** and `README.md` holds **facts recomputed** from the tree, and the two must not be mixed.
 
 ## Decision
 
@@ -40,7 +40,7 @@ Existing index tables are removed as each node goes through migration `0 → 1` 
 ## Consequences
 
 - An index can no longer lie about an item's state, because it no longer states it.
-- Indexes get much shorter. `hermes/agora/stoa/INDEX.md` and its siblings are mostly tables today; what remains is the part worth reading.
+- Indexes get much shorter. Most of them are tables today; what remains is the part worth reading.
 - **An index read without tools shows less.** Someone opening `INDEX.md` on GitHub, or an agent on a machine without the binary, sees the priorities but not the item list. Accepted: the list is one `ls tasks/` away, and the state it would have shown was unreliable.
 - `ariane tasks --json` becomes a dependency of the agent's mandate (`AGENT.md`), and its output format becomes part of the specification.
 - The Ariane agent's write rule — *"every write ends by updating it"* — narrows to writes that change a judgment. `AGENT.md` has to say so.
@@ -58,7 +58,7 @@ If lists are computed, let the interface and `ariane tasks` be the entry point a
 
 ### Status quo
 
-Keep hand-maintained tables. Rejected on the evidence above: a column that has come to hold priorities, four statuses copied unchecked, one state in two or three places. Once ADR-0008 makes item status readable, every hand-maintained row is a second source of truth whose only possible contribution is to disagree with the first.
+Keep hand-maintained tables. Rejected on the evidence above: a column that has come to hold priorities, statuses copied unchecked, one state in two or three places. Once ADR-0008 makes item status readable, every hand-maintained row is a second source of truth whose only possible contribution is to disagree with the first.
 
 ## Revisit if
 

@@ -416,13 +416,13 @@ pub struct Person {
 
 /// One persona of a node, `[personas."<id>"]`: a user story names the ids of
 /// the personas it is written for in `personas`. The id, such as `penelope` or
-/// `app:phaedra`, is quoted as a TOML key when it holds a colon.
+/// `hermes:penelope`, is quoted as a TOML key when it holds a colon.
 /// `deny_unknown_fields` refuses a key other than `name`, `description` and
 /// `role`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Persona {
-    /// The readable label, such as `penelope`.
+    /// The readable label, such as `Penelope`.
     pub name: String,
     /// Who the persona is and what they want, in Markdown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1001,8 +1001,14 @@ category = "done"
         let effective = tree.configs.effective(&NodePath::new("hermes/lib"));
         assert_eq!(effective.personas["hermes:dev"].name, "Développeur Hermes");
         assert_eq!(effective.personas["user:rh"].name, "Responsable RH");
-        assert_eq!(effective.personas_from["hermes:dev"], NodePath::new("hermes"));
-        assert_eq!(effective.personas_from["user:rh"], NodePath::new("hermes/lib"));
+        assert_eq!(
+            effective.personas_from["hermes:dev"],
+            NodePath::new("hermes")
+        );
+        assert_eq!(
+            effective.personas_from["user:rh"],
+            NodePath::new("hermes/lib")
+        );
         assert_eq!(
             effective.personas["user:rh"].role.as_deref(),
             Some("member")
@@ -1043,20 +1049,20 @@ category = "done"
     fn roles_and_rights_are_read_only_where_stories_roles_is_on() {
         let repo = Repo::new();
         repo.write(
-            "dc/node.toml",
+            "delphi/node.toml",
             "[rights.share]\nname = \"Partager\"\n\n[roles.member]\nname = \"Membre\"\ndescription = \"Has an account.\"\nrights = [\"share\"]\n",
         )
-        .write("dc/app/node.toml", "[features.stories]\nroles = true\n")
-        .write("dc/app/stories/s.md", "# s\n");
+        .write("delphi/app/node.toml", "[features.stories]\nroles = true\n")
+        .write("delphi/app/stories/s.md", "# s\n");
         let tree = Tree::load(repo.root()).unwrap();
         assert!(tree.configs.errors.is_empty(), "{:?}", tree.configs.errors);
         assert!(
             tree.configs
-                .effective(&NodePath::new("dc"))
+                .effective(&NodePath::new("delphi"))
                 .roles
                 .is_empty()
         );
-        let app = tree.configs.effective(&NodePath::new("dc/app"));
+        let app = tree.configs.effective(&NodePath::new("delphi/app"));
         assert_eq!(
             app.roles["member"].description.as_deref(),
             Some("Has an account.")
@@ -1069,12 +1075,12 @@ category = "done"
     #[test]
     fn a_persona_takes_a_name_a_description_a_role_and_nothing_else() {
         let described: NodeFile = toml::from_str(
-            "[personas.\"app:phaedra\"]\nname = \"penelope\"\ndescription = \"\"\"\nCreates and shares her **parcels**.\n\"\"\"\n",
+            "[personas.\"hermes:penelope\"]\nname = \"Penelope\"\ndescription = \"\"\"\nSends her **parcels** and follows them.\n\"\"\"\n",
         )
         .unwrap();
         assert_eq!(
-            described.personas["app:phaedra"].description.as_deref(),
-            Some("Creates and shares her **parcels**.\n")
+            described.personas["hermes:penelope"].description.as_deref(),
+            Some("Sends her **parcels** and follows them.\n")
         );
         let repo = Repo::new();
         repo.write(

@@ -277,7 +277,10 @@ mod tests {
 
     #[test]
     fn a_reference_is_a_node_and_a_release_around_an_at_sign() {
-        assert_eq!(split("hermes/courier@1.1.0"), Some(("hermes/courier", "1.1.0")));
+        assert_eq!(
+            split("hermes/courier@2.0.0"),
+            Some(("hermes/courier", "2.0.0"))
+        );
         assert_eq!(split("@1.0"), Some(("", "1.0")));
         assert_eq!(split(" p @ a@b "), Some(("p", "a@b")));
         assert_eq!(split("1.0"), None);

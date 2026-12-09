@@ -16,7 +16,7 @@ Projects are organized as a tree: the **home** level (everything you do) contain
 
 ### 2. One conventional directory per node: `ariane-content/`
 
-Each node exposes its project management content in a conventional directory (default name: `ariane-content/`, configurable). The leading underscore signals: *this is not the project, this is the meta*.
+Each node exposes its project management content in a conventional directory (default name: `ariane-content/`, configurable). The name signals: *this is not the project, this is the meta*.
 
 Every `ariane-content/` directory has an **`INDEX.md`** as its single entry point: current state, priorities, and pointers. An agent (or a human) launched at any node reads the local `INDEX.md`, which either answers directly or points up/down the tree. The home-level `INDEX.md` is the minimal registry of all projects.
 
@@ -64,7 +64,7 @@ Changing state means moving the file and updating the node's `INDEX.md`. [ADR-00
 >
 > Known open points: whether `tasks/` and `stories/` are two directories or one with a typed header; whether `archives/` is per-node or centralized at the project level; whether every node carries all five directories or only the ones it uses; and how an item that concerns two nodes is placed. A dedicated elicitation workshop (a good use case for BMAD's brainstorming/elicitation skills) settles all of it — see the roadmap.
 >
-> One more, and this one is measured rather than suspected: **an item's state is not readable without reading the item.** The directories above carry the lifecycle state, but status and priority live in free prose inside the file — `> Créée : … — statut : …` in one, `- **Priorité** : …` in another, nothing at all in a third. On the reference instance, **44% of live items** (27 of 61) expose no status a tool can parse; the count comes from the prototype in [`tools/`](tools/), which had to guess. Whatever the workshop decides about the directories, `templates/` (roadmap step 4) has to settle the **item header** — the small set of fields every item carries, in one place, in one form.
+> One more, and this one is measured rather than suspected: **an item's state is not readable without reading the item.** The directories above carry the lifecycle state, but status and priority live in free prose inside the file — `> Créée : … — statut : …` in one, `- **Priorité** : …` in another, nothing at all in a third. In that directory, a large share of the live items expose no status a tool can parse, as the prototype in [`tools/`](tools/), which has to guess, shows. Whatever the workshop decides about the directories, `templates/` (roadmap step 4) has to settle the **item header** — the small set of fields every item carries, in one place, in one form.
 
 ### 7. Agents and skills are owned per project
 
@@ -172,7 +172,7 @@ Each step is one reviewable PR:
 3. `SPEC.md` — the concepts above, normatively specified
 4. `templates/` — `INDEX.md`, `HANDOFF.md` (§11), `story.md`, `task.md`, `conventions.md`, `config.toml`
 5. `agents/ariane/AGENT.md` + `adapters/claude/skills/ariane/SKILL.md` — the Ariane agent
-6. Reference instance — a documented walkthrough of bootstrapping a user's `ariane-content` repository
+6. Walkthrough — a documented bootstrap of a user's `ariane-content` repository
 7. `ariane` CLI (Rust, single static binary, [ADR-0005](docs/adr/0005-write-ariane-in-rust.md)) — the item header and `migrate` first ([ADR-0008](docs/adr/0008-give-every-item-a-versioned-front-matter.md), [ADR-0009](docs/adr/0009-migrate-content-with-versioned-migrations.md)), then `serve` ([ADR-0012](docs/adr/0012-serve-the-interface-from-the-binary.md)), then `doctor`, `init`, `update`, `config` and `service`, then tracker sync ([ADR-0011](docs/adr/0011-sync-external-trackers-through-connectors.md))
 
 Later: more CLI commands (`ariane link` to materialize a new node), more adapters (AGENTS.md, Cursor, subagents), multi-user projects, migration guides.

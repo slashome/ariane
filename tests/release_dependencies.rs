@@ -16,8 +16,8 @@ struct Fixture {
 const ESTIMATES: &str = "[estimates]\n1 = 1\n2 = 2\n3 = 4\n5 = 8\n8 = 16\ntest_ratio = 0\n";
 
 impl Fixture {
-    /// `hermes` with `courier` declaring `1.0.0` and `1.1.0`, and
-    /// `agora/bazaar` declaring `0.10.0` and `0.11.0`, the second
+    /// `hermes` with `courier` declaring `1.0.0` and `2.0.0`, and
+    /// `agora/bazaar` declaring `0.10.0` and `0.4.0`, the second
     /// declared with `commercial_next` as its extra lines; one task of size S
     /// in each release.
     fn new(commercial_next: &str) -> Fixture {
@@ -30,12 +30,12 @@ impl Fixture {
             .write("tree/hermes/node.toml", ESTIMATES)
             .write(
                 "tree/hermes/courier/node.toml",
-                "[[release]]\nname = \"1.0.0\"\n\n[[release]]\nname = \"1.1.0\"\n",
+                "[[release]]\nname = \"1.0.0\"\n\n[[release]]\nname = \"2.0.0\"\n",
             )
             .write(
                 "tree/hermes/agora/bazaar/node.toml",
                 &format!(
-                    "[[release]]\nname = \"0.10.0\"\n\n[[release]]\nname = \"0.11.0\"\n{commercial_next}"
+                    "[[release]]\nname = \"0.10.0\"\n\n[[release]]\nname = \"0.4.0\"\n{commercial_next}"
                 ),
             )
             .write(
@@ -44,7 +44,7 @@ impl Fixture {
             )
             .write(
                 "tree/hermes/courier/tasks/T2-b.md",
-                &task("hermes/courier", "T2", "1.1.0"),
+                &task("hermes/courier", "T2", "2.0.0"),
             )
             .write(
                 "tree/hermes/agora/bazaar/tasks/T1-a.md",
@@ -52,7 +52,7 @@ impl Fixture {
             )
             .write(
                 "tree/hermes/agora/bazaar/tasks/T2-b.md",
-                &task("hermes/agora/bazaar", "T2", "0.11.0"),
+                &task("hermes/agora/bazaar", "T2", "0.4.0"),
             );
         fixture
     }
@@ -169,24 +169,18 @@ fn without_dependencies_releases_interleave_by_place_then_node_path() {
     assert_eq!(
         order,
         [
-            (
-                "hermes/agora/bazaar".to_owned(),
-                "0.10.0".to_owned()
-            ),
+            ("hermes/agora/bazaar".to_owned(), "0.10.0".to_owned()),
             ("hermes/courier".to_owned(), "1.0.0".to_owned()),
-            (
-                "hermes/agora/bazaar".to_owned(),
-                "0.11.0".to_owned()
-            ),
-            ("hermes/courier".to_owned(), "1.1.0".to_owned()),
+            ("hermes/agora/bazaar".to_owned(), "0.4.0".to_owned()),
+            ("hermes/courier".to_owned(), "2.0.0".to_owned()),
         ]
     );
-    assert_eq!(span(&roadmap, "0.11.0"), (4.0, 6.0));
+    assert_eq!(span(&roadmap, "0.4.0"), (4.0, 6.0));
 }
 
 #[test]
 fn a_release_that_depends_on_another_node_s_release_is_scheduled_after_it() {
-    let fixture = Fixture::new("depends_on = [\"hermes/courier@1.1.0\"]\n");
+    let fixture = Fixture::new("depends_on = [\"hermes/courier@2.0.0\"]\n");
     let (code, errors) = doctor(&fixture);
     assert_eq!((code, errors), (Some(0), Vec::new()));
     let roadmap = json(&fixture.run(&["roadmap", "hermes", "--json"]));
@@ -199,26 +193,27 @@ fn a_release_that_depends_on_another_node_s_release_is_scheduled_after_it() {
                 Vec::new()
             ),
             ("hermes/courier".to_owned(), "1.0.0".to_owned(), Vec::new()),
-            ("hermes/courier".to_owned(), "1.1.0".to_owned(), Vec::new()),
+            ("hermes/courier".to_owned(), "2.0.0".to_owned(), Vec::new()),
             (
                 "hermes/agora/bazaar".to_owned(),
-                "0.11.0".to_owned(),
-                vec!["hermes/courier@1.1.0".to_owned()]
+                "0.4.0".to_owned(),
+                vec!["hermes/courier@2.0.0".to_owned()]
             ),
         ]
     );
-    let (_, library_end) = span(&roadmap, "1.1.0");
-    let (commercial_start, _) = span(&roadmap, "0.11.0");
+    let (_, library_end) = span(&roadmap, "2.0.0");
+    let (commercial_start, _) = span(&roadmap, "0.4.0");
     assert_eq!((library_end, commercial_start), (6.0, 6.0));
     let text = stdout(&fixture.run(&["roadmap", "hermes"]));
-    let library = text.find("\n1.1.0 ").unwrap();
-    let commercial = text.find("\n0.11.0  (after hermes/courier@1.1.0)").unwrap();
-    assert!(library < commercial, "{text}");
+    let library = text.find("\n2.0.0 ").unwrap();
+    let bazaar = text.find("\n0.4.0  (after hermes/courier@2.0.0)").unwrap();
+    assert!(library < bazaar, "{text}");
 }
 
 #[test]
 fn a_dependency_on_an_unknown_node_or_release_is_an_error_for_a_human() {
-    let fixture = Fixture::new("depends_on = [\"hermes/hermes-api@1.0.0\", \"hermes/courier@9.9.9\"]\n");
+    let fixture =
+        Fixture::new("depends_on = [\"hermes/hermes-api@1.0.0\", \"hermes/courier@9.9.9\"]\n");
     let (code, errors) = doctor(&fixture);
     assert_eq!(code, Some(2));
     let checks: Vec<&str> = errors.iter().map(|(check, _)| check.as_str()).collect();
@@ -238,10 +233,10 @@ fn a_dependency_on_an_unknown_node_or_release_is_an_error_for_a_human() {
 
 #[test]
 fn a_cycle_of_releases_is_an_error_naming_its_path() {
-    let fixture = Fixture::new("depends_on = [\"hermes/courier@1.1.0\"]\n");
+    let fixture = Fixture::new("depends_on = [\"hermes/courier@2.0.0\"]\n");
     fixture.write(
         "tree/hermes/courier/node.toml",
-        "[[release]]\nname = \"1.0.0\"\n\n[[release]]\nname = \"1.1.0\"\ndepends_on = [\"hermes/agora/bazaar@0.11.0\"]\n",
+        "[[release]]\nname = \"1.0.0\"\n\n[[release]]\nname = \"2.0.0\"\ndepends_on = [\"hermes/agora/bazaar@0.4.0\"]\n",
     );
     let (code, errors) = doctor(&fixture);
     assert_eq!(code, Some(2));
@@ -249,7 +244,7 @@ fn a_cycle_of_releases_is_an_error_naming_its_path() {
         errors,
         [(
             "release_dependency_cycle".to_owned(),
-            "releases wait for each other, so none can be delivered: hermes/agora/bazaar@0.11.0 -> hermes/courier@1.1.0 -> hermes/agora/bazaar@0.11.0".to_owned()
+            "releases wait for each other, so none can be delivered: hermes/agora/bazaar@0.4.0 -> hermes/courier@2.0.0 -> hermes/agora/bazaar@0.4.0".to_owned()
         )]
     );
     let roadmap = json(&fixture.run(&["roadmap", "hermes", "--json"]));
@@ -260,34 +255,34 @@ fn a_cycle_of_releases_is_an_error_naming_its_path() {
         .iter()
         .find(|warning| warning["kind"] == "dependency_cycle")
         .unwrap();
-    assert_eq!(cycle["items"][0]["reference"], "release 0.11.0");
+    assert_eq!(cycle["items"][0]["reference"], "release 0.4.0");
 }
 
 #[test]
 fn release_set_writes_and_clears_dependencies_and_refuses_a_cycle() {
     let fixture = Fixture::new("");
-    let commercial = "hermes/agora/bazaar";
+    let bazaar = "hermes/agora/bazaar";
     stdout(&fixture.run(&[
         "release",
         "set",
-        commercial,
-        "0.11.0",
+        bazaar,
+        "0.4.0",
         "--depends-on",
-        "hermes/courier@1.1.0",
+        "hermes/courier@2.0.0",
         "--depends-on",
         "@0.10.0",
     ]));
     assert_eq!(
-        fixture.node_toml(commercial),
-        "[[release]]\nname = \"0.10.0\"\n\n[[release]]\nname = \"0.11.0\"\ndepends_on = [\"hermes/courier@1.1.0\", \"@0.10.0\"]\n"
+        fixture.node_toml(bazaar),
+        "[[release]]\nname = \"0.10.0\"\n\n[[release]]\nname = \"0.4.0\"\ndepends_on = [\"hermes/courier@2.0.0\", \"@0.10.0\"]\n"
     );
     let refused = fixture.run(&[
         "release",
         "set",
         "hermes/courier",
-        "1.1.0",
+        "2.0.0",
         "--depends-on",
-        "hermes/agora/bazaar@0.11.0",
+        "hermes/agora/bazaar@0.4.0",
     ]);
     assert!(!refused.status.success());
     assert!(
@@ -295,9 +290,9 @@ fn release_set_writes_and_clears_dependencies_and_refuses_a_cycle() {
         "{}",
         String::from_utf8_lossy(&refused.stderr)
     );
-    stdout(&fixture.run(&["release", "set", commercial, "0.11.0", "--no-depends-on"]));
+    stdout(&fixture.run(&["release", "set", bazaar, "0.4.0", "--no-depends-on"]));
     assert_eq!(
-        fixture.node_toml(commercial),
-        "[[release]]\nname = \"0.10.0\"\n\n[[release]]\nname = \"0.11.0\"\n"
+        fixture.node_toml(bazaar),
+        "[[release]]\nname = \"0.10.0\"\n\n[[release]]\nname = \"0.4.0\"\n"
     );
 }

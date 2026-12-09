@@ -6,9 +6,9 @@
 
 ## Context
 
-A forecast turns work into dates, so it needs a unit of work. The header has `size`, `XS` to `XL` (SPEC §1.3), with no quantity behind it. It is also rarely set: none of `talos`'s 211 tasks carry one (`grep -rh '^size:' tree/daedalus/talos | wc -l` in `ariane-content` prints `0`).
+A forecast turns work into dates, so it needs a unit of work. The header has `size`, `XS` to `XL` (SPEC §1.3), with no quantity behind it. It is also rarely set: a whole node may have no task that carries one (`grep -rh '^size:' tree/<node> | wc -l` prints `0`).
 
-Testing is real work that nobody estimates. In `talos` the owner plays the build to validate a task (`a-tester`, an `in_progress` status). On `hermes` nodes a product manager validates while the task waits (`waiting_on: validation`, [ADR-0015](0015-name-whom-an-item-waits-for.md)): the owner's hours are free, but the release is not delivered.
+Testing is real work that nobody estimates. On a solo game the owner plays the build to validate a task (a testing status of the `in_progress` category). On a team project a product manager validates while the task waits (`waiting_on: validation`, [ADR-0015](0015-name-whom-an-item-waits-for.md)): the owner's hours are free, but the release is not delivered.
 
 There is no measured velocity yet. Whatever unit is chosen will be recalibrated once one exists.
 
@@ -64,7 +64,7 @@ The usual agile unit. Rejected: points become dates only through a velocity, whi
 
 ### Ideal days
 
-Closer to how people talk. Rejected: a day means nine hours on `hermes` and three evening hours on `talos`, so the same "two days" would be a different amount of work on each node. Hours mean the same everywhere; the calendar says when they happen.
+Closer to how people talk. Rejected: a day means nine hours on a job at the office and three evening hours on a side project, so the same "two days" would be a different amount of work on each node. Hours mean the same everywhere; the calendar says when they happen.
 
 ### Sizes on tasks only
 
@@ -72,7 +72,7 @@ One estimate per piece of work, never two that overlap. Rejected: an epic not ye
 
 ### Leave unsized tasks out of the forecast
 
-Only count what is estimated. Rejected: the forecast would be silently optimistic, and on `talos` empty, since no task carries a size.
+Only count what is estimated. Rejected: the forecast would be silently optimistic, and empty on a node where no task carries a size.
 
 ## Revisit if
 

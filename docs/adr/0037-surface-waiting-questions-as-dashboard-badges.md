@@ -8,7 +8,7 @@
 
 ADR-0031 made the dashboard's "Waiting for your answer" panel one of the two places that answer "what waits for me", across every node. The panel lists every open question asked to the owner, one row each, above the pinned cards.
 
-Once the owner's decisions became questions, the list outgrew the screen. On 2026-12-05 the reference tree holds 26 open questions asked to the owner (`ariane questions --all --status open --asked-to slashome --json | jq length`), and none of them lives under one of the six pinned nodes (`ariane settings` gives `dashboard.pinned`). The panel pushed the cards below the fold, and it said nothing about which pinned project a question holds up: a row names a question, not the card it belongs to.
+Once the owner's decisions became questions, the list outgrew the screen. A tree whose decision tasks are converted holds dozens of open questions asked to the owner (`ariane questions --all --status open --asked-to <handle> --json | jq length`), and they need not live under any of the pinned nodes (`ariane settings` gives `dashboard.pinned`). The panel pushed the cards below the fold, and it said nothing about which pinned project a question holds up: a row names a question, not the card it belongs to.
 
 The Questions page already reads, filters and answers them. The dashboard needs to say how many wait, how many block work, and where, then hand over.
 
@@ -32,11 +32,11 @@ The Questions page already reads, filters and answers them. The dashboard needs 
 
 ### Keep the panel, folded or capped
 
-Show the first five rows and a "more" link. It keeps one question one click away. Rejected: it still answers "which questions" where the dashboard asks "which project", and with 26 questions outside every pinned node, the five rows shown would belong to none of the cards below them.
+Show the first five rows and a "more" link. It keeps one question one click away. Rejected: it still answers "which questions" where the dashboard asks "which project", and when the questions sit outside every pinned node, the five rows shown belong to none of the cards below them.
 
 ### Badges only, no banner
 
-Each card carries its count, nothing else. Rejected: on the reference tree every waiting question is outside the pinned nodes, so the dashboard would show no question at all while 26 wait.
+Each card carries its count, nothing else. Rejected: when every waiting question is outside the pinned nodes, the dashboard shows no question at all while dozens wait.
 
 ### A link that leaves sub-nodes to the stored toggle
 

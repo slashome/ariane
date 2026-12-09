@@ -213,7 +213,7 @@ mod tests {
         add(&tree, &hermes, "hermes:dev", "Développeur", None, "member")
             .unwrap()
             .unwrap();
-        add(&tree, &hermes, "penelope", "penelope", None, "member")
+        add(&tree, &hermes, "penelope", "Penelope", None, "member")
             .unwrap()
             .unwrap();
         assert!(matches!(
@@ -262,9 +262,9 @@ mod tests {
         add(
             &tree,
             &hermes,
-            "app:phaedra",
-            "penelope",
-            Some("Creates and shares her **parcels**.\n\nBuys \"\"\" gifts."),
+            "hermes:penelope",
+            "Penelope",
+            Some("Sends her **parcels** and follows them.\n\nBuys \"\"\" gifts."),
             "member",
         )
         .unwrap()
@@ -275,7 +275,7 @@ mod tests {
         let file = repo.root().join("tree/hermes/node.toml");
         let text = std::fs::read_to_string(&file).unwrap();
         assert!(
-            text.contains("description = \"\"\"\nCreates and shares her **parcels**.\n"),
+            text.contains("description = \"\"\"\nSends her **parcels** and follows them.\n"),
             "{text}"
         );
         assert!(
@@ -285,30 +285,30 @@ mod tests {
         let tree = Tree::load(repo.root()).unwrap();
         assert_eq!(
             list(&tree)[0].personas[0].description.as_deref(),
-            Some("Creates and shares her **parcels**.\n\nBuys \"\"\" gifts.\n")
+            Some("Sends her **parcels** and follows them.\n\nBuys \"\"\" gifts.\n")
         );
-        rename(&tree, &hermes, "app:phaedra", "dc:rach")
+        rename(&tree, &hermes, "hermes:penelope", "hermes:pen")
             .unwrap()
             .unwrap();
         let tree = Tree::load(repo.root()).unwrap();
         let personas = &tree.configs.effective(&hermes).personas;
         assert!(
-            personas["dc:rach"]
+            personas["hermes:pen"]
                 .description
                 .as_deref()
                 .unwrap()
-                .starts_with("Creates")
+                .starts_with("Sends")
         );
-        set_description(&tree, &hermes, "dc:rach", "  ")
+        set_description(&tree, &hermes, "hermes:pen", "  ")
             .unwrap()
             .unwrap();
         assert!(matches!(
-            set_description(&tree, &hermes, "dc:nobody", "X").unwrap(),
+            set_description(&tree, &hermes, "hermes:nobody", "X").unwrap(),
             Err(Refusal::Invalid(_))
         ));
         let tree = Tree::load(repo.root()).unwrap();
         assert_eq!(
-            tree.configs.effective(&hermes).personas["dc:rach"].description,
+            tree.configs.effective(&hermes).personas["hermes:pen"].description,
             None
         );
         assert_eq!(
@@ -331,7 +331,9 @@ mod tests {
             Err(Refusal::Used(vec!["hermes/lib#S1".to_owned()]))
         );
         assert_eq!(
-            rename(&tree, &hermes, "user:rh", "user:hr").unwrap().unwrap(),
+            rename(&tree, &hermes, "user:rh", "user:hr")
+                .unwrap()
+                .unwrap(),
             ["hermes/lib#S1"]
         );
         let story =

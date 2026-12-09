@@ -8,7 +8,7 @@
 
 Much of the owner's work stops on someone else: a review, an answer, a decision. The six categories had one place for it, `blocked` — "cannot move until something else happens" — which says neither who nor since when. A board of blocked items is a list of excuses; a board of items waiting for Apollo for four days is a list of people to chase.
 
-The `hermes` nodes are bound to the team's monday board, which has no "waiting" status — the closest are "⏳ Code review waiting" and "Bloqué" — and no column for the person awaited. In monday a person is a numeric user id; in a header that id is unreadable, and only means something in one tracker.
+A node bound to a team's monday board inherits that board's statuses, and a team board typically has no "waiting" status — the closest are labels such as "⏳ Code review waiting" and "Bloqué" — and no column for the person awaited. In monday a person is a numeric user id; in a header that id is unreadable, and only means something in one tracker.
 
 ## Decision
 
@@ -18,7 +18,7 @@ The `hermes` nodes are bound to the team's monday board, which has no "waiting" 
 - **Three core keys,** meaningful only while the item waits: `waiting_for`, a list of handles (several people may be awaited); `waiting_on`, why — `review`, `validation`, `answer` or `other`; `waiting_since`, a date. `doctor` requires `waiting_for` in the category, checks every handle, and warns about keys left after the wait. The interface asks for them when a card enters the waiting column and removes them when it leaves.
 - **A directory, `[people.<handle>]` in `node.toml`,** inherited like fields: a `name`, and one key per tracker with the person's id there (`monday = 81234567`). The header stays readable and tracker-neutral (ADR-0011); a connector resolves a handle to its own id.
 - **monday, by its reason.** `[tracker.waiting]` maps `waiting_on` to a status label: a `review` goes to "⏳ Code review waiting", anything else to "Bloqué"; the people awaited are @mentioned in an update of the ticket. For now the agent does it, by the skill, through the monday connector of its harness; `ariane sync monday` (ADR-0011) takes it over next, so that the interface moves the ticket too.
-- **Validation is its own reason** (added the same day): a ticket in monday's "To validate" waits for the product manager to check it in preprod, which is neither a code review nor an answer; it maps both ways to that label.
+- **Validation is its own reason** (added the same day): a ticket in a "To validate" status waits for someone to check it in preprod, which is neither a code review nor an answer; it maps both ways to that label.
 - **Leaving the wait is the owner's choice.** The previous status is not remembered: the agent asks where the item goes; in the interface, the column it is dropped in decides.
 
 ## Consequences

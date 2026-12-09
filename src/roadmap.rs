@@ -7,7 +7,7 @@
 //! prints it as the JSON that `GET /api/roadmap?node=<node>` serves.
 //!
 //! The text lists the releases in delivery order, each with the releases it
-//! waits for (`after hermes/courier@1.1.0`), then their epics, stories
+//! waits for (`after hermes/courier@2.0.0`), then their epics, stories
 //! and work, indented, each with its hours left (work, plus testing), its span
 //! (dates in the calendar's time zone, else hours of focused work from now),
 //! what is done and what is open, its target and whether the forecast misses

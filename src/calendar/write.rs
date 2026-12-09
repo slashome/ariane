@@ -649,7 +649,7 @@ blocks = [
         let edited = apply(
             SAMPLE,
             &on(
-                "atlas",
+                "argos",
                 NodeChange {
                     blocks: Some(vec![block("sat", "14:00", "16:00")]),
                     focus: Some(Some(0.5)),
@@ -662,7 +662,7 @@ blocks = [
         assert!(edited.starts_with(SAMPLE), "{edited}");
         assert!(
             edited.ends_with(
-                "[node.\"atlas\"]\nblocks = [{ days = \"sat\", from = \"14:00\", to = \"16:00\" }]\nfocus = 0.5\ndays_off = [\"2027-02-01\"]\n"
+                "[node.\"argos\"]\nblocks = [{ days = \"sat\", from = \"14:00\", to = \"16:00\" }]\nfocus = 0.5\ndays_off = [\"2027-02-01\"]\n"
             ),
             "{edited}"
         );
@@ -740,7 +740,7 @@ blocks = [
             apply(
                 SAMPLE,
                 &Change::Remove {
-                    node: NodePath::new("atlas")
+                    node: NodePath::new("argos")
                 },
                 any
             ),

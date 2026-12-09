@@ -1910,7 +1910,7 @@ blocks = [
             text.contains("2026-12-24..2027-01-02 (every node)"),
             "{text}"
         );
-        let none = describe(&resolve(&calendar, &NodePath::new("atlas")));
+        let none = describe(&resolve(&calendar, &NodePath::new("argos")));
         assert!(none.contains("no dates"), "{none}");
     }
 

@@ -14,7 +14,7 @@ The calendar describes a person, not a project. Three files exist where it could
 - `config.toml` is per machine. The amendment of 2026-10-23 to [ADR-0013](0013-define-the-configuration-schema-in-code.md) moved the dashboard pins out of it precisely because they did not follow the owner across machines.
 - `settings.toml` follows the owner, but holds the interface's look, read on every request, and is written by the interface's theme editor.
 
-Two nodes may also share hours. `hermes` has seven repository nodes below it; each one, asked alone, would believe it has the whole of `hermes`'s week.
+Two nodes may also share hours. A project node such as `hermes` may have several repository nodes below it; each one, asked alone, would believe it has the whole of `hermes`'s week.
 
 ## Decision
 
@@ -53,7 +53,7 @@ Two nodes may also share hours. `hermes` has seven repository nodes below it; ea
 
 - The calendar follows the owner across machines, versioned with the rest of their personal state, and no teammate ever sees it.
 - A teammate who uses Ariane on the same shared node has their own calendar, so their forecast of the same releases differs. Accepted: in v1 the roadmap is one person, sequential.
-- Pooling makes a child's dates depend on its siblings' work. That is true of the owner's week, and it is the only way the seven `hermes` repositories do not each claim all of it.
+- Pooling makes a child's dates depend on its siblings' work. That is true of the owner's week, and it is the only way the repositories of one project do not each claim all of it.
 - `focus` is a guess until velocity exists ([ADR-0025](0025-estimate-in-hours-of-focused-work-per-node.md)); it is the first number velocity will correct.
 - One more file at the root of the personal repository, with its own schema and migration chain, next to `settings.toml`.
 

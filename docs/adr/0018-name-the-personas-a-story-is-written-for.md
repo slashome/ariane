@@ -6,15 +6,15 @@
 
 ## Context
 
-A user story is written for someone: *as a Hermes developer*, *as an HR manager*. Today that someone is a phrase in the story's body, spelled differently from one story to the next, so nothing can list the stories of one persona, and a persona renamed in one story keeps its old name in the others.
+A user story is written for someone: *as a courier*, *as a dispatcher*. Today that someone is a phrase in the story's body, spelled differently from one story to the next, so nothing can list the stories of one persona, and a persona renamed in one story keeps its old name in the others.
 
-The `hermes` nodes serve several audiences at once — the company's own developers, its clients' HR teams, their employees — and the same personas recur across their repositories. With `INDEX.md` gone (ADR-0017), the node has no other place to say who its stories are for.
+A project such as `hermes` serves several audiences at once — its couriers, its senders, the dispatchers of its back office — and the same personas recur across its repositories. With `INDEX.md` gone (ADR-0017), the node has no other place to say who its stories are for.
 
 ## Decision
 
 > **A node declares its personas in `node.toml`, and a story names the ones it is written for by id.**
 
-- **A sixth table, `[personas."<id>"]`,** with one key, `name`, the readable label. An id reads `<group>:<role>` — `hermes:dev`, `user:rh` — so it is a quoted TOML key. Personas are inherited and accumulate like `[people]` (ADR-0015): declared once at `hermes`, they apply to every repository below it, and a nearer declaration wins.
+- **A sixth table, `[personas."<id>"]`,** with one key, `name`, the readable label. An id reads `<group>:<role>` — `hermes:courier`, `hermes:sender` — so it is a quoted TOML key. Personas are inherited and accumulate like `[people]` (ADR-0015): declared once at `hermes`, they apply to every repository below it, and a nearer declaration wins.
 - **A core key, `personas`,** a list of ids, meant for stories. `doctor` reports an id declared under no applicable `[personas]` as an error, and `personas` on any other kind as a warning: the key is not forbidden there, but it is out of place.
 - **Exposed where it costs nothing:** in the rows of `ariane tasks --json` and `ariane show --json`, in `/api/nodes` with the effective personas of each node, and on the story page of the interface, by name.
 

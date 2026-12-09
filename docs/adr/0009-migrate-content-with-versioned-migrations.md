@@ -11,11 +11,11 @@ ADR-0008 gives every item a machine-readable header. It does not say how the exi
 
 Two facts about the content as it stands make the question concrete.
 
-**The starting point is prose, not a format.** An inventory of the reference content repository (`ariane-content`, ~120 items outside `talos`) found six header shapes: bullet lists (~51 files), Monday story bullets (~8), a `> Créée : … — statut : …` blockquote in five variants (~56), a YAML front-matter carrying only `node:` (10), and none at all (2). Status is free text — "ouvert", "⏳ ouverte", "🟡 ouverte", "à faire", "à cadrer" for the same state; "✅ LIVRÉE", "FAIT", "clos", "archivé", "Migré" for another — and the same emoji means opposite things in different files (🔴 is *high priority* in one, *in progress* in `7300000000-migrer-stores…md`).
+**The starting point is prose, not a format.** Items carry their state in several free-form header shapes: bullet lists, story bullets copied from a tracker, a `> Créée : … — statut : …` blockquote in several variants, a YAML front-matter carrying only `node:`, or nothing at all. Status is free text — "ouvert", "⏳ ouverte", "🟡 ouverte", "à faire", "à cadrer" for the same state; "✅ LIVRÉE", "FAIT", "clos", "archivé", "Migré" for another — and the same emoji means opposite things in different files (🔴 is *high priority* in one, *in progress* in another).
 
-**Hand edits already produce contradictions.** Seven archived items carry two stacked banners that disagree — a `✅ TERMINÉ ET ARCHIVÉ` written over an older `statut : à faire` that nobody removed (e.g. `tree/hermes/agora/stoa/archives/tasks/shared-lib-grouping.md`). That is what a format change looks like when it is carried out by whoever happens to touch the file.
+**Hand edits already produce contradictions.** Archived items end up with two stacked banners that disagree — a `✅ TERMINÉ ET ARCHIVÉ` written over an older `statut : à faire` that nobody removed. That is what a format change looks like when it is carried out by whoever happens to touch the file.
 
-Against that, one node is already structured: `talos`'s 210 items (merged in `ariane-content` PR #10) all carry a YAML front-matter — with **French keys** (`titre`, `statut`, `jalon`, `depend`). It is a real, mechanical migration waiting to happen, and the first test of whatever is decided here.
+Against that, some content is already structured: a node whose items all carry a YAML front-matter — but with **French keys** (`titre`, `statut`, `jalon`, `depend`). It is a real, mechanical migration waiting to happen, and the first test of whatever is decided here.
 
 ## Decision
 
@@ -32,13 +32,13 @@ Against that, one node is already structured: `talos`'s 210 items (merged in `ar
 
 - **A deterministic parser** for the known shapes — the bullet lists, the blockquote variants, the partial front-matter — with an explicit **vocabulary table** mapping observed values to the workflow of the node (`⏳ à faire` → a `todo`-category status, `✅ LIVRÉE` → `done`…). Everything it recognizes, it converts; it leaves the rest alone and says so.
 - **An agent proposes headers for what remains** — free prose, ambiguous values, the double banners. Every field it inferred rather than read is flagged as such in the proposal.
-- **The owner validates, node by node, in pull requests.** The old prose header is removed in the same change (ADR-0008); context that is not metadata — "validé par … le 2026-08-17" — moves into the body.
+- **The owner validates, node by node, in pull requests.** The old prose header is removed in the same change (ADR-0008); context that is not metadata — "validé par … le …" — moves into the body.
 
-`talos`'s French keys (`titre → title`, `statut → status`, `jalon → milestone`, `depend → depends_on`) are handled by the deterministic stage: they are the first fixture of `0 → 1`.
+French keys such as these (`titre → title`, `statut → status`, `jalon → milestone`, `depend → depends_on`) are handled by the deterministic stage: they are the first fixture of `0 → 1`.
 
 ## Consequences
 
-- A header change stops being a hand edit on 300 files. It becomes one migration, reviewed once as code, applied the same way everywhere.
+- A header change stops being a hand edit on every file. It becomes one migration, reviewed once as code, applied the same way everywhere.
 - **Every future header change costs a migration and its fixtures.** That is the price, and it is deliberate: a change that cannot be written as a migration is a change that was not understood well enough to make.
 - Mixed versions are a normal state, so every reader of the content — the interface, `ariane tasks`, the agent — must handle at least *the current version and below*, or refuse explicitly. Silently misreading an old file is the failure this rules out.
 - `0 → 1` is the only migration involving an agent, and therefore the only one that is not reproducible. It is bounded: once the content is at `1`, it never runs again.
@@ -53,7 +53,7 @@ A single `schema = N` in `config.toml`. Simpler to read, and it makes every file
 
 ### Migrate by hand, or by an agent, every time
 
-No migration code — ask an agent to update the headers when the format changes. Rejected on the evidence already in the repository: the seven archived items with contradicting banners are what hand edits produce, and nothing caught them. An agent run is not repeatable, not testable on a fixture, and cannot be replayed on the user's other machine or on a node that was not materialized at the time. Kept for exactly one job — the prose of `0 → 1` — where there is no format to write a migration *from*.
+No migration code — ask an agent to update the headers when the format changes. Rejected on the evidence already in the content: the archived items with contradicting banners are what hand edits produce, and nothing caught them. An agent run is not repeatable, not testable on a fixture, and cannot be replayed on the user's other machine or on a node that was not materialized at the time. Kept for exactly one job — the prose of `0 → 1` — where there is no format to write a migration *from*.
 
 ### Let `doctor` fix outdated files
 

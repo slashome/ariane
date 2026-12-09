@@ -438,7 +438,7 @@ mod tests {
     }
 
     /// A content repository with one task, and a host repository next to it
-    /// whose `ariane-content` link points into it, with an `origin` remote.
+    /// whose content link (named by `dir_name`) points into it, with an `origin` remote.
     fn workspace() -> (Repo, tempfile::TempDir) {
         let repo = Repo::new();
         repo.write(
@@ -470,8 +470,11 @@ mod tests {
             "init",
         ]);
         git(&["switch", "-q", "-c", "feat/a"]);
-        std::os::unix::fs::symlink(repo.root().join("tree/p"), host.path().join("ariane-content"))
-            .unwrap();
+        std::os::unix::fs::symlink(
+            repo.root().join("tree/p"),
+            host.path().join(crate::config::dir_name()),
+        )
+        .unwrap();
         (repo, host)
     }
 

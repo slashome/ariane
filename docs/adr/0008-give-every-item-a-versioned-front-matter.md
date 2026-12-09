@@ -6,23 +6,23 @@
 
 ## Context
 
-§6 already says it, measured on the reference instance: **an item's state is not readable without reading the item.** The directory carries the lifecycle step; everything else — status, priority, dates, ticket, owner — lives in prose, in whatever shape the session that wrote it found natural.
+§6 already says it: **an item's state is not readable without reading the item.** The directory carries the lifecycle step; everything else — status, priority, dates, ticket, owner — lives in prose, in whatever shape the session that wrote it found natural.
 
-A full inventory of the reference instance on 2026-10-20 makes the shapes concrete. About **120 items**, written in **six header shapes**:
+Left to themselves, items carry their state in several free-form header shapes at once:
 
-| Shape | Files | Example |
-|---|---|---|
-| Bullet list `- **État** : … / - **Priorité** : …` | ~51 | `hermes/courier/backlog/b3-pagination-cumulee.md` |
-| Monday story bullets (`Monday`, `Epic`, `Sprint`, `Estimation`, `Owner`, `Statut`) | ~8 | `…/stories/7300001101-landing-trainees.md` |
-| Blockquote `> Créée : DATE — statut : …`, in five variants | ~56 | `agora/stoa/tasks/fusionner-stores-organization.md` |
-| YAML front-matter holding only `node:`, then a blockquote | 10 | `daedalus/icarus-wings/reflexions/pantheon.md` |
-| Nothing | 2 | |
+| Shape | Example |
+|---|---|
+| Bullet list | `- **État** : … / - **Priorité** : …` |
+| Tracker story bullets | `Monday`, `Epic`, `Sprint`, `Estimation`, `Owner`, `Statut`, copied from the tracker |
+| Blockquote, in several variants | `> Créée : DATE — statut : …` |
+| YAML front-matter holding only `node:`, then a blockquote | |
+| Nothing | |
 
-Inside those shapes the vocabulary is free. An open item is "ouvert", "⏳ ouverte", "🟡 ouverte", "à faire", "à cadrer"; a finished one "✅ LIVRÉE", "FAIT", "clos", "archivé", "Migré". Emoji carry no stable meaning: 🔴 is *high priority* in one file and *in progress* in another. Seven archived items carry **two banners that contradict each other** — a `✅ TERMINÉ ET ARCHIVÉ` stacked above the original `statut : ⏳ à faire` — which is what hand-maintained duplication produces once the item moves. Size and impact exist nowhere as fields: five stories carry `Estimation : N` copied from Monday, impact appears only in prose. Monday ids appear in 23 files under five forms — a bullet, inline prose, a filename prefix, a branch name, or "à créer".
+Inside those shapes the vocabulary is free. An open item is "ouvert", "⏳ ouverte", "🟡 ouverte", "à faire", "à cadrer"; a finished one "✅ LIVRÉE", "FAIT", "clos", "archivé", "Migré". Emoji carry no stable meaning: 🔴 is *high priority* in one file and *in progress* in another. Archived items end up with **two banners that contradict each other** — a `✅ TERMINÉ ET ARCHIVÉ` stacked above the original `statut : ⏳ à faire` — which is what hand-maintained duplication produces once the item moves. Size and impact exist nowhere as fields: a few stories carry an estimation copied from the tracker, impact appears only in prose. Tracker ids appear under several forms — a bullet, inline prose, a filename prefix, a branch name, or "à créer".
 
-The prototype in `tools/` had to guess, and its guess failed on 84 of 191 live items. Everything that is now asked of the method — a kanban by status, a size × impact matrix, a dashboard aggregating nodes, synchronisation with an external tracker — reads fields. None of it can be built on prose.
+The prototype in `tools/` had to guess, and its guess failed on a large share of the items. Everything that is now asked of the method — a kanban by status, a size × impact matrix, a dashboard aggregating nodes, synchronisation with an external tracker — reads fields. None of it can be built on prose.
 
-One node already answers the question in practice. **talos** (merged into the reference instance on 2026-10-20) carries **210 items with a structured YAML front-matter**: `node`, `id`, `titre`, `statut`, `type`, `release`, `jalon`, `parent`, `refs`, `depend`, plus two keys that only make sense there — `mod` and `tests`. Its statuses (`a-tester`, `valide`) are its own. It is the first real case, and it shows both what the header must allow (node-specific keys, a node-specific workflow) and what it must fix (keys in one natural language, which no tool outside that language can read).
+One kind of node already answers the question in practice: a node whose items all carry a **structured YAML front-matter** — `node`, `id`, `titre`, `statut`, `type`, `release`, `jalon`, `parent`, `refs`, `depend`, plus keys that only make sense there, such as `mod` and `tests` for a game mod. Its statuses (`a-tester`, `valide`) are its own. It shows both what the header must allow (node-specific keys, a node-specific workflow) and what it must fix (keys in one natural language, which no tool outside that language can read).
 
 ## Decision
 
@@ -50,13 +50,13 @@ Every item carries a **YAML front-matter**, versioned per file, whose core keys 
 | `refs` | Pointers to ADRs, PRs, documents |
 | `external` | Links to external trackers, `<connector>:<id>` (ADR-0011) |
 
-The **kind** of an item — task, story, backlog, reflexion, ressource — comes from its directory (§6), never from the header. Writing it twice is how the two drift. `type` is something else: a classification the node chooses, which talos already uses.
+The **kind** of an item — task, story, backlog, reflexion, ressource — comes from its directory (§6), never from the header. Writing it twice is how the two drift. `type` is something else: a classification the node chooses, which a structured node already uses.
 
 **4. Ids are scoped per node**, and an item outside the node is referenced as `node#id` — `daedalus/talos#T022`. Inside the node, the bare `T022` suffices.
 
 **5. A `node.toml` per node**, next to `INDEX.md`, declares what the node adds:
 
-- **custom fields** with their type — talos declares `mod: string` and `tests: list<string>`;
+- **custom fields** with their type — a game-mod node declares `mod: string` and `tests: list<string>`;
 - **the status workflow.** Each status has a **stable `id`**, a free **`label`**, and exactly one **category** among a set fixed by Ariane: `backlog`, `todo`, `in_progress`, `blocked`, `done`, `dropped`.
 
 A child node inherits its ancestors' `node.toml`: fields accumulate, and a workflow declared lower replaces the inherited one as a whole. A node with no `node.toml` anywhere above it uses the default workflow, one status per category.
@@ -65,9 +65,9 @@ A child node inherits its ancestors' `node.toml`: fields accumulate, and a workf
 
 **7. Kinds without a lifecycle get their own vocabulary.** Reflexions use `open` and `settled`; ressources carry no status.
 
-> **Amended 2026-10-21.** Reflexions gain `trial`, for a decision applied on trial and not yet confirmed — the reference instance already wrote "en essai", and forcing it into `open` lost the nuance. Only `settled` counts as closed. Ids allocated by `ariane migrate` take the prefix of their kind: `T` tasks and backlog, `S` stories, `R` reflexions, `D` ressources. The core keys, their types, requirements and vocabularies are held in one table in the CLI (`src/schema.rs`), which `doctor` and `migrate` iterate and `ariane schema --json` exports, so no surface redeclares them.
+> **Amended 2026-10-21.** Reflexions gain `trial`, for a decision applied on trial and not yet confirmed — items already said "en essai", and forcing it into `open` lost the nuance. Only `settled` counts as closed. Ids allocated by `ariane migrate` take the prefix of their kind: `T` tasks and backlog, `S` stories, `R` reflexions, `D` ressources. The core keys, their types, requirements and vocabularies are held in one table in the CLI (`src/schema.rs`), which `doctor` and `migrate` iterate and `ariane schema --json` exports, so no surface redeclares them.
 
-> **Amended 2026-10-22.** `backlog` is no longer a kind. The status workflow already has a `backlog` category, so a backlog item is a task waiting in it, and the `backlog/` directory said the same thing a second time — the drift this ADR set out to remove. The reference instance had nine such items, all tasks. `backlog/` is now a former item directory: its items are read as tasks, `doctor` reports them and `ariane fix` moves them into `tasks/`, links rewritten.
+> **Amended 2026-10-22.** `backlog` is no longer a kind. The status workflow already has a `backlog` category, so a backlog item is a task waiting in it, and the `backlog/` directory said the same thing a second time — the drift this ADR set out to remove. `backlog/` is now a former item directory: its items are read as tasks, `doctor` reports them and `ariane fix` moves them into `tasks/`, links rewritten.
 
 > **Amended 2026-10-23.** A seventh category, `waiting`, between `in_progress` and `blocked`: an item that waits for someone — a review, an answer — named in `waiting_for`. Kept apart from `blocked` so that a board shows whom the work waits for, and on whom to follow up ([ADR-0015](0015-name-whom-an-item-waits-for.md)).
 
@@ -81,7 +81,7 @@ A child node inherits its ancestors' `node.toml`: fields accumulate, and a workf
 
 - Every surface that was waiting on fields can be built: kanban by status, matrix by size × impact, dashboards aggregated by category, tracker synchronisation.
 - `doctor` gains a whole family of checks it can perform without guessing: unknown status, dangling reference, duplicate id within a node, outdated schema version.
-- **Every existing item has to be migrated**, and about 120 of them start from prose. That cost is real and is the subject of ADR-0009. talos's 210 items are cheaper — a key rename — but they are 210.
+- **Every existing item has to be migrated**, and most of them start from prose. That cost is real and is the subject of ADR-0009. Items that already carry a structured front-matter are cheaper — a key rename — but they still have to be renamed.
 - The method now owns a vocabulary: six categories, five sizes, three impact levels. Changing it later is a schema version, not an edit.
 - A second file per node, `node.toml`. Most nodes will not need one; those that do gain a place for data that would otherwise leak into `INDEX.md`.
 - Per-node ids make references longer across nodes (`daedalus/talos#T022`). Moving an item between nodes changes its reference, and every item pointing at it must follow — a job for `update`, not for hand edits.
@@ -91,7 +91,7 @@ A child node inherits its ancestors' `node.toml`: fields accumulate, and a workf
 
 ### One global set of statuses
 
-Simplest for every tool: one list, no `node.toml`. Killed by the first real case: talos's workflow is `a-tester` → `valide`, its testing step has no equivalent in a generic `in_progress`, and forcing it there erases exactly the information its owner tracks. The same will happen with a Monday board whose columns were designed by a team that never heard of Ariane.
+Simplest for every tool: one list, no `node.toml`. Killed by the first real case: a game-mod node's workflow is `a-tester` → `valide`, its testing step has no equivalent in a generic `in_progress`, and forcing it there erases exactly the information its owner tracks. The same will happen with a Monday board whose columns were designed by a team that never heard of Ariane.
 
 ### Workflows with editable categories
 
@@ -111,7 +111,7 @@ Everything in one place. That place is far from the node, so moving or archiving
 
 ### TOML front-matter, or a sidecar file per item
 
-TOML front-matter (`+++`) is unusual for Markdown and unsupported by most renderers, including GitHub's; every item would display its metadata as body text. A sidecar `item.toml` doubles the file count and splits what moves together: an item renamed or archived without its sidecar is the drift this ADR exists to end. YAML front-matter is what talos, ADR-0001's back-pointer and every static site generator already use.
+TOML front-matter (`+++`) is unusual for Markdown and unsupported by most renderers, including GitHub's; every item would display its metadata as body text. A sidecar `item.toml` doubles the file count and splits what moves together: an item renamed or archived without its sidecar is the drift this ADR exists to end. YAML front-matter is what the already-structured nodes, ADR-0001's back-pointer and every static site generator already use.
 
 ## Revisit if
 

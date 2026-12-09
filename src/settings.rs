@@ -228,7 +228,11 @@ mod tests {
     fn a_missing_file_gives_the_defaults_and_a_write_creates_it() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(load(dir.path()).unwrap(), Settings::default());
-        set_pinned(dir.path(), &["hermes".to_owned(), "daedalus/icarus-wings".to_owned()]).unwrap();
+        set_pinned(
+            dir.path(),
+            &["hermes".to_owned(), "daedalus/icarus-wings".to_owned()],
+        )
+        .unwrap();
         let loaded = load(dir.path()).unwrap();
         assert_eq!(loaded.dashboard.pinned, ["hermes", "daedalus/icarus-wings"]);
         assert_eq!(loaded.theme.primary, DEFAULT_COLOR);

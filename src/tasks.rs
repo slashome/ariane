@@ -286,7 +286,10 @@ mod tests {
             "daedalus/talos/tasks/T038-x.md",
             "---\nariane: 3\nnode: daedalus/talos\nid: T038\ntitle: X\nstatus: valide\n---\n# X\n",
         )
-        .write("daedalus/icarus-wings/tasks/legacy.md", "# Legacy\n\n- **État** : ouvert\n");
+        .write(
+            "daedalus/icarus-wings/tasks/legacy.md",
+            "# Legacy\n\n- **État** : ouvert\n",
+        );
         let tree = Tree::load(repo.root()).unwrap();
         let rows: Vec<_> = tree.items.iter().map(|item| row(&tree, item)).collect();
         let versioned = rows.iter().find(|row| row.id == Some("T038")).unwrap();

@@ -11,7 +11,7 @@ Stories › Roles: whom the stories of a node are written for — the **roles** 
 
 - A **role** is an actor: who acts in the product because of what they are — a courier, a sender, an HR manager, a visitor. A story names the roles it is written for in `roles`.
 - A **right** is what a role may do: track a parcel, administer the account. Only roles name rights; a story never does.
-- A **persona** is a typical user of a role, with a name and a story of their own — penelope, who creates and shares her parcels, holding the `member` role. Personas are optional: a node may have roles and no persona. A story may name personas in `personas`, and then names the role of each in `roles`.
+- A **persona** is a typical user of a role, with a name and a story of their own — Penelope, who sends a parcel to Ithaca and wants to follow it to the door, holding the `sender` role. Personas are optional: a node may have roles and no persona. A story may name personas in `personas`, and then names the role of each in `roles`.
 
 Ids read `[<group>:]<name>`: `member`, `penelope`, or with a group where it means something, `hermes:admin`, `user:rh`.
 
@@ -83,11 +83,11 @@ personas:
 
 Before roles existed, `personas` held everything: actors, typical profiles, access rights. A node that switches personas on now needs roles on too, and every persona a role.
 
-1. Run `ariane migrate`. It writes `roles = true` beside `personas = true` where needed, but leaves alone each `node.toml` with a persona that holds no role, reported as *needs a human*, one line per persona: *persona `app:phaedra` holds no role: declare the role it acts in, …, then run `ariane migrate` again*. It never invents a role.
+1. Run `ariane migrate`. It writes `roles = true` beside `personas = true` where needed, but leaves alone each `node.toml` with a persona that holds no role, reported as *needs a human*, one line per persona: *persona `hermes:penelope` holds no role: declare the role it acts in, …, then run `ariane migrate` again*. It never invents a role.
 2. Sort the old personas out:
    - an **actor** (`user:rh`, `public:visitor`) becomes a role: move its table from `[personas]` to `[roles]`, rename `personas` to `roles` in its stories;
    - an **access right** (`hermes:admin`) becomes a right under `[rights]`, held by the roles that have it, and leaves the stories;
-   - a **typical profile** (`app:phaedra`) stays a persona, and gets the role it acts in: declare it once, say `[roles.member]`, and set `role = "member"` on each such persona.
+   - a **typical profile** (`hermes:penelope`) stays a persona, and gets the role it acts in: declare it once, say `[roles.sender]`, and set `role = "sender"` on each such persona.
 3. Name the role of each persona in the `roles` of the stories that name the persona.
 4. Run `ariane migrate` again, then `ariane doctor`: it reports `persona_without_role`, `unknown_role`, `unknown_right` and `persona_role_not_named` — a story naming a persona whose role is missing from its `roles` —, each with what to write.
 

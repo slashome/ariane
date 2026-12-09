@@ -11,7 +11,7 @@ describe('nodeTree', () => {
       'argos/lyre',
       'hermes',
       '├─ agora',
-      '│  └─ workspace',
+      '│  └─ stoa',
       '└─ courier',
       'slashome',
       '└─ ariane',

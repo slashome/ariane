@@ -28,15 +28,15 @@ The full procedure behind "Waiting on someone" in `SKILL.md`:
 - **Capture an idea** — a reflexion with a versioned header (`R` id, `status: open`) at the right node; `ariane doctor`.
 - **Promote an item** — move it to `tasks/`, `stories/` or `epics/`, change the id prefix if the kind changes, set a status of the workflow; `ariane doctor`.
 - **Finish an item** — a `done` status of the workflow; in a node with releases it stays in `tasks/` until `ariane release close` archives its release; otherwise move it under `archives/`, fix the links to it; `ariane doctor`.
-- **Give a node's personas their roles** — when `ariane migrate` reports a persona that holds no role, or `doctor` reports `persona_without_role`: sort the node's personas with the user, never alone — an actor (`user:rh`) becomes a role under `[roles]`, an access right (`hermes:admin`) a right under `[rights]` held by the roles that have it, a typical profile (`app:phaedra`) stays a persona and gets `role = "<role>"`. Move the stories' ids accordingly (`roles` for roles, `personas` for personas, rights out of the stories), add the role of each named persona to `roles`, then `ariane migrate --apply` (it writes `roles = true` beside `personas = true`) and `ariane doctor`.
+- **Give a node's personas their roles** — when `ariane migrate` reports a persona that holds no role, or `doctor` reports `persona_without_role`: sort the node's personas with the user, never alone — an actor (`user:rh`) becomes a role under `[roles]`, an access right (`hermes:admin`) a right under `[rights]` held by the roles that have it, a typical profile (`hermes:penelope`) stays a persona and gets `role = "<role>"`. Move the stories' ids accordingly (`roles` for roles, `personas` for personas, rights out of the stories), add the role of each named persona to `roles`, then `ariane migrate --apply` (it writes `roles = true` beside `personas = true`) and `ariane doctor`.
 - **Hand the work over** — *when the user asks*, and only then ("I'm switching machines", "write a handoff"): write the node's `HANDOFF.md` — situation, background *with pointers rather than copies*, what is blocked and on whose decision, the next action. Distinguish what you verified (carry the command that proves it) from what you were told. Commit it with the work it describes.
-- **Bootstrap a node** — create the node's directory under `tree/` in the content repository with its `node.toml`, holding a `description` and whatever workflow, fields, people, `[features]`, roles, rights, personas or tracker it needs of its own — ask which kinds of items it uses rather than guess —, then materialize it (symlink `<host>/ariane-content` → `tree/<node>`). The description is Markdown, multi-line, never inherited:
+- **Bootstrap a node** — create the node's directory under `tree/` in the content repository with its `node.toml`, holding a `description` and whatever workflow, fields, people, `[features]`, roles, rights, personas or tracker it needs of its own — ask which kinds of items it uses rather than guess —, then materialize it (symlink `<host>/<dir_name>` → `tree/<node>`, `dir_name` being `ariane-content` by default). The description is Markdown, multi-line, never inherited:
 
   ```toml
   description = """
-  Shared front-end library of the `hermes` apps, hosted in `hermes/courier`.
+  Same-day delivery for gods and mortals: tracking, couriers, proof of delivery. Hosted in `hermes/express`.
 
-  - Stack: Vue 3, TypeScript, Vite.
-  - Sources of truth: the design system named **flow** by hermes; CI aligned on courier.
+  - Stack: TypeScript, Node, React.
+  - Tracker: the monday board of Hermes Express, which the statuses are sent to.
   """
   ```

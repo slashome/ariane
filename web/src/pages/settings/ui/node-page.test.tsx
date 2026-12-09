@@ -180,7 +180,7 @@ describe('the node settings', () => {
     renderAt('/settings/node?node=daedalus/talos&tab=releases')
     const releases = await screen.findByRole('list', { name: 'Releases' })
     expect(within(releases).getAllByRole('listitem').map((entry) => entry.textContent)).toEqual(['0.1 · 2027-01-15', 'plus-tard · parking'])
-    expect(screen.getByRole('link', { name: 'Plan them in Releases' })).toHaveAttribute('href', '/roadmap/releases?node=slashome%2Ftalos')
+    expect(screen.getByRole('link', { name: 'Plan them in Releases' })).toHaveAttribute('href', '/roadmap/releases?node=daedalus%2Ftalos')
   })
 
   it('lists the routes, people, workflow and fields of the node', async () => {
@@ -188,7 +188,7 @@ describe('the node settings', () => {
     expect(await screen.findByRole('link', { name: 'game.local' })).toHaveAttribute('href', 'http://game.local')
     await userEvent.click(screen.getByRole('tab', { name: 'People' }))
     expect(within(screen.getByRole('table', { name: 'People' })).getByText('from slashome')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /in People/ })).toHaveAttribute('href', '/people?node=slashome%2Ftalos')
+    expect(screen.getByRole('link', { name: /in People/ })).toHaveAttribute('href', '/people?node=daedalus%2Ftalos')
     await userEvent.click(screen.getByRole('tab', { name: 'Workflow' }))
     expect(screen.getByText('The default workflow: one status per category.')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('tab', { name: 'Fields' }))

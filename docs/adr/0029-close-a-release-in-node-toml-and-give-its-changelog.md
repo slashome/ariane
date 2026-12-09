@@ -8,13 +8,13 @@
 
 [ADR-0023](0023-plan-by-releases-declared-in-order-per-node.md) §6 names `ariane release close` and says that whether a release is closed "is read from the tasks whose effective release it is: none open, none left outside `archives/`". Implementing it (task `T143`) shows three gaps:
 
-- **That rule cannot tell a closed release from an empty one.** A release declared yesterday with no work yet is "closed" by it, and so is the release `0.1` of a node whose finished tasks were moved by hand. `talos` has the case today: its `atelier/build.py` archives the tasks of a release as soon as the release's "Jouer et juger" task is validated (`closed_releases` in `atelier/build.py`), without writing anything that says so.
+- **That rule cannot tell a closed release from an empty one.** A release declared yesterday with no work yet is "closed" by it, and so is the release `0.1` of a node whose finished tasks were moved by hand. A node's own script can produce the case: one that archives the tasks of a release as soon as the release's review task is validated, without writing anything that says so.
 - **A closed release must refuse new work.** Planning a task in a release already delivered is a mistake `release assign` should catch, and it can only catch it if "closed" is written somewhere.
 - **The forecast has to draw it as delivered**, at the day it closed, not at the last closing date of its tasks.
 
-Story S043 adds that closing a release gives its changelog entry, in a format shared by every node and modelled on the `CHANGELOG.md` of `hermes/sandals`, with headings in the language `[changelog] language` gives, inherited; the skill rewrites the entry for the reader `[changelog] audience` names.
+Story S043 adds that closing a release gives its changelog entry, in a format shared by every node and modelled on a `CHANGELOG.md` already kept by hand for a library, with headings in the language `[changelog] language` gives, inherited; the skill rewrites the entry for the reader `[changelog] audience` names.
 
-Archiving moves files, and a moved file breaks the relative links to it and its own relative links to files that stay. `ariane fix` already rewrites the first kind; `build.py` already rebases the second (`rebase_links`).
+Archiving moves files, and a moved file breaks the relative links to it and its own relative links to files that stay. `ariane fix` already rewrites the first kind; a script that archives has to rebase the second itself.
 
 ## Decision
 
@@ -34,9 +34,9 @@ Archiving moves files, and a moved file breaks the relative links to it and its 
 ## Consequences
 
 - "Closed" is one line in `node.toml`, read by `doctor`, the forecast and the interface without walking the tasks.
-- `talos`'s `build.py` stops archiving (task `talos#T254`): it only writes statuses and `closed`, and closing a release becomes an explicit command.
+- A node's own script that archives stops doing so: it only writes statuses and `closed`, and closing a release becomes an explicit command.
 - A release closed by hand before this change carries no `closed` until someone writes it; nothing back-fills it.
-- A story or an epic whose work is all archived but whose own status was never closed stays outside `archives/`. `talos`'s blocks, kept `a-faire`, are in that case: the plan names them, a human closes them.
+- A story or an epic whose work is all archived but whose own status was never closed stays outside `archives/`. Grouping stories kept open by a node's convention are in that case: the plan names them, a human closes them.
 - No `type` names a removal yet, so the `Removed` (`Retraits`) section of the shared format is never filled by the CLI. The skill can add it; a vocabulary for it is a later decision.
 - The subject is the story, not the epic: lines are short and many. The skill regroups them for its reader.
 
@@ -48,11 +48,11 @@ No new key. Rejected for the reasons of the context: an empty release looks clos
 
 ### Mark closed on a "release review" task
 
-`talos` closes a release when its "Jouer et juger" task is validated. Rejected as a rule of Ariane: it is one node's convention, and it ties a release to a task title. The node can still run `ariane release close` when that task is validated.
+A node may close a release when its review task — play and judge the build — is validated. Rejected as a rule of Ariane: it is one node's convention, and it ties a release to a task title. The node can still run `ariane release close` when that task is validated.
 
 ### Use the epic as the subject of a line
 
-The sample of S043 reads like one (`Page entreprise`). Rejected for the raw entry: an epic spans releases and groups unrelated stories, and the work of a release often has no epic at all. The story is the nearest unit a reader recognises; the skill merges lines under their epic when its reader needs fewer.
+The sample of S043 reads like one. Rejected for the raw entry: an epic spans releases and groups unrelated stories, and the work of a release often has no epic at all. The story is the nearest unit a reader recognises; the skill merges lines under their epic when its reader needs fewer.
 
 ### Write the entry into the host repository's `CHANGELOG.md`
 

@@ -25,7 +25,7 @@ A simulation over 150 items (story S028) measured the files rewritten per move: 
 
 ## Consequences
 
-- The first move that needs it modifies every unranked item of the node and kind: on `slashome/ariane`, about a hundred tasks, each gaining one `rank:` line, left uncommitted like any other edit. Ranking only the items above the drop point was tried first: it writes the same total over time, but in several waves, and leaves the bottom of the list ordered by `priority` while the top is manual. One pass gives one explicit order.
+- The first move that needs it modifies every unranked item of the node and kind: on a node of a hundred tasks, a hundred files, each gaining one `rank:` line, left uncommitted like any other edit. Ranking only the items above the drop point was tried first: it writes the same total over time, but in several waves, and leaves the bottom of the list ordered by `priority` while the top is manual. One pass gives one explicit order.
 - One move writes one file in nearly every case, a handful when a gap is exhausted. Two machines reordering different items never conflict.
 - `ariane tasks` and `GET /api/items` change order: nodes and kinds as before, but the items of each sorted by the comparator instead of by path. A script that relied on the order of ids has to sort by itself.
 - `priority` no longer orders ranked items: a `low` item may be ranked above a `high` one. It still labels, filters, and orders the unranked items.

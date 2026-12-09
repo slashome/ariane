@@ -48,7 +48,7 @@ describe('NodePicker', () => {
     render(<Harness />)
     expect(screen.getByRole('button', { name: 'Node' })).toHaveTextContent('Choose a node…')
     await openPicker()
-    expect(shownRows()).toEqual(['(home) (0)', 'hermes (3)', '├─ agora (0)', '│  └─ workspace (0)', '└─ courier (0)', 'slashome (0)', '└─ ariane (0)'])
+    expect(shownRows()).toEqual(['(home) (0)', 'hermes (3)', '├─ agora (0)', '│  └─ stoa (0)', '└─ courier (0)', 'slashome (0)', '└─ ariane (0)'])
   })
 
   it('collapses and expands a level with its chevron without choosing it, keeping the guides right', async () => {
@@ -62,7 +62,7 @@ describe('NodePicker', () => {
     expect(shownRows()).toEqual(['All nodes', '(home) (0)', 'hermes (3)', 'slashome (0)', '└─ ariane (0)'])
     await userEvent.click(screen.getByRole('button', { name: 'Expand hermes' }))
     expect(shownRows()).toContain('├─ agora (0)')
-    expect(shownRows()).not.toContain('│  └─ workspace (0)')
+    expect(shownRows()).not.toContain('│  └─ stoa (0)')
     expect(screen.getByRole('tree')).toBeInTheDocument()
   })
 
@@ -115,24 +115,24 @@ describe('NodePicker', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Collapse hermes' }))
     expect(shownRows()).toEqual(['(home) (0)', 'hermes (3)', 'slashome (0)', '└─ ariane (0)'])
     await userEvent.click(screen.getByRole('button', { name: 'Expand hermes' }))
-    expect(shownRows()).toContain('│  └─ workspace (0)')
+    expect(shownRows()).toContain('│  └─ stoa (0)')
   })
 
   it('opens the branch of the chosen node even when it was folded', async () => {
     localStorage.setItem(storageKey, JSON.stringify(['hermes', 'hermes/agora', 'slashome']))
     render(<Harness initial="hermes/agora/stoa" />)
     await openPicker()
-    expect(shownRows()).toEqual(['(home) (0)', 'hermes (3)', '├─ agora (0)', '│  └─ workspace (0)', '└─ courier (0)', 'slashome (0)'])
-    expect(treeitem('workspace')).toHaveFocus()
-    expect(treeitem('workspace')).toHaveAttribute('aria-selected', 'true')
+    expect(shownRows()).toEqual(['(home) (0)', 'hermes (3)', '├─ agora (0)', '│  └─ stoa (0)', '└─ courier (0)', 'slashome (0)'])
+    expect(treeitem('stoa')).toHaveFocus()
+    expect(treeitem('stoa')).toHaveAttribute('aria-selected', 'true')
   })
 
   it('finds a folded node by typing its name and opens its ancestors', async () => {
     localStorage.setItem(storageKey, JSON.stringify(['hermes', 'hermes/agora']))
     render(<Harness />)
     await openPicker()
-    await userEvent.keyboard('wor')
-    expect(treeitem('workspace')).toHaveFocus()
+    await userEvent.keyboard('sto')
+    expect(treeitem('stoa')).toHaveFocus()
     expect(shownRows()).toContain('├─ agora (0)')
     await userEvent.keyboard('{Enter}')
     expect(screen.getByLabelText('chosen')).toHaveTextContent('hermes/agora/stoa')

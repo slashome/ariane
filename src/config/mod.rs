@@ -31,6 +31,9 @@ pub const DEFAULT_HOST: &str = "ariane.local";
 /// The port of the front door, the local reverse proxy (ADR-0016), by default.
 pub const DEFAULT_PROXY_PORT: u16 = 27380;
 
+/// The name of the link through which a host repository materializes its node, by default.
+pub const DEFAULT_DIR_NAME: &str = "ariane-content";
+
 /// The shape a configuration value must have.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -44,6 +47,8 @@ pub enum Kind {
     Host,
     /// A person's handle, as declared under `[people]`: `^[a-z][a-z0-9-]*$`.
     Handle,
+    /// A file name: not empty, no `/`, neither `.` nor `..`.
+    Name,
 }
 
 /// One key of the configuration file.
@@ -66,7 +71,7 @@ pub struct Key {
 }
 
 /// Every key the configuration knows, in the order of the example file.
-pub const KEYS: [Key; 6] = [
+pub const KEYS: [Key; 7] = [
     Key {
         name: "version",
         kind: Kind::Version,
@@ -81,6 +86,14 @@ pub const KEYS: [Key; 6] = [
         default: None,
         example: Some("\"~/path/to/ariane-content\""),
         doc: "The content repository, used when the current directory leads to none.",
+        settable: true,
+    },
+    Key {
+        name: "dir_name",
+        kind: Kind::Name,
+        default: Some("\"ariane-content\""),
+        example: None,
+        doc: "Name of the link through which a host repository materializes its node; ignore it once in the global git excludes.",
         settable: true,
     },
     Key {
@@ -126,6 +139,8 @@ pub struct Config {
     pub version: i64,
     /// See [`KEYS`]: `repo`, exactly as written in the file.
     pub repo: Option<String>,
+    /// See [`KEYS`]: `dir_name`.
+    pub dir_name: String,
     /// See [`KEYS`]: `owner`.
     pub owner: Option<String>,
     /// The `[server]` table.
@@ -157,6 +172,7 @@ impl Default for Config {
         Config {
             version: VERSION,
             repo: None,
+            dir_name: DEFAULT_DIR_NAME.to_owned(),
             owner: None,
             server: Server::default(),
             proxy: Proxy::default(),
@@ -259,6 +275,12 @@ pub fn parse(text: &str) -> Result<Loaded> {
     if config.proxy.port == 0 {
         bail!("`proxy.port` must be between 1 and 65535");
     }
+    if !is_name(&config.dir_name) {
+        bail!(
+            "`dir_name` must be a file name such as `ariane-content`, not `{}`",
+            config.dir_name
+        );
+    }
     if let Some(owner) = &config.owner
         && !crate::people::is_handle(owner)
     {
@@ -274,6 +296,22 @@ pub fn parse(text: &str) -> Result<Loaded> {
         config,
         unknown: unknown_keys(&document),
     })
+}
+
+/// The name of the link through which a host repository materializes its
+/// node: `dir_name` of this machine's configuration, or its default when the
+/// file is missing or unreadable, so that discovery never fails on it.
+pub fn dir_name() -> String {
+    load(&file()).map_or_else(
+        |_| DEFAULT_DIR_NAME.to_owned(),
+        |loaded| loaded.config.dir_name,
+    )
+}
+
+/// Whether `name` can name a link in a directory: not empty, no `/`, neither
+/// `.` nor `..`.
+pub fn is_name(name: &str) -> bool {
+    !name.is_empty() && !name.contains('/') && name != "." && name != ".."
 }
 
 /// The key of [`KEYS`] named `name`.
@@ -412,6 +450,20 @@ mod tests {
             load(&dir.path().join("config.toml")).unwrap(),
             Loaded::default()
         );
+    }
+
+    #[test]
+    fn the_link_name_defaults_and_can_be_changed() {
+        assert_eq!(parse("").unwrap().config.dir_name, DEFAULT_DIR_NAME);
+        let loaded = parse("dir_name = \"_content\"\n").unwrap();
+        assert_eq!(loaded.config.dir_name, "_content");
+        assert!(loaded.unknown.is_empty());
+        for wrong in ["", ".", "..", "a/b"] {
+            assert!(
+                parse(&format!("dir_name = \"{wrong}\"\n")).is_err(),
+                "{wrong}"
+            );
+        }
     }
 
     #[test]

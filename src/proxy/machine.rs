@@ -662,21 +662,14 @@ mod tests {
              rdr pass on lo0 inet6 proto tcp from any to fd61:7269:616e:6500::2 port 80 -> ::1 port 27380\n"
         );
         let staged = std::fs::read_to_string(staging.join("hosts")).unwrap();
-        assert!(
-            staged.contains(
-                "127.0.0.2\tforge.local\nfd61:7269:616e:6500::2\tforge.local\n"
-            )
-        );
+        assert!(staged.contains("127.0.0.2\tforge.local\nfd61:7269:616e:6500::2\tforge.local\n"));
     }
 
     #[test]
     fn hosts_already_declared_are_not_copied_again() {
         let dir = tempfile::tempdir().unwrap();
         let fake = Arc::new(Fake::default());
-        let hosts = with_block(
-            "127.0.0.1 localhost\n",
-            &["ariane.local", "forge.local"],
-        );
+        let hosts = with_block("127.0.0.1 localhost\n", &["ariane.local", "forge.local"]);
         let machine = machine(dir.path(), &hosts, fake.clone());
         let _ = setup(&machine, &table(), 27380).unwrap();
         assert!(
@@ -811,9 +804,7 @@ mod tests {
         assert!(lines[8].starts_with("✗ forge.local → 127.0.0.2 in "));
         assert!(lines[8].ends_with(": run `ariane proxy setup` to declare it"));
         assert!(lines[9].starts_with("✗ forge.local → fd61:7269:616e:6500::2 in "));
-        assert!(
-            lines[10].ends_with("node daedalus/forge: nothing listens: start its server")
-        );
+        assert!(lines[10].ends_with("node daedalus/forge: nothing listens: start its server"));
         assert!(!report.ok);
         assert_eq!(report.proxy_port, proxy_port);
         assert_eq!(report.server_port, config.server.port);

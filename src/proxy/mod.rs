@@ -285,7 +285,7 @@ mod tests {
             .iter()
             .map(|route| route.host.as_str())
             .collect();
-        assert_eq!(hosts, ["ariane.local", "lib.local", "forge.local"]);
+        assert_eq!(hosts, ["ariane.local", "forge.local", "lib.local"]);
         assert_eq!(table.routes[0].port, config::DEFAULT_PORT);
         assert_eq!(table.routes[0].node, None);
         assert!(table.problems.is_empty());
@@ -295,7 +295,7 @@ mod tests {
     fn a_host_is_found_whatever_its_case_port_or_final_dot() {
         let (repo, server) = sample();
         let table = Table::of(&Tree::load(repo.root()).unwrap(), &server);
-        assert_eq!(table.find("forge.Local:80").unwrap().port, 3000);
+        assert_eq!(table.find("Forge.Local:80").unwrap().port, 3000);
         assert_eq!(table.find("lib.local.").unwrap().port, 6006);
         assert!(table.find("other.local").is_none());
     }

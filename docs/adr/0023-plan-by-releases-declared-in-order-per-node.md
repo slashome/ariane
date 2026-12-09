@@ -8,7 +8,7 @@
 
 Reflexion R010 asks for a roadmap view: what will be delivered, in which order, and roughly when. The header already has two targets, `release` and `milestone`, both **free strings** (SPEC §1.3). Nothing declares them and nothing orders them: no tool can tell that `0.9` comes before `1.0`, that `mango` comes before `strawberry`, or that `plus-tard` is not a target at all. A lexical or semver sort fails on the first case (`0.10` after `0.9` only by luck of the parser) and has nothing to say about code names.
 
-`talos` is the only node that uses them, and uses both levels (`grep -rh '^release:\|^milestone:' tree/daedalus/talos | sort | uniq -c` in `ariane-content`): `release` `1.0` (201 files), `2.0` (6), `plus-tard` (4); `milestone` `0.1` to `1.0` on the 200 files of release `1.0`. Each milestone is a version played and judged by the owner, never published. It is a delivered version of the product in every sense but publication.
+A node that uses them tends to use both levels (`grep -rh '^release:\|^milestone:' tree/<node> | sort | uniq -c` shows how): a long `1.0` as its `release`, a later `2.0`, a `plus-tard` bucket, and `milestone`s `0.1` to `1.0` on the work of release `1.0`. Each milestone is a version played and judged by the owner, never published. It is a delivered version of the product in every sense but publication.
 
 What the market calls these levels, checked before deciding:
 
@@ -36,18 +36,18 @@ What the market calls these levels, checked before deciding:
 
 - One level of target, named the way the forges name it. Epics and stories carry the *what*, releases the *when*.
 - The order of releases becomes data a tool can read and an interface can edit, shared with everyone who reads the node.
-- Archiving `done` work moves from "when its status changes" to "when its release closes": a validated task stays visible in its release until then, which is what `talos`'s `build.py` already approximates with its milestones. `build.py` stops archiving and only writes the status.
+- Archiving `done` work moves from "when its status changes" to "when its release closes": a validated task stays visible in its release until then, which is what a node's own build script may already approximate with its milestones. Such a script stops archiving and only writes the status.
 - Every node that wants a roadmap has to write its release list once. A node that never does gets no dates, only an unordered list.
 - Moving tasks to the next release is an explicit act with a diff, never a silent roll-over.
 - An epic can be placed in a release before it is split, and its tasks follow it until one of them says otherwise. Moving a whole epic is one edit; moving one of its tasks is another, and the task's own value wins.
 - A task's release is no longer always readable in its own header: the reader has to look up its story and epic. The interface and `ariane roadmap` show the effective value and where it comes from.
-- The milestone level disappears; [ADR-0024](0024-remove-milestone-from-the-header.md) removes the key and migrates `talos`.
+- The milestone level disappears; [ADR-0024](0024-remove-milestone-from-the-header.md) removes the key and migrates the nodes that use it.
 
 ## Alternatives considered
 
 ### Keep `milestone` as an intermediate level
 
-`talos` uses it, and a long 1.0 does need intermediate checkpoints. Rejected because a milestone *is* the next version where every forge uses the word: a second level named milestone is a false friend for anyone coming from GitHub or GitLab, and a checkpoint that is played and judged is a release that is not published. Renaming the level (stage, checkpoint) keeps two nested targets on every task, which can disagree, for a need that ordered releases already meet.
+Nodes use it, and a long 1.0 does need intermediate checkpoints. Rejected because a milestone *is* the next version where every forge uses the word: a second level named milestone is a false friend for anyone coming from GitHub or GitLab, and a checkpoint that is played and judged is a release that is not published. Renaming the level (stage, checkpoint) keeps two nested targets on every task, which can disagree, for a need that ordered releases already meet.
 
 ### A release as an item kind, in `releases/`
 

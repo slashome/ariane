@@ -6,15 +6,13 @@
 
 ## Context
 
-An item does not always live alone in `ariane-content`. Work done for an employer is also tracked in that employer's tool, and the two records drift the moment either one moves. For the `hermes` nodes the external tool is Monday, and that is settled. The personal `slashome` nodes are not tracked anywhere today, and will most likely be bound to something else later — Google Tasks was the example given. So the requirement is **one item, possibly one external twin, chosen per node, possibly none.**
+An item does not always live alone in `ariane-content`. Work done for an employer is also tracked in that employer's tool, and the two records drift the moment either one moves. For an employer's nodes — `hermes` in the demo tree — the external tool is Monday, and that is settled. The personal `slashome` nodes are not tracked anywhere today, and will most likely be bound to something else later — Google Tasks was the example given. So the requirement is **one item, possibly one external twin, chosen per node, possibly none.**
 
-What the content repository holds today shows what happens without a convention. Measured on `ariane-content` at `main`:
+Without a convention, this is what happens:
 
-- **23 files carry a monday.com URL, pointing at 18 distinct pulses, and the binding takes five different forms** across the tree: a `- **Monday** :` bullet (9 files), an inline mention in prose ("ticket monday `7300000000`"), a filename prefix (`7300000000-migrer-stores….md`), a branch name (`doc_…_7300000000`), and the placeholder "Monday : à créer". No tool can tell which item is bound to which ticket without reading each file and guessing.
-- **Status is duplicated by hand.** Archived stories carry `Statut : ✅ LIVRÉE — ticket Done / Deployed le 2026-06-26`: the Monday status, copied into prose, with the date it was copied. The copy is correct until the ticket moves again.
-- **The need has already been formulated once.** The reflection `tree/slashome/ariane/reflexions/cycle-de-vie-des-items-et-verification-de-fraicheur.md` proposes an `ariane check` that compares items against Monday, after the `hermes` triage found four items announcing as "to do" work delivered in June.
-
-Reproduce from the root of the content repository: `git grep -lE 'monday\.com' main -- 'tree/*.md' | wc -l` (23) and `git grep -ohE 'pulses/[0-9]+' main -- 'tree/*.md' | sort -u | wc -l` (18).
+- **The binding takes many forms**: a `- **Monday** :` bullet, an inline mention in prose ("ticket monday `1234567890`"), a filename prefix (`1234567890-….md`), a branch name (`doc_…_1234567890`), or the placeholder "Monday : à créer". No tool can tell which item is bound to which ticket without reading each file and guessing.
+- **Status is duplicated by hand.** A delivered story carries `Statut : ✅ LIVRÉE — ticket Done / Deployed le …`: the tracker's status, copied into prose, with the date it was copied. The copy is correct until the ticket moves again.
+- **Items and tracker drift apart unnoticed.** A triage of a node bound to a tracker finds items still announced as "to do" for work delivered long ago, and the natural answer is a check that compares items against the tracker.
 
 Two forces pull against each other. The core item schema of ADR-0008 must stay tracker-neutral, or binding a second tracker becomes a schema migration of every item in every node. And the owner explicitly wants **both directions**: changing a status in Ariane must reach Monday, and a status changed in Monday must come back.
 
@@ -24,14 +22,14 @@ Two forces pull against each other. The core item schema of ADR-0008 must stay t
 
 - **Connectors live inside the `ariane` binary**, behind one trait. The command is `ariane sync <connector>`; the server of `ariane serve` (ADR-0012) calls the same code path when the interface asks for a sync. There is no second program.
 - **A node chooses its connector in `node.toml`**, under `[tracker]`, and child nodes inherit it (ADR-0008 inheritance). `hermes` declares `kind = "monday"` and its board; `slashome` declares nothing and syncs nothing.
-- **The binding lives in the core `external` key only** (`external: [monday:7300001101]`), the one place a ticket is visible to tools that know nothing of Monday. No connector field repeats the identifier.
+- **The binding lives in the core `external` key only** (`external: [monday:1234567890]`), the one place a ticket is visible to tools that know nothing of Monday. No connector field repeats the identifier.
 - **Each connector declares its own data fields, namespaced by its name** — `monday-status`, and whatever else it needs — and **its own mapping** to the core fields of ADR-0008. Which fields travel is decided by the connector, not by the core schema.
 - **Mapping is by tracker identifiers, never by labels.** A Monday status label has a stable index inside its column; a column has a stable id. `node.toml` maps `"3" = "in_progress"`, not `"Working on it" = "in_progress"`. A label renamed in Monday changes nothing.
 - **Sync is bidirectional, with a three-way comparison.** For every synced field, Ariane stores the last value both sides agreed on. If only one side moved since, its value is propagated. **If both moved, the item is suspended**: nothing is written on either side.
 - **A change of board structure suspends the items it touches**: a status label that has no mapping, a mapped label that disappeared, a mapped column deleted or replaced. The connector reads the board structure on every run and compares it to the last one it saw.
 - **Suspended items are reported, never resolved.** They appear in `ariane doctor` as findings whose remedy is a human decision with its resolutions enumerated — keep Ariane's value, keep the tracker's, edit the mapping — exactly the `Human(Resolutions)` shape of ADR-0004. The interface shows the same findings and offers the same choices.
 - **v1 ships one connector: Monday.** The trait is designed against Monday alone and is expected to bend when the second one arrives.
-- **Secrets never live in a file of the repository.** Where the Monday token is stored is deferred; the lead is the OS keychain through the `keyring` crate. Tracked as `slashome/ariane#T001` in the content repository.
+- **Secrets never live in a file of the repository.** Where the Monday token is stored is deferred; the lead is the OS keychain through the `keyring` crate.
 
 `ariane sync` writes item files and `node.toml`, never commits (ADR-0012), and judges nothing beyond refusing to write: the findings it produces are re-observed by `doctor`, not passed to it.
 
@@ -40,7 +38,7 @@ Two forces pull against each other. The core item schema of ADR-0008 must stay t
 ## Consequences
 
 - Binding a second tracker means writing a connector and declaring it in a node. No item outside that node changes, no schema version moves.
-- The five forms of Monday reference collapse into one, but **only through migration 0→1 (ADR-0009)**: until an item has been migrated, its ticket is invisible to `sync`. The 23 files have to be bound one by one, and the five forms mean the parser will not catch all of them.
+- The many forms of Monday reference collapse into one, but **only through migration 0→1 (ADR-0009)**: until an item has been migrated, its ticket is invisible to `sync`. Every bound item has to be migrated, and the many forms mean the parser will not catch all of them.
 - An owner who edits a lot in both places will see suspended items regularly. This is the price of never overwriting, and it is intended — but if the list grows faster than it is cleared, sync becomes noise.
 - The last-agreed value has to be stored somewhere per item and per field. Storing it in the item's front-matter keeps it versioned and visible, at the cost of a sync touching every bound file even when nothing user-visible changed.
 - A trait designed against one implementation is a guess about the second. Google Tasks has no status column at all — only completed or not — so the mapping model will have to accept a connector that maps several Ariane statuses onto one external value, and decide which one comes back.

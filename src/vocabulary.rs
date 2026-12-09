@@ -424,7 +424,9 @@ mod tests {
         for id in ["member", "penelope", "hermes:admin", "user:rh", "a-1:b-2"] {
             assert!(is_id(id), "{id}");
         }
-        for id in ["", "Member", "1a", "hermes:", ":admin", "a:b:c", "a b", "a_b"] {
+        for id in [
+            "", "Member", "1a", "hermes:", ":admin", "a:b:c", "a b", "a_b",
+        ] {
             assert!(!is_id(id), "{id}");
         }
     }

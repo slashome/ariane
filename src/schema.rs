@@ -478,7 +478,7 @@ pub const RELEASE_KEYS: &[ReleaseKey] = &[
         name: "depends_on",
         value: "list<string>",
         requirement: Requirement::May,
-        doc: "The releases delivered before any of its work starts, each `<node>@<release>`, or `@<release>` for one of the same list: `hermes/courier@1.1.0`. The forecast places it after them.",
+        doc: "The releases delivered before any of its work starts, each `<node>@<release>`, or `@<release>` for one of the same list: `hermes/courier@2.0.0`. The forecast places it after them.",
     },
 ];
 

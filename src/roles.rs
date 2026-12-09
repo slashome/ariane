@@ -246,14 +246,14 @@ mod tests {
     fn sample() -> Repo {
         let repo = Repo::new();
         repo.write(
-            "dc/node.toml",
-            "# forge\n[features.stories]\nroles = true\npersonas = true\n\n[rights.share]\nname = \"Partager\"\n\n[rights.admin]\nname = \"Administrer\"\n\n[roles.member]\nname = \"Membre\" # has an account\nrights = [\"share\"]\n\n[personas.penelope]\nname = \"penelope\"\nrole = \"member\"\n",
+            "delphi/node.toml",
+            "# forge\n[features.stories]\nroles = true\npersonas = true\n\n[rights.share]\nname = \"Partager\"\n\n[rights.admin]\nname = \"Administrer\"\n\n[roles.member]\nname = \"Membre\" # has an account\nrights = [\"share\"]\n\n[personas.penelope]\nname = \"Penelope\"\nrole = \"member\"\n",
         )
         .write(
-            "dc/app/node.toml",
+            "delphi/app/node.toml",
             "[personas.paul]\nname = \"Paul\"\nrole = \"member\"\n",
         )
-        .write("dc/app/stories/S1-a.md", "---\nariane: 3\nnode: dc/app\nid: S1\ntitle: A\nstatus: todo\nroles: [member]\npersonas: [penelope]\n---\n# A\n");
+        .write("delphi/app/stories/S1-a.md", "---\nariane: 3\nnode: delphi/app\nid: S1\ntitle: A\nstatus: todo\nroles: [member]\npersonas: [penelope]\n---\n# A\n");
         repo
     }
 
@@ -264,19 +264,19 @@ mod tests {
         let directories = list(&tree);
         let dc = directories
             .iter()
-            .find(|directory| directory.node == NodePath::new("dc"))
+            .find(|directory| directory.node == NodePath::new("delphi"))
             .unwrap();
         assert_eq!(dc.roles[0].id, "member");
         assert_eq!(dc.roles[0].rights, ["share"]);
-        assert_eq!(dc.roles[0].personas, ["penelope", "paul (dc/app)"]);
-        assert_eq!(dc.roles[0].used_by, ["dc/app#S1"]);
+        assert_eq!(dc.roles[0].personas, ["penelope", "paul (delphi/app)"]);
+        assert_eq!(dc.roles[0].used_by, ["delphi/app#S1"]);
     }
 
     #[test]
     fn adding_checks_the_rights_and_setting_them_keeps_the_file() {
         let repo = sample();
         let tree = Tree::load(repo.root()).unwrap();
-        let dc = NodePath::new("dc");
+        let dc = NodePath::new("delphi");
         add(
             &tree,
             &dc,
@@ -299,7 +299,7 @@ mod tests {
         )
         .unwrap()
         .unwrap();
-        let text = std::fs::read_to_string(repo.root().join("tree/dc/node.toml")).unwrap();
+        let text = std::fs::read_to_string(repo.root().join("tree/delphi/node.toml")).unwrap();
         assert!(text.starts_with("# forge\n"), "{text}");
         assert!(
             text.contains("name = \"Membre\" # has an account\nrights = [\"share\", \"admin\"]\n"),
@@ -321,27 +321,30 @@ mod tests {
     fn renaming_rewrites_the_stories_and_personas_and_removing_refuses_while_used() {
         let repo = sample();
         let tree = Tree::load(repo.root()).unwrap();
-        let dc = NodePath::new("dc");
+        let dc = NodePath::new("delphi");
         assert_eq!(
             remove(&tree, &dc, "member").unwrap(),
             Err(Refusal::Used(vec![
-                "dc/app#S1".to_owned(),
+                "delphi/app#S1".to_owned(),
                 "persona penelope".to_owned(),
-                "persona paul (dc/app)".to_owned(),
+                "persona paul (delphi/app)".to_owned(),
             ]))
         );
         assert_eq!(
             rename(&tree, &dc, "member", "user:member")
                 .unwrap()
                 .unwrap(),
-            ["dc/app#S1"]
+            ["delphi/app#S1"]
         );
         let tree = Tree::load(repo.root()).unwrap();
-        let app = tree.configs.effective(&NodePath::new("dc/app"));
+        let app = tree.configs.effective(&NodePath::new("delphi/app"));
         assert_eq!(app.personas["paul"].role.as_deref(), Some("user:member"));
-        assert_eq!(app.personas["penelope"].role.as_deref(), Some("user:member"));
+        assert_eq!(
+            app.personas["penelope"].role.as_deref(),
+            Some("user:member")
+        );
         let story =
-            std::fs::read_to_string(repo.root().join("tree/dc/app/stories/S1-a.md")).unwrap();
+            std::fs::read_to_string(repo.root().join("tree/delphi/app/stories/S1-a.md")).unwrap();
         assert!(story.contains("roles:\n- user:member\n"), "{story}");
         let errors = crate::doctor::diagnose(&tree, None, false)
             .into_iter()

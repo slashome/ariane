@@ -2,9 +2,10 @@
 //!
 //! A content repository is a git repository with a `tree/` directory at its root.
 //! It is found, in this order: from `--repo` or the `ARIANE_REPO` environment
-//! variable; otherwise from the current directory, first following its `ariane-content`
+//! variable; otherwise from the current directory, first following its content
 //! link when there is one (a host repository materializes its node through a
-//! symlink named `ariane-content`, PLAN §4), then walking up the parent directories;
+//! symlink named by `dir_name`, `ariane-content` by default, PLAN §4), then
+//! walking up the parent directories;
 //! last from the `repo` key of `~/.config/ariane/config.toml`, so a command runs
 //! from anywhere. Discovery also tells which node the current directory stands
 //! in, which becomes the default scope of the commands (PLAN §10).
@@ -17,16 +18,13 @@ use std::path::{Path, PathBuf};
 use crate::tree::NodePath;
 use anyhow::{Context, Result, bail};
 
-/// Name of the link through which a host repository materializes its node.
-const DIR_NAME: &str = "ariane-content";
-
 /// Where the command runs: the content repository, and the node the current
 /// directory stands in, if any.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Location {
     /// Root of the content repository.
     pub root: PathBuf,
-    /// The node of the current directory: the target of its `ariane-content` link, or
+    /// The node of the current directory: the target of its content link, or
     /// the node directory it sits in inside the content repository. `None` when
     /// the command runs from anywhere else, in which case it covers the whole tree.
     pub here: Option<NodePath>,
@@ -35,7 +33,7 @@ pub struct Location {
 /// Returns the content repository to work on and the node the current directory stands in.
 ///
 /// The repository comes, in this order, from the explicit path (`--repo` or
-/// `ARIANE_REPO`), from the current directory (following its `ariane-content` link
+/// `ARIANE_REPO`), from the current directory (following its content link
 /// first, then walking up with `Path::ancestors`, which yields the path itself
 /// and then each parent), and last from the `repo` key of `config.toml`, so the
 /// command also works from a directory that has nothing to do with Ariane.
@@ -56,13 +54,22 @@ pub fn discover(explicit: Option<&Path>) -> Result<Location> {
 ///
 /// As [`discover`].
 pub fn discover_from(explicit: Option<&Path>, cwd: &Path) -> Result<Location> {
+    discover_with(explicit, cwd, &crate::config::dir_name())
+}
+
+/// [`discover_from`] with the name of the content link given.
+///
+/// # Errors
+///
+/// As [`discover`].
+fn discover_with(explicit: Option<&Path>, cwd: &Path, dir_name: &str) -> Result<Location> {
     let cwd = cwd.to_path_buf();
     if let Some(path) = explicit {
         let root = content_repository(path)?;
         let here = node_of(&root, &cwd);
         return Ok(Location { root, here });
     }
-    let start = match cwd.join(DIR_NAME).canonicalize() {
+    let start = match cwd.join(dir_name).canonicalize() {
         Ok(materialized) => materialized,
         Err(_) => cwd.clone(),
     };
@@ -117,12 +124,13 @@ fn node_of(root: &Path, dir: &Path) -> Option<NodePath> {
     Some(NodePath::new(segments.join("/")))
 }
 
-/// Whether `dir` or one of its parents materializes a node through an
-/// `ariane-content` link, or lies inside a content repository: where Ariane's rules
-/// apply.
+/// Whether `dir` or one of its parents materializes a node through a content
+/// link (named by `dir_name`), or lies inside a content repository: where
+/// Ariane's rules apply.
 pub fn in_a_node(dir: &Path) -> bool {
+    let dir_name = crate::config::dir_name();
     dir.ancestors()
-        .any(|ancestor| ancestor.join(DIR_NAME).exists() || is_content_repository(ancestor))
+        .any(|ancestor| ancestor.join(&dir_name).exists() || is_content_repository(ancestor))
 }
 
 /// Tells whether `dir` holds both a `tree/` directory and a `.git` entry.
@@ -148,6 +156,22 @@ mod tests {
     fn rejects_an_explicit_path_that_is_not_a_content_repository() {
         let dir = tempfile::tempdir().unwrap();
         assert!(discover(Some(dir.path())).is_err());
+    }
+
+    #[test]
+    fn a_host_repository_is_followed_through_its_configured_link() {
+        let content = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(content.path().join("tree/hermes/courier")).unwrap();
+        std::fs::create_dir(content.path().join(".git")).unwrap();
+        let host = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink(
+            content.path().join("tree/hermes/courier"),
+            host.path().join("_content"),
+        )
+        .unwrap();
+        let location = discover_with(None, host.path(), "_content").unwrap();
+        assert_eq!(location.root, content.path().canonicalize().unwrap());
+        assert_eq!(location.here, Some(NodePath::new("hermes/courier")));
     }
 
     #[test]
