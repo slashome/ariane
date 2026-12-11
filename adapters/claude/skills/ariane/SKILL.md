@@ -1,6 +1,6 @@
 ---
 name: ariane
-description: 'Ariane, the project management guide. Use when managing a project: status, decisions, open questions, roadmaps, backlog, archiving, item headers. Navigates the user's content tree with the `ariane` CLI.'
+description: 'Ariane, the project management guide. Use when managing a project: status, decisions, open questions, roadmaps, backlog, archiving, item headers. Navigates the user''s content tree with the `ariane` CLI.'
 ---
 
 # Ariane — Claude adapter

@@ -2,7 +2,7 @@ version: 2
 scanner_version: 2.13.6
 rules: []
 fingerprints:
-- hash: sha256:17ca267ae1f5cb40cb24e493aadf3b2e50489ccaa7faefbdb95930d121709405
+- hash: sha256:fd969dc107692b1dbdf310d2cd7933288324503aa9c4396cc3eaa7785ae1857c
   rule_id: AS1
   file: SKILL.md
   reason: 'SKILL.md tells the user to install the hook by merging adapters/claude/hooks.json
