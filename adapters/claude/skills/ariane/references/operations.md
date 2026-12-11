@@ -1,6 +1,6 @@
 # Operations reference
 
-The step-by-step procedures behind two of the operating rules, and the typical operations. Read the matching section before carrying out the procedure.
+The step-by-step procedures behind three of the operating rules, and the typical operations. Read the matching section before carrying out the procedure.
 
 ## Decision as a question
 
@@ -21,6 +21,17 @@ The full procedure behind "Waiting on someone" in `SKILL.md`:
 3. If the item has `external: monday:<id>` and its node's `[tracker]` is monday, run `ariane sync monday --item <node>#<id> --apply`: it moves the ticket to the label `[tracker.waiting]` gives for `waiting_on` and posts an update that @mentions each person. If it answers that no token is stored, do the same through the monday connector of your harness (status column `status_column`, the same label, an update mentioning each person by monday id) and suggest `ariane connect monday --account <account>`. A conflict or a refusal is reported to the user, never forced. Say what changed in monday.
 4. When the wait ends ("Apollo a répondu", "la review est faite"), ask where the item goes — one status of the workflow — set it and remove the three `waiting_*` keys; for a monday-bound item, run `ariane sync monday --item <node>#<id> --apply` (it sets the label `[tracker.push]` names), or the connector of your harness without a token.
 5. `ariane doctor`.
+
+## Recording branches and pull requests
+
+The detail behind "Attach the discussion to its item, first" in `SKILL.md`:
+
+1. `ariane focus <node>#<id>` attaches **this agent** to the item for 12 hours. A subagent shares its parent's session but not its focus: each one runs `ariane focus` for its own item. Past 12 hours, or in a conversation resumed the next day, run it again; the hook's reminder says when a focus has lapsed.
+2. The hook sees a branch created (`git switch -c`, `git checkout -b`, `git branch <name>`, `git worktree add -b`/`-B`) or a pull request opened (`gh pr create`) and records it only when its name — for a pull request, its branch, `--title` or `--body` — carries the item's id as a word (`feat/t009-keys` for `T009`), or it was made in a repository whose content link hosts the item's node, its parent or one of its children. One whose name carries another item of the node (`feat/T004-x` while focused on `T009`) is never recorded there.
+3. Name the branch, or the pull request's title, with the item's id when you work in a repository that hosts no node (a shared library, a fresh clone).
+4. A branch made in a repository or a worktree under a temporary directory (`/tmp`, `$TMPDIR`) is a helper and is never recorded. A pull request always counts.
+5. A branch or a pull request created before the focus waits, for 12 hours at most, and is recorded under the same rule when the focus is set.
+6. When a message `Ariane: … Not recorded: …` names a link that is the item's work, add it to the item's `branches` (`<owner>/<repo>:<branch>`) or `pull_requests` (URL) by hand; `ariane links --apply` catches up pull requests that write the item's full `<node>#<id>`.
 
 ## Typical operations
 
