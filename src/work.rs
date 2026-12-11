@@ -27,20 +27,6 @@ impl Links {
     pub fn is_empty(&self) -> bool {
         self.branches.is_empty() && self.pull_requests.is_empty()
     }
-
-    /// Adds `other`'s entries that `self` does not hold yet.
-    pub fn merge(&mut self, other: &Links) {
-        for (into, from) in [
-            (&mut self.branches, &other.branches),
-            (&mut self.pull_requests, &other.pull_requests),
-        ] {
-            for entry in from {
-                if !into.contains(entry) {
-                    into.push(entry.clone());
-                }
-            }
-        }
-    }
 }
 
 /// Adds `links` to the item file `file`, entries already there skipped, and
@@ -174,19 +160,5 @@ mod tests {
             Some("team/app")
         );
         assert_eq!(owner_repo("repo"), None);
-    }
-
-    #[test]
-    fn links_merge_without_duplicates() {
-        let mut links = Links {
-            branches: vec!["o/r:a".to_owned()],
-            pull_requests: vec![],
-        };
-        links.merge(&Links {
-            branches: vec!["o/r:a".to_owned(), "o/r:b".to_owned()],
-            pull_requests: vec!["u".to_owned()],
-        });
-        assert_eq!(links.branches, ["o/r:a", "o/r:b"]);
-        assert_eq!(links.pull_requests, ["u"]);
     }
 }
