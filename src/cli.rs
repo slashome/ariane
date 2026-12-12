@@ -62,7 +62,7 @@ pub enum Command {
     )]
     Rank(RankArgs),
     #[command(
-        about = "Attach the current agent session to an item: its branches and pull requests go there"
+        about = "Attach the current agent to an item for 12 hours: the branches and pull requests tied to it go there"
     )]
     Focus(FocusArgs),
     #[command(
@@ -427,7 +427,7 @@ pub struct FocusArgs {
 
     #[arg(
         long,
-        help = "The agent session to attach (the Claude Code hook notes it on its own)"
+        help = "The agent to attach, `<session>` or `<session>/<agent>` for a subagent (the Claude Code hook notes it on its own)"
     )]
     pub session: Option<String>,
 }

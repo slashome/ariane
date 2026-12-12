@@ -72,6 +72,7 @@ A closing *Revisit if* section names the conditions under which the decision wou
 | [0036](0036-gather-node-settings-in-a-settings-section.md) | Gather a node's settings in a Settings section, and personas under Stories | Accepted | 2026-12-04 |
 | [0037](0037-surface-waiting-questions-as-dashboard-badges.md) | Surface waiting questions on the dashboard as a banner and node badges | Accepted | 2026-12-05 |
 | [0038](0038-give-stories-roles-and-rights-beside-personas.md) | Give stories roles and rights beside personas | Accepted | 2026-12-05 |
+| [0039](0039-tie-recorded-work-to-the-focused-item.md) | Tie recorded branches and pull requests to the focused item | Accepted | 2026-12-12 |
 
 ## Archived
 
