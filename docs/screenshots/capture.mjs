@@ -12,7 +12,7 @@ const storyDay = '2026-11-28'
 const port = 27398
 const proxyPort = 27397
 const viewport = { width: 1440, height: 960 }
-const themes = ['dark', 'light']
+const themes = process.argv.length > 2 ? process.argv.slice(2) : ['dark', 'light', 'crt']
 
 const pages = [
   ['dashboard', '/'],
@@ -35,6 +35,11 @@ const pages = [
   ['settings', '/settings/display'],
   ['calendar', '/settings/calendar?node=hermes%2Fexpress'],
   ['node-settings', '/settings/node?node=hermes%2Fexpress'],
+]
+
+const crtPages = [
+  ['dashboard', '/'],
+  ['kanban', '/tasks/kanban?node=hermes%2Fexpress'],
 ]
 
 function binary() {
@@ -125,14 +130,24 @@ async function toWebp(browser, png, file) {
 }
 
 async function capture(browser, theme) {
-  const context = await browser.newContext({ viewport, deviceScaleFactor: 2, colorScheme: theme })
+  const context = await browser.newContext({ viewport, deviceScaleFactor: 2, colorScheme: theme === 'light' ? 'light' : 'dark' })
+  if (theme === 'crt') {
+    await context.addInitScript(() => localStorage.setItem('ariane.appearance', 'crt'))
+  }
   const page = await context.newPage()
   const shots = {}
-  for (const [name, path] of pages) {
+  for (const [name, path] of theme === 'crt' ? crtPages : pages) {
     await page.goto(`http://127.0.0.1:${port}${path}`, { waitUntil: 'networkidle' })
     await page.waitForTimeout(800)
     shots[name] = await page.screenshot()
     await toWebp(browser, shots[name], join(output, `${name}-${theme}.webp`))
+  }
+  if (theme === 'crt') {
+    await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' })
+    await page.keyboard.press('ControlOrMeta+k')
+    await page.keyboard.type('appearance')
+    await page.waitForTimeout(800)
+    await toWebp(browser, await page.screenshot(), join(output, `appearance-picker-${theme}.webp`))
   }
   await context.close()
   return shots
@@ -162,10 +177,12 @@ try {
   const browser = await chromium.launch()
   for (const theme of themes) {
     const shots = await capture(browser, theme)
-    await montage(browser, theme, shots.kanban, shots.gantt)
+    if (theme !== 'crt') {
+      await montage(browser, theme, shots.kanban, shots.gantt)
+    }
   }
   await browser.close()
-  console.log(`screenshots: ${pages.length * themes.length + themes.length} images in ${output}`)
+  console.log(`screenshots: ${themes.join(', ')} in ${output}`)
 } finally {
   server?.kill('SIGINT')
   rmSync(workspace, { recursive: true, force: true })

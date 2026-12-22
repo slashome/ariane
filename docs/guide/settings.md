@@ -22,7 +22,7 @@ Settings › Display changes the theme saved in `settings.toml`, versioned with 
 
 Dashboard pins — the nodes pinned to the dashboard and their order — live in the same `settings.toml`, but are edited from the [Dashboard](dashboard.md) page itself, not from here.
 
-**Appearance** — system, light or dark — is not part of `settings.toml`: it is a per-browser preference, kept in local storage and switched from the command palette, never committed or shared across machines.
+**Appearance** — system, light, dark or CRT — is not part of `settings.toml`: it is a per-browser preference, kept in local storage and switched from the command palette, never committed or shared across machines. *System* follows the operating system between light and dark, never CRT. *CRT* is an amber monochrome screen: a near-black background, amber text with a soft glow, thin scanlines, a pixel font for headings ([ADR-0040](../adr/0040-add-a-crt-appearance-beside-light-and-dark.md)).
 
 `settings.toml` (versioned with the content, this page and the dashboard pins) is distinct from `config.toml` (per machine, never versioned: where the content repository lives, the server's port and host, the proxy's port) — see [ADR-0013](../adr/0013-define-the-configuration-schema-in-code.md).
 

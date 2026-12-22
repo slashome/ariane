@@ -1,7 +1,8 @@
 @import 'tailwindcss';
 @import '@fontsource/merienda/latin-700.css';
+@import '@fontsource/press-start-2p/latin-400.css';
 
-@custom-variant dark (&:where([data-appearance='dark'], [data-appearance='dark'] *));
+@custom-variant dark (&:where([data-appearance='dark'], [data-appearance='dark'] *, [data-appearance='crt'], [data-appearance='crt'] *));
 
 @theme {
   --color-background: oklch(0.99 0 0);
@@ -34,6 +35,27 @@
   --color-popover: oklch(0.21 0.012 260);
   --color-sidebar: oklch(0.15 0.01 260);
   --color-halo: color-mix(in oklab, var(--color-accent) 24%, transparent);
+}
+
+:root[data-appearance='crt'] {
+  --color-background: oklch(0.15 0.012 60);
+  --color-foreground: oklch(0.83 0.135 72);
+  --color-muted: oklch(0.21 0.022 60);
+  --color-muted-foreground: oklch(0.72 0.125 62);
+  --color-border: oklch(0.36 0.055 60);
+  --color-primary: oklch(0.79 0.15 62);
+  --color-primary-foreground: oklch(0.15 0.012 60);
+  --color-ring: oklch(0.85 0.13 78);
+  --color-accent: oklch(0.85 0.13 78);
+  --color-popover: oklch(0.185 0.018 60);
+  --color-sidebar: oklch(0.13 0.01 60);
+  --color-halo: color-mix(in oklab, var(--color-accent) 22%, transparent);
+  --font-sans: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-brand: 'Press Start 2P', ui-monospace, monospace;
+  --crt-scanline: oklch(0 0 0 / 0.16);
+  --crt-vignette: oklch(0 0 0 / 0.22);
+  --crt-glow-near: color-mix(in oklab, currentColor 45%, transparent);
+  --crt-glow-far: color-mix(in oklab, currentColor 18%, transparent);
 }
 
 @layer base {
@@ -114,6 +136,45 @@ body {
   background-color: var(--color-background);
   color: var(--color-foreground);
   font-family: var(--font-sans);
+}
+
+:root[data-appearance='crt'] body {
+  text-shadow:
+    0 0 1px var(--crt-glow-near),
+    0 0 8px var(--crt-glow-far);
+}
+
+:root[data-appearance='crt'] :is(h1, h2, h3, h4),
+:root[data-appearance='crt'] .font-brand {
+  font-family: var(--font-brand);
+  font-weight: 400;
+  font-synthesis: none;
+  line-height: 1.5;
+}
+
+:root[data-appearance='crt'] ::selection {
+  background: var(--color-primary);
+  color: var(--color-primary-foreground);
+  text-shadow: none;
+}
+
+:root[data-appearance='crt'] body::before,
+:root[data-appearance='crt'] body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  pointer-events: none;
+}
+
+:root[data-appearance='crt'] body::before {
+  background: repeating-linear-gradient(to bottom, transparent 0 2px, var(--crt-scanline) 2px 3px);
+}
+
+:root[data-appearance='crt'] body::after {
+  border-radius: 1.25rem;
+  background: radial-gradient(ellipse at center, transparent 62%, var(--crt-vignette) 100%);
+  box-shadow: 0 0 0 2rem oklch(0 0 0);
 }
 
 .markdown {

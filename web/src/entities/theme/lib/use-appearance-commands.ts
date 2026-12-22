@@ -1,11 +1,14 @@
-import { Monitor, Moon, Sun, type LucideIcon } from 'lucide-react'
+import { Monitor, Moon, Sun, Tv, type LucideIcon } from 'lucide-react'
 import type { Command } from '@/shared/lib'
 import { appearances, setAppearance, useAppearance, type Appearance } from '../model/appearance'
 
-const labels: Record<Appearance, { title: string; icon: LucideIcon }> = {
-  system: { title: 'Appearance: follow the system', icon: Monitor },
-  light: { title: 'Appearance: light', icon: Sun },
-  dark: { title: 'Appearance: dark', icon: Moon },
+const keywords = ['theme', 'dark mode', 'light mode']
+
+const labels: Record<Appearance, { title: string; icon: LucideIcon; keywords: string[] }> = {
+  system: { title: 'Appearance: follow the system', icon: Monitor, keywords },
+  light: { title: 'Appearance: light', icon: Sun, keywords },
+  dark: { title: 'Appearance: dark', icon: Moon, keywords },
+  crt: { title: 'Appearance: CRT', icon: Tv, keywords: [...keywords, 'crt', 'retro', 'terminal', 'phosphor'] },
 }
 
 export function useAppearanceCommands(): Command[] {
@@ -15,7 +18,7 @@ export function useAppearanceCommands(): Command[] {
     group: 'Actions',
     title: labels[appearance].title,
     icon: labels[appearance].icon,
-    keywords: ['theme', 'dark mode', 'light mode'],
+    keywords: labels[appearance].keywords,
     hint: appearance === current ? 'current' : undefined,
     run: () => setAppearance(appearance),
   }))

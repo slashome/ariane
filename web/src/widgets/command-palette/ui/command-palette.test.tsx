@@ -115,4 +115,14 @@ describe('CommandPalette', () => {
     await userEvent.keyboard('{ArrowDown}{ArrowDown}')
     expect(screen.getAllByRole('option')[1]).toHaveAttribute('aria-selected', 'true')
   })
+
+  it('switches to the CRT appearance from the actions', async () => {
+    localStorage.removeItem('ariane.appearance')
+    renderPalette()
+    const input = await openPalette()
+    await userEvent.type(input, 'crt')
+    expect(screen.getByRole('option', { name: /Appearance: CRT/ })).toHaveAttribute('aria-selected', 'true')
+    await userEvent.keyboard('{Enter}')
+    expect(localStorage.getItem('ariane.appearance')).toBe('crt')
+  })
 })

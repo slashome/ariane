@@ -1,7 +1,13 @@
-export function applyAppearance(resolved: 'light' | 'dark', document: Document = window.document) {
+import type { ResolvedAppearance } from '../model/appearance'
+
+export function colorSchemeOf(resolved: ResolvedAppearance): 'light' | 'dark' {
+  return resolved === 'light' ? 'light' : 'dark'
+}
+
+export function applyAppearance(resolved: ResolvedAppearance, document: Document = window.document) {
   const root = document.documentElement
   root.dataset.appearance = resolved
-  root.style.colorScheme = resolved
+  root.style.colorScheme = colorSchemeOf(resolved)
 }
 
 export const systemDark = {
