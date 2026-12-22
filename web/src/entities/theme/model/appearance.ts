@@ -6,6 +6,8 @@ export type ResolvedAppearance = Exclude<Appearance, 'system'>
 
 export const appearances: Appearance[] = ['system', 'light', 'dark', 'crt']
 
+export const crtPhosphor = '#fdb85b'
+
 const storageKey = 'ariane.appearance'
 const listeners = new Set<() => void>()
 let current = readAppearance()
