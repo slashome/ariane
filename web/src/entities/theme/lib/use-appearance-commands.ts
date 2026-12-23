@@ -1,21 +1,15 @@
-import { Monitor, Moon, Sun, type LucideIcon } from 'lucide-react'
 import type { Command } from '@/shared/lib'
-import { appearances, setAppearance, useAppearance, type Appearance } from '../model/appearance'
-
-const labels: Record<Appearance, { title: string; icon: LucideIcon }> = {
-  system: { title: 'Appearance: follow the system', icon: Monitor },
-  light: { title: 'Appearance: light', icon: Sun },
-  dark: { title: 'Appearance: dark', icon: Moon },
-}
+import { appearances, setAppearance, useAppearance } from '../model/appearance'
+import { appearanceChoices } from './appearance-choices'
 
 export function useAppearanceCommands(): Command[] {
   const current = useAppearance()
   return appearances.map((appearance) => ({
     id: `appearance:${appearance}`,
     group: 'Actions',
-    title: labels[appearance].title,
-    icon: labels[appearance].icon,
-    keywords: ['theme', 'dark mode', 'light mode'],
+    title: appearanceChoices[appearance].command,
+    icon: appearanceChoices[appearance].icon,
+    keywords: appearanceChoices[appearance].keywords,
     hint: appearance === current ? 'current' : undefined,
     run: () => setAppearance(appearance),
   }))
