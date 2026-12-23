@@ -192,6 +192,21 @@ pub enum Check {
     /// A question's `options` entry malformed or repeated, or `recommended`
     /// or `answer` naming no option (ADR-0031).
     InvalidOption,
+    /// A `repositories` entry of `node.toml` that is not `<owner>/<repo>`, or
+    /// named twice (ADR-0041).
+    InvalidRepository,
+    /// A pointer found in none of its node's repositories, all cloned here
+    /// (ADR-0041).
+    BrokenPointer,
+    /// A pointer found in several of its node's repositories (ADR-0041).
+    AmbiguousPointer,
+    /// A `[read_branches]` entry of `node.toml` whose key is not
+    /// `<owner>/<repo>`, whose branch is not a branch name, or that names a
+    /// repository the node does not have (ADR-0041, amended).
+    InvalidReadBranch,
+    /// A branch `[read_branches]` configures that the clone here has not
+    /// fetched: the default branch is read instead (ADR-0041, amended).
+    MissingReadBranch,
 }
 
 /// One problem found by doctor, serialized as is by `--json`.

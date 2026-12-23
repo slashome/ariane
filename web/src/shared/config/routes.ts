@@ -19,6 +19,7 @@ export const routes = {
   ressources: '/ressources',
   health: '/health',
   repo: '/repo',
+  files: '/files',
   proxy: '/proxy',
   settings: '/settings',
   displaySettings: '/settings/display',
@@ -57,4 +58,25 @@ export function referenceFromSplat(splat: string | undefined): string | null {
   const node = segments.slice(0, -1)
   const path = node.length === 1 && node[0] === homeSegment ? '' : node.join('/')
   return `${path}#${id}`
+}
+
+export interface FilesPlace {
+  node: string
+  repository?: string | null
+  path?: string | null
+}
+
+export function filesSearch({ node, repository, path }: FilesPlace): string {
+  const search = new URLSearchParams()
+  if (node !== '') {
+    search.set('node', node)
+  }
+  if (repository) {
+    search.set('repository', repository)
+  }
+  if (path) {
+    search.set('path', path)
+  }
+  const text = search.toString()
+  return text === '' ? '' : `?${text}`
 }

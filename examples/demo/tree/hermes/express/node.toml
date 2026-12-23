@@ -5,6 +5,8 @@ Same-day delivery for gods and mortals: tracking, couriers, proof of delivery. M
 - Tracker: the monday board of Hermes Express, which the statuses are sent to.
 """
 
+repositories = ["hermes/express"]
+
 [features.stories]
 roles = true
 personas = true

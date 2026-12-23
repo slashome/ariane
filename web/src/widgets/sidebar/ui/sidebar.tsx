@@ -6,6 +6,7 @@ import {
   CalendarDays,
   Columns3,
   FolderGit2,
+  FolderTree,
   Grid2x2,
   HeartPulse,
   Home,
@@ -244,6 +245,7 @@ export function Sidebar() {
         )}
         {on('questions') && <Entry to={routes.questions} label="Questions" icon={CircleHelp} count={counts.questions} search={scope} />}
         {on('ressources') && <Entry to={routes.ressources} label="Ressources" icon={Library} count={counts.ressources} search={scope} />}
+        <Entry to={routes.files} label="Files" icon={FolderTree} search={scope} />
       </nav>
       <nav aria-label="System" className="flex shrink-0 flex-col gap-2 border-t border-border p-2">
         <Entry

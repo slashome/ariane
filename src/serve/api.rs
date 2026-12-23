@@ -7,7 +7,8 @@
 //! `?archived=1` are `--kind`, `--node` and `--archived`),
 //! `/api/show?ref=` is `ariane show --json`, `/api/schema` is
 //! `ariane schema --json`, `/api/doctor` is `ariane doctor --all --json`,
-//! `/api/proxy` is the checks of `ariane proxy status`, `/api/calendar` is
+//! `/api/proxy` is the checks of `ariane proxy status`, `/api/files/…` read
+//! the host repositories of a node ([`super::files`]), `/api/calendar` is
 //! `ariane calendar --json`, `/api/roadmap?node=` is `ariane roadmap <node>
 //! --json`, `/api/questions` is `ariane questions --all --json`. Responses
 //! are built under a short read lock on the tree, released before anything
@@ -188,7 +189,13 @@ pub async fn show(Shared(state): Shared<Arc<State>>, Query(query): Query<ShowQue
         );
     };
     match crate::show::find(&tree, &query.reference, None) {
-        Ok(item) => Json(crate::show::shown(&tree, item, Some(&dates))).into_response(),
+        Ok(item) => Json(crate::show::shown(
+            &tree,
+            item,
+            Some(&dates),
+            &state.clones(),
+        ))
+        .into_response(),
         Err(failure) => error(StatusCode::NOT_FOUND, &format!("{failure:#}")),
     }
 }
@@ -265,8 +272,10 @@ pub async fn schema() -> Json<Value> {
 
 /// `GET /api/doctor`: the findings of `ariane doctor --all --json`.
 pub async fn doctor(Shared(state): Shared<Arc<State>>) -> Response {
+    let clones = state.clones();
     with_tree(&state, |tree| {
-        serde_json::to_value(crate::doctor::diagnose(tree, None, false)).unwrap_or(Value::Null)
+        serde_json::to_value(crate::doctor::diagnose_with(tree, None, false, &clones))
+            .unwrap_or(Value::Null)
     })
 }
 

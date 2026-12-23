@@ -27,6 +27,7 @@
 
 mod api;
 mod assets;
+mod files;
 pub mod git;
 mod watch;
 mod write;
@@ -79,6 +80,9 @@ pub struct State {
     pub config: Config,
     /// The machine `/api/proxy` checks the chain of `ariane proxy` on.
     pub machine: Machine,
+    /// The configuration file whose `[clones]` is read again at each request,
+    /// so a clone recorded while the server runs is seen at once (ADR-0041).
+    pub config_file: PathBuf,
 }
 
 impl State {
@@ -88,6 +92,17 @@ impl State {
     /// `Arc` is a reference-counted pointer: cloning it is cheap and every clone
     /// points to the same state, which is how axum hands it to each request.
     pub fn new(root: PathBuf, tree: Tree, config: Config, machine: Machine) -> Arc<State> {
+        State::reading(root, tree, config, machine, crate::config::file())
+    }
+
+    /// [`State::new`], with the clones read from `config_file`.
+    pub fn reading(
+        root: PathBuf,
+        tree: Tree,
+        config: Config,
+        machine: Machine,
+        config_file: PathBuf,
+    ) -> Arc<State> {
         let (changes, _) = broadcast::channel(16);
         let (stopping, _) = signal::channel(false);
         let last_change = RwLock::new(last_changes(&root, &tree));
@@ -102,7 +117,15 @@ impl State {
             stopping,
             config,
             machine,
+            config_file,
         })
+    }
+
+    /// The clones of the configuration file, as it is now.
+    pub fn clones(&self) -> crate::host::Clones {
+        crate::config::load(&self.config_file)
+            .map(|loaded| loaded.config.clones())
+            .unwrap_or_default()
     }
 
     /// Reloads the tree from disk, swaps it in and announces the change.
@@ -220,6 +243,9 @@ pub fn router(state: Arc<State>) -> Router {
         .route("/api/schema", get(api::schema))
         .route("/api/doctor", get(api::doctor))
         .route("/api/repo", get(api::repo))
+        .route("/api/files/repositories", get(files::repositories))
+        .route("/api/files/list", get(files::list))
+        .route("/api/files/read", get(files::read))
         .route("/api/proxy", get(api::proxy))
         .route(
             "/api/proxy/routes",
@@ -495,6 +521,220 @@ mod tests {
         )
     }
 
+    /// A server over a tree whose node `hermes/express` declares a cloned
+    /// repository and a second one that is not cloned, with the clone.
+    fn files_state() -> (Repo, tempfile::TempDir, tempfile::TempDir, Arc<State>) {
+        let repo = Repo::new();
+        repo.write(
+            "hermes/node.toml",
+            "repositories = [\"hermes/express\", \"hermes/site\"]\n",
+        )
+        .write(
+            "hermes/express/ressources/D001-routes.md",
+            "---\nariane: 3\nnode: hermes/express\nid: D001\ntitle: Routes\ncreated: 2026-11-01\n---\n\nSee [docs/routes/] and [gone](docs/gone.md).\n",
+        );
+        let clone = crate::host::fixture::clone_of(&[
+            ("docs/routes/README.md", b"# Routes\n"),
+            ("secret.bin", b"\0\x01"),
+        ]);
+        let config = tempfile::tempdir().unwrap();
+        let file = config.path().join("config.toml");
+        std::fs::write(
+            &file,
+            format!(
+                "[clones]\n\"hermes/express\" = \"{}\"\n",
+                clone.path().display()
+            ),
+        )
+        .unwrap();
+        let base = state(&repo);
+        let state = State::reading(
+            repo.root().to_path_buf(),
+            Tree::load(repo.root()).unwrap(),
+            base.config.clone(),
+            base.machine.clone(),
+            file,
+        );
+        (repo, clone, config, state)
+    }
+
+    /// Sends a GET to `state` and returns the status and the parsed body.
+    async fn get_in(state: &Arc<State>, path: &str) -> (StatusCode, serde_json::Value) {
+        let response = router(state.clone())
+            .oneshot(Request::get(path).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let status = response.status();
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        (status, serde_json::from_slice(&body).unwrap_or_default())
+    }
+
+    #[tokio::test]
+    async fn the_files_of_a_node_are_read_from_the_default_branch_of_its_clone() {
+        let (_repo, _clone, _config, state) = files_state();
+        let (status, body) = get_in(&state, "/api/files/repositories?node=hermes/express").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["from"], "hermes");
+        assert_eq!(body["repositories"][0]["repository"], "hermes/express");
+        assert_eq!(body["repositories"][0]["cloned"], true);
+        assert_eq!(body["repositories"][0]["branch"], "origin/main");
+        assert_eq!(body["repositories"][1]["cloned"], false);
+        let (status, body) =
+            get_in(&state, "/api/files/list?repository=hermes/express&path=").await;
+        assert_eq!(status, StatusCode::OK);
+        let names: Vec<&str> = body["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| entry["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(names, ["docs", "escape", "secret.bin"]);
+        let (status, body) = get_in(
+            &state,
+            "/api/files/read?repository=hermes/express&path=docs/routes/README.md",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["content"]["kind"], "text");
+        assert_eq!(body["content"]["text"], "# Routes\n");
+        let (_, body) = get_in(
+            &state,
+            "/api/files/read?repository=hermes/express&path=secret.bin",
+        )
+        .await;
+        assert_eq!(body["content"]["kind"], "binary");
+        let (_, body) = get_in(
+            &state,
+            "/api/files/read?repository=hermes/express&path=escape",
+        )
+        .await;
+        assert_eq!(
+            body["content"],
+            serde_json::json!({ "kind": "link", "target": "/etc/hosts" })
+        );
+    }
+
+    #[tokio::test]
+    async fn the_files_page_reads_the_branch_the_node_configures() {
+        let (repo, clone, config, _) = files_state();
+        crate::host::fixture::git(clone.path(), &["checkout", "--quiet", "-b", "develop"]);
+        crate::host::fixture::write(clone.path(), "docs/market.md", b"# Market\n");
+        crate::host::fixture::git(clone.path(), &["add", "--all"]);
+        crate::host::fixture::git(
+            clone.path(),
+            &[
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "--quiet",
+                "-m",
+                "market",
+            ],
+        );
+        crate::host::fixture::git(
+            clone.path(),
+            &["update-ref", "refs/remotes/origin/develop", "HEAD"],
+        );
+        repo.write(
+            "hermes/express/node.toml",
+            "[read_branches]\n\"hermes/express\" = \"develop\"\n\"hermes/site\" = \"release\"\n",
+        );
+        let base = state(&repo);
+        let state = State::reading(
+            repo.root().to_path_buf(),
+            Tree::load(repo.root()).unwrap(),
+            base.config.clone(),
+            base.machine.clone(),
+            config.path().join("config.toml"),
+        );
+        let (_, body) = get_in(&state, "/api/files/repositories?node=hermes/express").await;
+        assert_eq!(body["repositories"][0]["branch"], "origin/develop");
+        assert_eq!(
+            body["repositories"][0]["missing_branch"],
+            serde_json::Value::Null
+        );
+        let (status, body) = get_in(
+            &state,
+            "/api/files/read?node=hermes/express&repository=hermes/express&path=docs/market.md",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["branch"], "origin/develop");
+        let (status, _) = get_in(
+            &state,
+            "/api/files/read?node=hermes&repository=hermes/express&path=docs/market.md",
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::NOT_FOUND,
+            "hermes reads the default branch"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_files_endpoints_never_leave_the_clone() {
+        let (_repo, _clone, _config, state) = files_state();
+        for path in [
+            "../../etc/passwd",
+            "/etc/passwd",
+            "docs/../../x",
+            "docs/%2E%2E/%2E%2E/x",
+            "docs\\x",
+        ] {
+            let encoded = path.replace('/', "%2F");
+            let (status, _) = get_in(
+                &state,
+                &format!("/api/files/read?repository=hermes/express&path={encoded}"),
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{path}");
+            let (status, _) = get_in(
+                &state,
+                &format!("/api/files/list?repository=hermes/express&path={encoded}"),
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{path}");
+        }
+        let (status, _) = get_in(
+            &state,
+            "/api/files/read?repository=hermes/express&path=escape/hosts",
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let (status, _) = get_in(&state, "/api/files/list?repository=minos/labyrinth&path=").await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let (status, _) = get_in(&state, "/api/files/list?repository=hermes/site&path=").await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        let (status, _) = get_in(
+            &state,
+            "/api/files/read?repository=hermes/express&path=docs",
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn an_item_shows_its_pointers_and_the_doctor_reports_only_what_it_can_tell() {
+        let (_repo, _clone, _config, state) = files_state();
+        let (_, body) = get_in(&state, "/api/show?ref=hermes/express%23D001").await;
+        let pointers = body["pointers"].as_array().unwrap();
+        assert_eq!(pointers[0]["target"], "docs/routes/");
+        assert_eq!(pointers[0]["resolution"]["state"], "found");
+        assert_eq!(pointers[0]["resolution"]["repository"], "hermes/express");
+        assert_eq!(pointers[0]["resolution"]["kind"], "directory");
+        assert_eq!(pointers[1]["resolution"]["state"], "unknown");
+        let (_, findings) = get_in(&state, "/api/doctor").await;
+        assert!(
+            findings
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|finding| finding["check"] != "broken_pointer"),
+            "hermes/site has no clone here: a missing pointer cannot be told"
+        );
+    }
+
     /// Sends a GET to a router over `repo` and returns the status and body.
     async fn get(repo: &Repo, path: &str) -> (StatusCode, Vec<u8>, Option<String>) {
         let state = state(repo);
@@ -569,7 +809,13 @@ mod tests {
         let tree = Tree::load(repo.root()).unwrap();
         let item = crate::show::find(&tree, "p#T001", None).unwrap();
         let dates = History::read(repo.root());
-        let expected = serde_json::to_value(crate::show::shown(&tree, item, Some(&dates))).unwrap();
+        let expected = serde_json::to_value(crate::show::shown(
+            &tree,
+            item,
+            Some(&dates),
+            &crate::host::Clones::default(),
+        ))
+        .unwrap();
         assert_eq!(json(&body), expected);
         assert_eq!(
             expected["relations"]["dependents"][0]["reference"],

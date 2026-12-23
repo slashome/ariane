@@ -13,6 +13,9 @@
 
 pub mod command;
 
+pub use command::set_clone;
+
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
@@ -147,7 +150,17 @@ pub struct Config {
     pub server: Server,
     /// The `[proxy]` table.
     pub proxy: Proxy,
+    /// The `[clones]` table: the local path of each host repository cloned on
+    /// this machine, by `<owner>/<repo>`, exactly as written (ADR-0041).
+    pub clones: BTreeMap<String, String>,
 }
+
+/// The table of `config.toml` whose keys are repositories, not names the
+/// schema declares one by one.
+pub const CLONES: &str = "clones";
+
+/// The comment written above the `[clones]` table of the example file.
+const CLONES_DOC: &str = "The local clone of each host repository on this machine, by `<owner>/<repo>`: Ariane fills it when it runs inside a clone it can tie to the tree; edit it by hand to move one.";
 
 /// The `[server]` table of the configuration.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -176,6 +189,7 @@ impl Default for Config {
             owner: None,
             server: Server::default(),
             proxy: Proxy::default(),
+            clones: BTreeMap::new(),
         }
     }
 }
@@ -201,6 +215,16 @@ impl Config {
     /// The configured content repository, with a leading `~/` expanded.
     pub fn repo_path(&self) -> Option<PathBuf> {
         self.repo.as_deref().map(expand_home)
+    }
+
+    /// The configured clones, each leading `~/` expanded.
+    pub fn clones(&self) -> crate::host::Clones {
+        crate::host::Clones(
+            self.clones
+                .iter()
+                .map(|(repository, path)| (repository.clone(), expand_home(path)))
+                .collect(),
+        )
     }
 }
 
@@ -292,6 +316,13 @@ pub fn parse(text: &str) -> Result<Loaded> {
             config.server.host
         );
     }
+    if let Some(wrong) = config
+        .clones
+        .keys()
+        .find(|repository| !crate::host::is_repository(repository))
+    {
+        bail!("`[clones]` keys are repositories such as `hermes/express`, not `{wrong}`");
+    }
     Ok(Loaded {
         config,
         unknown: unknown_keys(&document),
@@ -347,6 +378,9 @@ pub fn example(repo: Option<&str>) -> String {
             (_, _, None, None) => {}
         }
     }
+    text.push_str(&format!(
+        "\n[{CLONES}]\n# {CLONES_DOC}\n# \"hermes/express\" = \"~/code/express\"\n"
+    ));
     text
 }
 
@@ -398,7 +432,7 @@ fn walk(item: &Item, prefix: &str, unknown: &mut Vec<String>) {
         } else {
             format!("{prefix}.{name}")
         };
-        if key(&dotted).is_some() {
+        if key(&dotted).is_some() || (dotted == CLONES && child.is_table_like()) {
             continue;
         }
         let is_known_table = KEYS
@@ -514,6 +548,19 @@ mod tests {
         assert!(!is_host("ariane..local"));
         assert!(!is_host("-ariane.local"));
         assert!(!is_host("ariane.local:80"));
+    }
+
+    #[test]
+    fn clones_are_a_table_of_repositories() {
+        let loaded = parse("[clones]\n\"hermes/express\" = \"~/code/express\"\n").unwrap();
+        assert!(loaded.unknown.is_empty());
+        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap();
+        assert_eq!(
+            loaded.config.clones().path("hermes/express"),
+            Some(home.join("code/express").as_path())
+        );
+        assert!(parse("[clones]\nexpress = \"~/x\"\n").is_err());
+        assert!(parse("[clones]\n\"hermes/express\" = 1\n").is_err());
     }
 
     #[test]

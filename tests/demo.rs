@@ -237,6 +237,7 @@ fn the_demo_uses_every_feature_of_node_toml_and_the_calendar() {
 
     for key in [
         "description",
+        "repositories",
         "features",
         "fields",
         "workflow",

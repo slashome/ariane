@@ -23,3 +23,7 @@ host = "ariane.local"
 [proxy]
 # Port of the front door, on 127.0.0.1, where port 80 of 127.0.0.2 is redirected.
 port = 27380
+
+[clones]
+# The local clone of each host repository on this machine, by `<owner>/<repo>`: Ariane fills it when it runs inside a clone it can tie to the tree; edit it by hand to move one.
+# "hermes/express" = "~/code/express"

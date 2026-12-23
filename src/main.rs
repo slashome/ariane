@@ -48,6 +48,9 @@ mod forecast;
 mod history;
 /// `ariane hook`: what Ariane does inside an agent's harness.
 mod hook;
+/// The host repositories of a node, their clones on this machine, and what
+/// their default branch holds (ADR-0041).
+mod host;
 /// One item file: its front-matter and its body.
 mod item;
 /// `ariane links`: pull requests found on GitHub, recorded in their items.
@@ -66,6 +69,8 @@ mod node;
 mod people;
 /// The personas a story is written for, each holding a role, as the interface edits them.
 mod personas;
+/// The links of an item's body that point to a path of a host repository.
+mod pointer;
 /// `ariane proxy`: local names for the interface and the projects' servers.
 mod proxy;
 /// The question kind (ADR-0031): `ariane questions`, `ask` and `answer`.
@@ -177,6 +182,9 @@ fn run() -> Result<ExitCode> {
     let location = repo::discover(cli.repo.as_deref())?;
     let tree = tree::Tree::load(&location.root)?;
     let here = location.here.as_ref();
+    if !matches!(cli.command, cli::Command::Doctor(_)) {
+        learn_clone(&tree);
+    }
     match cli.command {
         cli::Command::Tasks(args) => {
             let scope = scope(args.node.as_deref(), args.all, here);
@@ -286,6 +294,36 @@ fn schema_command(args: &cli::SchemaArgs) -> Result<ExitCode> {
         println!("{:<11} {}{values}", key.name, key.value.id());
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// Records the clone the current directory stands in, when the tree names its
+/// repository or it holds a content link; `doctor` never calls it, since it
+/// only observes (ADR-0004). A failure is told on stderr and stops nothing.
+fn learn_clone(tree: &tree::Tree) {
+    let Ok(cwd) = std::env::current_dir() else {
+        return;
+    };
+    let declared = || {
+        host::declared(tree)
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
+    };
+    match host::learn(
+        &cwd,
+        &config::file(),
+        &hook::temporary_directories(),
+        declared,
+    ) {
+        Ok(Some((repository, path))) => {
+            eprintln!(
+                "ariane: {repository} is cloned at {}; recorded under [clones] of the configuration",
+                path.display()
+            );
+        }
+        Ok(None) => {}
+        Err(error) => eprintln!("ariane: could not record the clone of this directory: {error:#}"),
+    }
 }
 
 /// Fast-forwards the content repository at `root` to its upstream, and says

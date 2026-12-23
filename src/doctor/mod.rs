@@ -31,7 +31,8 @@ use finding::{Finding, Remedy, Severity};
 ///
 /// Fails only if the findings cannot be serialized to JSON.
 pub fn run(tree: &Tree, args: &DoctorArgs, scope: Option<&NodePath>) -> Result<ExitCode> {
-    let findings = diagnose(tree, scope, args.strict);
+    let clones = crate::host::Clones::load();
+    let findings = diagnose_with(tree, scope, args.strict, &clones);
     if args.json {
         println!("{}", serde_json::to_string_pretty(&findings)?);
     } else {
@@ -40,9 +41,24 @@ pub fn run(tree: &Tree, args: &DoctorArgs, scope: Option<&NodePath>) -> Result<E
     Ok(ExitCode::from(exit_code(&findings)))
 }
 
-/// Collects the findings of `scope`, promoting every warning to an error under `--strict`.
+/// Collects the findings of `scope`, promoting every warning to an error
+/// under `--strict`, without looking at host repositories.
+#[cfg(test)]
 pub(crate) fn diagnose(tree: &Tree, scope: Option<&NodePath>, strict: bool) -> Vec<Finding> {
+    diagnose_with(tree, scope, strict, &crate::host::Clones::default())
+}
+
+/// [`diagnose`], with the pointers of the items checked against the default
+/// branch of the repositories `clones` holds (ADR-0041).
+pub(crate) fn diagnose_with(
+    tree: &Tree,
+    scope: Option<&NodePath>,
+    strict: bool,
+    clones: &crate::host::Clones,
+) -> Vec<Finding> {
     let mut findings = check::findings(tree, scope);
+    check::unfetched_branches(tree, scope, clones, &mut findings);
+    check::pointers(tree, scope, clones, &mut findings);
     if strict {
         for finding in &mut findings {
             finding.severity = Severity::Error;
@@ -182,6 +198,129 @@ id = "valide"
 label = "Validé"
 category = "done"
 "#;
+
+    #[test]
+    fn repositories_are_owner_slash_name_and_named_once() {
+        let repo = Repo::new();
+        repo.write(
+            "hermes/node.toml",
+            "repositories = [\"hermes/express\", \"express\", \"hermes/express\"]\n",
+        );
+        let tree = Tree::load(repo.root()).unwrap();
+        let messages: Vec<String> = diagnose(&tree, None, false)
+            .into_iter()
+            .filter(|finding| finding.check == Check::InvalidRepository)
+            .map(|finding| finding.message)
+            .collect();
+        assert_eq!(messages.len(), 2, "{messages:?}");
+        assert!(messages[0].contains("`express`"));
+        assert!(messages[1].contains("twice"));
+    }
+
+    #[test]
+    fn read_branches_are_checked_and_an_unfetched_one_is_reported() {
+        let express = crate::host::fixture::clone_of(&[("README.md", b"x")]);
+        let repo = Repo::new();
+        repo.write(
+            "hermes/node.toml",
+            "repositories = [\"hermes/express\"]\n\n[read_branches]\n\"hermes/express\" = \"develop\"\n\"hermes/site\" = \"main\"\nexpress = \"main\"\n",
+        )
+        .write(
+            "minos/node.toml",
+            "repositories = [\"minos/labyrinth\"]\n\n[read_branches]\n\"minos/labyrinth\" = \"a..b\"\n",
+        );
+        let tree = Tree::load(repo.root()).unwrap();
+        let clones = crate::host::Clones(
+            [("hermes/express".to_owned(), express.path().to_path_buf())]
+                .into_iter()
+                .collect(),
+        );
+        let reported: Vec<(Check, Severity, String)> = diagnose_with(&tree, None, false, &clones)
+            .into_iter()
+            .filter(|finding| {
+                matches!(
+                    finding.check,
+                    Check::InvalidReadBranch | Check::MissingReadBranch
+                )
+            })
+            .map(|finding| (finding.check, finding.severity, finding.message))
+            .collect();
+        assert_eq!(reported.len(), 4, "{reported:?}");
+        assert!(reported.iter().any(|(check, severity, message)| *check
+            == Check::InvalidReadBranch
+            && *severity == Severity::Error
+            && message.contains("`express`")));
+        assert!(reported.iter().any(|(check, severity, message)| *check
+            == Check::InvalidReadBranch
+            && *severity == Severity::Error
+            && message.contains("`a..b`")));
+        assert!(reported.iter().any(|(check, severity, message)| *check
+            == Check::InvalidReadBranch
+            && *severity == Severity::Warning
+            && message.contains("`hermes/site`")));
+        assert!(reported.iter().any(|(check, severity, message)| *check
+            == Check::MissingReadBranch
+            && *severity == Severity::Warning
+            && message.contains("origin/develop")
+            && message.contains("origin/main is read instead")));
+    }
+
+    #[test]
+    fn a_pointer_is_reported_broken_or_ambiguous_only_when_every_repository_is_cloned() {
+        let express =
+            crate::host::fixture::clone_of(&[("docs/shared.md", b"x"), ("docs/routes.md", b"x")]);
+        let site = crate::host::fixture::clone_of(&[("docs/shared.md", b"x")]);
+        let repo = Repo::new();
+        repo.write(
+            "hermes/node.toml",
+            "repositories = [\"hermes/express\", \"hermes/site\"]\n",
+        )
+        .write(
+            "hermes/ressources/D001-docs.md",
+            "---\nariane: 3\nnode: hermes\nid: D001\ntitle: Docs\ncreated: 2026-11-01\n---\n\n[docs/routes.md] [docs/shared.md] [gone](docs/gone.md) [item](../tasks/T9-x.md)\n",
+        );
+        let tree = Tree::load(repo.root()).unwrap();
+        let both = crate::host::Clones(
+            [
+                ("hermes/express", express.path()),
+                ("hermes/site", site.path()),
+            ]
+            .into_iter()
+            .map(|(name, path)| (name.to_owned(), path.to_path_buf()))
+            .collect(),
+        );
+        let reported: Vec<(Check, Severity, String)> = diagnose_with(&tree, None, false, &both)
+            .into_iter()
+            .filter(|finding| {
+                matches!(
+                    finding.check,
+                    Check::BrokenPointer | Check::AmbiguousPointer
+                )
+            })
+            .map(|finding| (finding.check, finding.severity, finding.message))
+            .collect();
+        assert_eq!(reported.len(), 2, "{reported:?}");
+        assert_eq!(reported[0].0, Check::AmbiguousPointer);
+        assert!(reported[0].2.contains("docs/shared.md"));
+        assert_eq!(reported[1].0, Check::BrokenPointer);
+        assert_eq!(reported[1].1, Severity::Warning);
+        assert!(reported[1].2.contains("docs/gone.md"));
+        let one = crate::host::Clones(
+            [("hermes/express".to_owned(), express.path().to_path_buf())]
+                .into_iter()
+                .collect(),
+        );
+        assert!(
+            diagnose_with(&tree, None, false, &one)
+                .iter()
+                .all(|finding| finding.check != Check::BrokenPointer),
+            "with hermes/site not cloned here, a missing path cannot be told"
+        );
+        assert!(diagnose(&tree, None, false).iter().all(|finding| !matches!(
+            finding.check,
+            Check::BrokenPointer | Check::AmbiguousPointer
+        )));
+    }
 
     /// The text of a version-3 task of `node` with id `id`, plus `extra` header lines.
     fn task(node: &str, id: &str, extra: &str) -> String {

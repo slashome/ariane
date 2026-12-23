@@ -110,6 +110,17 @@ Same-day delivery for gods and mortals: tracking, couriers, proof of delivery. H
 """
 ```
 
+**Repositories.** A top-level `repositories` key MAY name the node's host repositories, a list of `<owner>/<repo>` as their git remote names them, such as `repositories = ["hermes/express"]`. A node without the key uses the list of its nearest ancestor that has one, as a whole. It is where the pointers of the node's items are looked up (§5, [ADR-0041](docs/adr/0041-point-to-host-repository-files-from-item-bodies.md)).
+
+**Read branches.** A top-level `[read_branches]` table MAY name, per repository, the branch read in it, keyed by `<owner>/<repo>`; a repository it does not name is read on its default branch (§5.4). A node without the table uses the table of its nearest ancestor that has one, as a whole.
+
+```toml
+repositories = ["hermes/express"]
+
+[read_branches]
+"hermes/express" = "develop"
+```
+
 **Features.** A `[features]` table says which kinds of items the node uses ([ADR-0035](docs/adr/0035-switch-features-on-per-node.md)). Every key is optional and inherited on its own (below):
 
 - `epics`, `stories`, `questions`, `reflexions` and `ressources` are booleans, `true` when no node above declares them. Tasks are always used and have no key.
@@ -380,6 +391,12 @@ A node that inherits its list cannot change it: the change is refused, naming th
 | A `node.toml` that does not parse, among others a key that is not allowed — at the top level, in a `[fields.<key>]` table, a `[[workflow]]` or `[[release]]` entry, or the `[features]`, `[features.stories]`, `[changelog]`, `[rights."<id>"]` (`name`, `description`), `[roles."<id>"]` (`name`, `description`, `rights`), `[personas."<id>"]` (`name`, `description`, `role`) or `[proxy]` tables (the keys of `[people.<handle>]` other than `name` and of `[tracker]` are free) —, a feature that is not a boolean, a `stories` that is neither a boolean nor a table, an `[estimates]` key that is neither a size nor `default`, `test_ratio` or `tester`, hours zero or below, a `default` that is not a size, a negative `test_ratio` or an unknown `tester`, a workflow `category` or `stage` outside its vocabulary, or a `stage` on a status of a category other than the one it requires (`in_progress` for `testing`) | error — the node falls back on its inherited configuration until the file is fixed |
 | An `[estimates]` table still keyed by a size of version `2` (`XS` to `XL`), or whose `default` names one | error (`legacy_estimates`) — remedy: `ariane migrate`; the table is read meanwhile, each old key as its new size |
 | A `[proxy]` table or `[[proxy]]` entry whose `host` is not a host name, whose `port` is 0, or whose `host` another entry declares | error |
+| A `repositories` entry of a `node.toml` that is not `<owner>/<repo>`, or that the list names twice | error (`invalid_repository`) |
+| A `[read_branches]` key that is not `<owner>/<repo>`, or a value that is not a branch name | error (`invalid_read_branch`) |
+| A `[read_branches]` key that is not among the node's repositories, its own or inherited | warning (`invalid_read_branch`) — it is never read |
+| A `[read_branches]` branch whose `origin/<branch>` the clone here does not have | warning (`missing_read_branch`) — the default branch is read instead; a human fetches the clone, fixes the branch or removes the entry |
+| A pointer of an item's body (§5.3) found in none of its node's repositories, every one of them cloned on this machine | warning (`broken_pointer`) — a human fixes the path, merges the branch that adds it, fetches the clone, or links the document otherwise |
+| A pointer found in several of its node's repositories | warning (`ambiguous_pointer`) — a human moves the item into the node of the repository it means, points to a path only one of them has, or links the document otherwise |
 | An `INDEX.md` anywhere in the tree | warning — remedy: move the node's description into the `description` of its `node.toml`, its judgment into the item it concerns, its rules into a ressource of the node, then delete the file |
 
 ### 1.7 Examples
@@ -686,3 +703,55 @@ Rows are the values of `impact`, highest first; a unit without `impact` waits in
 ### 4.4 Quick wins
 
 A **quick win** is an open unit (neither `done` nor `dropped`) of `high` impact in one of the `quick_win_columns` smallest columns, `2`: at most two weeks of the carrier's work. The matrix highlights those cells; the dashboard lists up to three per pinned node, in the order of items (§1.3).
+
+## 5. Pointers to host repositories
+
+An item's body may point to a document of its node's host repository, such as a market study kept with the code, instead of copying it ([ADR-0041](docs/adr/0041-point-to-host-repository-files-from-item-bodies.md)). Ariane resolves the pointer on the machine where the repository is cloned, `doctor` reports a pointer that leads nowhere, and the interface opens it in its Files page.
+
+### 5.1 Repositories
+
+A node's host repositories are the `repositories` of its `node.toml`, or of its nearest ancestor that declares them (§1.5). The list is content: it is shared with everyone who reads the tree, and it MUST NOT hold a path of a machine.
+
+### 5.2 Clones
+
+Where a repository is cloned is personal: the `[clones]` table of `config.toml` maps each `<owner>/<repo>` to the path of its clone, a leading `~/` standing for the home directory.
+
+```toml
+[clones]
+"hermes/express" = "~/code/express"
+```
+
+A key that is not `<owner>/<repo>` makes the configuration invalid. Every command but `ariane doctor`, and the agent harness's hook, record the clone of the current directory when its main working tree holds a content link or its `origin` remote is a repository some `node.toml` declares, unless the table already gives that repository a path that exists. The path recorded is the main working tree, never a linked worktree, and nothing is recorded under a temporary directory. The owner may edit the table by hand.
+
+### 5.3 Pointers
+
+A pointer is a link of an item's body, written either as a Markdown link, `[Delivery routes](docs/delivery/routes.md)`, or as a shortcut reference with no definition, `[docs/delivery/]`. Its target is a path from the root of the host repository. Fenced code blocks and code spans are not read.
+
+A link target — its `%XX` escapes decoded — is a pointer when all of these hold:
+
+1. it has no URL scheme (`https:`, `mailto:`…) and does not start with `#`, `/`, `~`, `./` or `../`;
+2. it holds at least one `/`, and no whitespace and no `\`;
+3. none of its segments is empty, `.` or `..`, a trailing `/` aside;
+4. its first segment is not an item directory: `tasks`, `epics`, `stories`, `questions`, `reflexions`, `ressources`, `archives`, `backlog`;
+5. it does not lead, from the directory of the item's file, to an existing path of the content repository.
+
+A shortcut reference counts only when its label is such a target and the body defines no reference of that label (`[docs/delivery/]: …`); an image is never a pointer. The `#` fragment and a trailing `/` are dropped from the path the pointer names. A file at the root of a repository, whose path holds no `/`, cannot be pointed to. Links into the content repository SHOULD start with `./` or `../`.
+
+### 5.4 Resolution
+
+A pointer is looked up in each repository of its node, on the branch read, as last fetched: `origin/<branch>` when the node's `[read_branches]` names one for the repository and the clone has it; otherwise the clone's default branch, the branch `origin/HEAD` names, else `origin/main`, `origin/master`, else the clone's `HEAD`. A configured branch the clone lacks is reported along with the branch read instead. The working tree is never read, so an uncommitted file is not found. Ariane never fetches. The pointer is:
+
+- **found** when exactly one repository has the path, a file, a directory, a symbolic link or a submodule;
+- **ambiguous** when several have it;
+- **missing** when none has it and every repository of the node has a clone here;
+- **unknown** when none of the clones has it and some repository has no clone here;
+- **not checked** when the node declares no repository.
+
+`ariane show` prints each pointer with where it leads; `ariane show --json` gives them in `pointers`, each with its `target`, its `path`, whether it is a `shortcut`, and its `resolution`: a `state` among `found`, `ambiguous`, `missing`, `unknown` and `no_repository`, with the `repository`, `branch` and `kind` of a found one (and its `missing_branch` when the configured branch was not there), the `repositories` and the `branches` read of a missing one, and the `repositories` of the others.
+
+### 5.5 Reading a repository
+
+The interface's Files page shows, read-only, the repositories of the node in scope: their tree, then the directory or file chosen — its entries and its readme for a directory, a Markdown file rendered, any other text as is in a monospace font, and a message for a binary file, a file larger than 1 MiB, a symbolic link (with its target, never followed) or a submodule. A pointer of an item's body opens the page on its path.
+
+Only a repository that a `node.toml` declares and that has a clone here is read, through git, on the branch of §5.4 for the node in scope; the page shows that branch, and says when the configured one is not fetched. A path is refused when it is absolute or holds an empty, `.` or `..` segment, a `\`, a NUL or a line break; nothing outside the repository's history can be reached.
+

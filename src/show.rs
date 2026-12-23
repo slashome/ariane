@@ -6,7 +6,10 @@
 //! included, in file order), its Markdown body and its [`Relations`]: parent,
 //! children, dependencies and dependents, each as a row, so an agent or the
 //! interface can follow them without a second command. An item with children,
-//! such as an epic and its stories, also carries their [`Progress`].
+//! such as an epic and its stories, also carries their [`Progress`], and an
+//! item whose body points to paths of its node's host repositories carries
+//! each [`Resolved`] pointer: the repository it is found in, or why not
+//! (ADR-0041).
 
 use std::process::ExitCode;
 
@@ -16,6 +19,7 @@ use serde::Serialize;
 use crate::cli::ShowArgs;
 use crate::estimate::{Basis, Estimate};
 use crate::history::History;
+use crate::host::{Clones, Resolution, Resolved};
 use crate::item::Kind;
 use crate::node::Category;
 use crate::relations::{self, Relations};
@@ -34,6 +38,8 @@ pub struct Shown<'a> {
     pub relations: Relations<'a>,
     /// How far its children have gone; `null` without children.
     pub progress: Option<Progress>,
+    /// The pointers of its body, each with where it leads.
+    pub pointers: Vec<Resolved>,
 }
 
 /// How far the children of an item have gone, by status category.
@@ -70,8 +76,14 @@ impl Progress {
     }
 }
 
-/// Builds what `show` prints for `item`, dated by `dates` when given.
-pub fn shown<'a>(tree: &'a Tree, item: &'a Item, dates: Option<&History>) -> Shown<'a> {
+/// Builds what `show` prints for `item`, dated by `dates` when given, its
+/// pointers looked up in `clones`.
+pub fn shown<'a>(
+    tree: &'a Tree,
+    item: &'a Item,
+    dates: Option<&History>,
+    clones: &Clones,
+) -> Shown<'a> {
     let mut row = tasks::row(tree, item);
     if let Some(history) = dates {
         tasks::date(tree, item, &mut row, history);
@@ -87,7 +99,52 @@ pub fn shown<'a>(tree: &'a Tree, item: &'a Item, dates: Option<&History>) -> Sho
             .unwrap_or(serde_json::Value::Null),
         body: &item.document.body,
         relations,
+        pointers: crate::host::pointers_of(tree, item, clones),
     }
+}
+
+/// One pointer in words: its target, then where it leads, such as
+/// `docs/routes.md → hermes/express (origin/main), file`; a configured branch
+/// the clone lacks is named next to the branch read instead.
+fn describe_pointer(resolved: &Resolved) -> String {
+    let target = &resolved.pointer.target;
+    let lead = match &resolved.resolution {
+        Resolution::Found {
+            repository,
+            branch,
+            kind,
+            missing_branch,
+        } => {
+            let kind = serde_json::to_value(kind)
+                .ok()
+                .and_then(|value| value.as_str().map(str::to_owned))
+                .unwrap_or_default();
+            let fallback = missing_branch
+                .as_ref()
+                .map(|wanted| format!(", read instead of {wanted}, which the clone does not have"))
+                .unwrap_or_default();
+            format!("{repository} ({branch}{fallback}), {kind}")
+        }
+        Resolution::Missing {
+            repositories,
+            branches,
+        } => {
+            let read: Vec<String> = repositories
+                .iter()
+                .zip(branches)
+                .map(|(repository, branch)| format!("{repository} ({branch})"))
+                .collect();
+            format!("missing from {}", read.join(", "))
+        }
+        Resolution::Ambiguous { repositories } => {
+            format!("ambiguous: in {}", repositories.join(" and "))
+        }
+        Resolution::Unknown { without_clone } => {
+            format!("not checked: no clone of {} here", without_clone.join(", "))
+        }
+        Resolution::NoRepository => "not checked: the node declares no repository".to_owned(),
+    };
+    format!("{target} → {lead}")
 }
 
 /// An estimate in words: its hours and where they come from, its testing and
@@ -164,7 +221,7 @@ pub fn find<'a>(tree: &'a Tree, raw: &str, here: Option<&NodePath>) -> Result<&'
 pub fn run(tree: &Tree, args: &ShowArgs, here: Option<&NodePath>) -> Result<ExitCode> {
     let item = find(tree, &args.reference, here)?;
     let dates = History::read(&tree.root);
-    let shown = shown(tree, item, Some(&dates));
+    let shown = shown(tree, item, Some(&dates), &Clones::load());
     if args.json {
         println!("{}", serde_json::to_string_pretty(&shown)?);
     } else {
@@ -261,6 +318,10 @@ fn print_text(shown: &Shown) {
     if !relations.unresolved.is_empty() {
         println!("unresolved: {}", relations.unresolved.join(", "));
     }
+    for (index, pointer) in shown.pointers.iter().enumerate() {
+        let label = if index == 0 { "pointers:" } else { "" };
+        println!("{label:<11} {}", describe_pointer(pointer));
+    }
     println!("\n{}", shown.body.trim_end());
 }
 
@@ -299,14 +360,17 @@ mod tests {
     fn a_split_story_shows_the_sum_of_its_tasks_in_json_and_in_words() {
         let tree = sample();
         let story = find(&tree, "p#S1", None).unwrap();
-        let json = serde_json::to_value(shown(&tree, story, None)).unwrap();
+        let json = serde_json::to_value(shown(&tree, story, None, &Clones::default())).unwrap();
         assert_eq!(json["estimate"]["basis"], "tasks");
         assert_eq!(json["estimate"]["hours"], 12.0);
         assert_eq!(
             json["relations"]["children"][0]["estimate"]["basis"],
             "default"
         );
-        let estimate = shown(&tree, story, None).row.estimate.unwrap();
+        let estimate = shown(&tree, story, None, &Clones::default())
+            .row
+            .estimate
+            .unwrap();
         assert_eq!(
             describe(&estimate),
             "12 h, sum of 1 part, 1 guessed · 3 h of testing by owner"
@@ -347,7 +411,12 @@ mod tests {
             "---\nariane: 3\nnode: p\nid: Q1\ntitle: Q\nstatus: open\nasked_to: [slashome]\nparent: E1\n---\n",
         );
         let tree = Tree::load(repo.root()).unwrap();
-        let epic = shown(&tree, find(&tree, "p#E1", None).unwrap(), None);
+        let epic = shown(
+            &tree,
+            find(&tree, "p#E1", None).unwrap(),
+            None,
+            &Clones::default(),
+        );
         assert_eq!(epic.row.kind, crate::item::Kind::Epic);
         assert_eq!(epic.relations.children.len(), 4);
         assert_eq!(
@@ -358,7 +427,12 @@ mod tests {
                 dropped: 1
             })
         );
-        let story = shown(&tree, find(&tree, "p#S2", None).unwrap(), None);
+        let story = shown(
+            &tree,
+            find(&tree, "p#S2", None).unwrap(),
+            None,
+            &Clones::default(),
+        );
         assert_eq!(story.progress, None);
     }
 
@@ -366,7 +440,7 @@ mod tests {
     fn the_json_carries_the_row_the_whole_header_the_body_and_the_relations() {
         let tree = sample();
         let story = find(&tree, "p#S1", None).unwrap();
-        let json = serde_json::to_value(shown(&tree, story, None)).unwrap();
+        let json = serde_json::to_value(shown(&tree, story, None, &Clones::default())).unwrap();
         assert_eq!(json["reference"], "p#S1");
         assert_eq!(json["kind"], "story");
         assert_eq!(json["header"]["mod"], "Kept");
