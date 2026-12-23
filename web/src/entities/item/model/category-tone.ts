@@ -21,7 +21,7 @@ const fills: Record<Category, string> = {
   waiting: 'bg-violet-500',
   blocked: 'bg-red-500',
   done: 'bg-green-500',
-  dropped: 'bg-muted-foreground/40',
+  dropped: 'bg-dropped',
 }
 
 export function categoryFill(category: Category): string {

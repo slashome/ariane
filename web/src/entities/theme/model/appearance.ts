@@ -1,8 +1,12 @@
 import { useSyncExternalStore } from 'react'
 
-export type Appearance = 'system' | 'light' | 'dark'
+export type Appearance = 'system' | 'light' | 'dark' | 'crt'
 
-export const appearances: Appearance[] = ['system', 'light', 'dark']
+export type ResolvedAppearance = Exclude<Appearance, 'system'>
+
+export const appearances: Appearance[] = ['system', 'light', 'dark', 'crt']
+
+export const crtPhosphor = '#fdb85b'
 
 const storageKey = 'ariane.appearance'
 const listeners = new Set<() => void>()
@@ -36,6 +40,6 @@ export function useAppearance(): Appearance {
   return useSyncExternalStore(subscribe, () => current, () => 'system' as const)
 }
 
-export function resolveAppearance(appearance: Appearance, systemDark: boolean): 'light' | 'dark' {
+export function resolveAppearance(appearance: Appearance, systemDark: boolean): ResolvedAppearance {
   return appearance === 'system' ? (systemDark ? 'dark' : 'light') : appearance
 }

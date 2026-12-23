@@ -1,5 +1,5 @@
 import { faviconHref, faviconSvg } from '../lib/favicon'
-import { applyTheme } from '../lib/apply-theme'
+import { applyFavicon, applyTheme } from '../lib/apply-theme'
 import { wcagContrastRatio, isColor, readableOnLightBackground } from './color'
 
 describe('theme colors', () => {
@@ -18,14 +18,20 @@ describe('theme colors', () => {
 })
 
 describe('applyTheme', () => {
-  it('sets the theme variables and a favicon drawn in the primary', () => {
+  it('sets the theme variables', () => {
     applyTheme({ primary: '#aa0000', secondary: '#00aa00' })
     expect(document.documentElement.style.getPropertyValue('--theme-primary')).toBe('#aa0000')
     expect(document.documentElement.style.getPropertyValue('--theme-secondary')).toBe('#00aa00')
+  })
+})
+
+describe('applyFavicon', () => {
+  it('draws a single favicon in the given color', () => {
+    applyFavicon('#aa0000')
     const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
     expect(icon?.getAttribute('href')).toBe(faviconHref('#aa0000'))
     expect(faviconSvg('#aa0000')).toContain('stroke="#aa0000"')
-    applyTheme({ primary: '#0000aa', secondary: '#00aa00' })
+    applyFavicon('#0000aa')
     expect(document.querySelectorAll('link[rel="icon"]')).toHaveLength(1)
   })
 })
