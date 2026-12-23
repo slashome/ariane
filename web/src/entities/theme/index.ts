@@ -4,4 +4,5 @@ export { wcagContrastRatio, defaultColor, isColor, readableOnLightBackground } f
 export { previewTheme, useThemePreview } from './model/preview'
 export { applyAppearance, systemDark } from './lib/apply-appearance'
 export { useAppearanceCommands } from './lib/use-appearance-commands'
-export { crtPhosphor, readAppearance, resolveAppearance, useAppearance, type Appearance } from './model/appearance'
+export { AppearancePicker } from './ui/appearance-picker'
+export { crtPhosphor, readAppearance, resolveAppearance, setAppearance, useAppearance, type Appearance } from './model/appearance'

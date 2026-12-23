@@ -1,28 +1,34 @@
 # Display settings
 
-Settings › Display changes the theme saved in `settings.toml`, versioned with the content so it looks the same on every machine. The two other pages of the Settings section, in the System zone of the sidebar, are [Calendar](calendar.md), your personal work calendar, and [Node](node-settings.md), what a node declares and inherits.
+Settings › Display chooses the appearance of this browser and the theme saved in `settings.toml`, versioned with the content so it looks the same on every machine. The two other pages of the Settings section, in the System zone of the sidebar, are [Calendar](calendar.md), your personal work calendar, and [Node](node-settings.md), what a node declares and inherits.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../images/settings-dark.webp">
-  <img alt="Settings › Display: primary and secondary colors, presets and a live preview" src="../images/settings-light.webp">
+  <img alt="Settings › Display: the appearance, the theme presets and a live preview" src="../images/settings-light.webp">
 </picture>
 
 ## What it shows
 
-- A **primary** color (buttons, links, focus rings, the logo and favicon) and a **secondary** one (the accent: the active menu entry, the halo behind icon buttons), each as a color field.
-- A row of **presets** to pick a ready-made pair at once.
+- **Appearance**, first: System, Light, Dark or CRT, the current one marked. It is kept in this browser, not in `settings.toml`.
+- **Theme**, below: the **presets**, the current one marked, and a last **Custom** option. Custom reveals a **primary** color (buttons, links, focus rings, the logo and favicon) and a **secondary** one (the accent: the active menu entry, the halo behind icon buttons); it is selected on its own when the saved colors match no preset.
 - A **preview** panel showing a button, a link, an icon button and a menu entry in the colors being edited.
 - A warning when the primary color is too light to stand out on a light background (contrast under 3:1).
+- Under CRT, the Theme section is greyed out: CRT draws in amber whatever the theme.
+
+<picture>
+  <img alt="Settings › Display in the CRT appearance: the theme greyed out, with its note" src="../images/settings-crt.webp">
+</picture>
 
 ## What you can do
 
-- Edit the primary or secondary color, or click a preset; the whole interface **previews** the change live, before it is saved.
-- **Save** it to `settings.toml`, or **Cancel** to drop the draft.
+- Click an appearance: it applies at once, without saving, exactly like the appearance commands of the command palette; both show the same choice.
+- Click a preset, or Custom and edit the colors; the whole interface **previews** the change live, before it is saved.
+- **Save** the theme to `settings.toml`, or **Cancel** to drop the draft.
 - Reset both colors to the **default** with one click.
 
 Dashboard pins — the nodes pinned to the dashboard and their order — live in the same `settings.toml`, but are edited from the [Dashboard](dashboard.md) page itself, not from here.
 
-**Appearance** — system, light, dark or CRT — is not part of `settings.toml`: it is a per-browser preference, kept in local storage and switched from the command palette, never committed or shared across machines. *System* follows the operating system between light and dark, never CRT. *CRT* is an amber monochrome screen: a near-black background, amber text with a soft glow, thin scanlines, a pixel font for headings ([ADR-0040](../adr/0040-add-a-crt-appearance-beside-light-and-dark.md)).
+**Appearance** — system, light, dark or CRT — is not part of `settings.toml`: it is a per-browser preference, kept in local storage and switched from this page or the command palette, never committed or shared across machines. *System* follows the operating system between light and dark, never CRT. *CRT* is an amber monochrome screen: a near-black background, amber text with a soft glow, thin scanlines, a pixel font for headings ([ADR-0040](../adr/0040-add-a-crt-appearance-beside-light-and-dark.md)).
 
 `settings.toml` (versioned with the content, this page and the dashboard pins) is distinct from `config.toml` (per machine, never versioned: where the content repository lives, the server's port and host, the proxy's port) — see [ADR-0013](../adr/0013-define-the-configuration-schema-in-code.md).
 

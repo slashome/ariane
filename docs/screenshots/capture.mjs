@@ -40,6 +40,7 @@ const pages = [
 const crtPages = [
   ['dashboard', '/'],
   ['kanban', '/tasks/kanban?node=hermes%2Fexpress'],
+  ['settings', '/settings/display'],
 ]
 
 function binary() {

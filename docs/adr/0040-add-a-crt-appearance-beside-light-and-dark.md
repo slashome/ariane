@@ -22,6 +22,8 @@ The owner wants a retro monitor look: an amber monochrome screen. It is a matter
 - Headings and the brand are set in **Press Start 2P** (`@fontsource/press-start-2p`, bundled like Merienda); body text uses the system monospace stack (`ui-monospace, SFMono-Regular, Menlo, monospace`), with no new font.
 - Every text pair stays at or above 4.5:1, including under a scanline row and in the darkest corner of the vignette: the overlays' opacities (16 % and 22 %) are part of the decision.
 
+> **Amended 2026-12-23: the appearance is also chosen on Settings › Display.** The page gets two sections. *Appearance* comes first: System, Light, Dark and CRT, applied at once and stored in local storage like the palette's commands, which share the same state, so both stay in step. *Theme* follows, saved in `settings.toml` as before: the presets are the main choice, the current one marked, and a last *Custom* option reveals the primary and secondary fields; it is selected on its own when the saved colors match no preset. Under CRT the Theme section is disabled, with a note that CRT draws in amber whatever the theme. The page says which section is saved where, since only the theme is versioned with the content.
+
 ## Consequences
 
 - One more entry in the command palette; nothing changes in `settings.toml`, the API or the CLI.

@@ -12,3 +12,7 @@ export const presets: { name: string; theme: Theme }[] = [
 export function sameTheme(left: Theme | undefined, right: Theme | undefined): boolean {
   return left?.primary.toLowerCase() === right?.primary.toLowerCase() && left?.secondary.toLowerCase() === right?.secondary.toLowerCase()
 }
+
+export function matchingPreset(theme: Theme): string | null {
+  return presets.find((preset) => sameTheme(preset.theme, theme))?.name ?? null
+}
