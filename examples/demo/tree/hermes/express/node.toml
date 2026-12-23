@@ -31,7 +31,15 @@ rights = ["parcels:track"]
 
 [roles.dispatcher]
 name = "Dispatcher"
-description = "Plans the rounds from the back office."
+description = """
+Plans the rounds from the back office, before the first courier leaves and again at noon.
+
+- Splits the parcels of the day between the couriers on duty.
+- Moves a parcel to another round when a courier is late or a road is closed.
+- Answers the senders who call about a parcel that has not arrived.
+
+Never delivers a parcel, but sees every round on the map.
+"""
 rights = ["parcels:track", "fleet:dispatch"]
 
 [personas."hermes:courier"]

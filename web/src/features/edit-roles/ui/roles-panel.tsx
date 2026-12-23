@@ -18,7 +18,7 @@ import { decidingOff, featureOrigin, isFeatureOn, useNodeChange, useNodes } from
 import { ApiError, type NodeSummary } from '@/shared/api'
 import { searchParamKeys } from '@/shared/config'
 import { cn, displayNode } from '@/shared/lib'
-import { Badge, Button, ConfirmDialog, DataTable, EmptyState, ErrorState, LoadingState, Markdown, type Column } from '@/shared/ui'
+import { Badge, Button, Clamped, ConfirmDialog, DataTable, EmptyState, ErrorState, LoadingState, Markdown, type Column } from '@/shared/ui'
 import { EntryDialog, type EditedEntry, type EntryOption } from './entry-dialog'
 
 type Editing = { kind: VocabularyKind; node: string; entry: EditedEntry | null }
@@ -66,7 +66,11 @@ function NameCell({ row }: { row: VocabularyRow }) {
   return (
     <div className="min-w-48">
       <span className="font-medium">{row.name}</span>
-      {row.description && <Markdown source={row.description} className="markdown-compact mt-0.5" />}
+      {row.description && (
+        <Clamped className="mt-0.5">
+          <Markdown source={row.description} className="markdown-compact" />
+        </Clamped>
+      )}
     </div>
   )
 }
