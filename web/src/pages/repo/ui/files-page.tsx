@@ -38,7 +38,7 @@ export function FilesPage() {
         title="Files"
         description={
           chosen?.branch
-            ? `The host repositories of ${displayNode(place.node)}, read-only, as their default branch was last fetched.`
+            ? `The host repositories of ${displayNode(place.node)}, read-only, on ${chosen.branch} as last fetched.`
             : `The host repositories of ${displayNode(place.node)}, read-only.`
         }
         actions={repositories.length > 1 ? <RepositoryPicker repositories={repositories} chosen={chosen} /> : undefined}
@@ -105,10 +105,15 @@ function Explorer({ repository }: { repository: HostRepository }) {
   return (
     <div className="grid min-h-0 gap-5 lg:grid-cols-[18rem_minmax(0,1fr)]">
       <nav aria-label="Files" className="min-h-0 overflow-auto rounded-lg border border-border bg-background p-2 lg:max-h-[calc(100vh-11rem)]">
-        <p className="flex items-center gap-1.5 px-2 pb-1.5 text-xs text-muted-foreground">
+        <p className="flex items-center gap-1.5 px-2 pb-1.5 text-xs text-muted-foreground" title="The branch read, as last fetched">
           <GitBranch className="size-3.5" aria-hidden />
           <span className="truncate font-mono">{repository.branch}</span>
         </p>
+        {repository.missing_branch && (
+          <p role="note" className="mx-2 mb-1.5 rounded-md bg-amber-500/15 px-2 py-1 text-xs text-amber-700 dark:text-amber-300">
+            <span className="font-mono">{repository.missing_branch}</span> is not fetched in this clone: its default branch is shown.
+          </p>
+        )}
         <TreeLevel repository={repository.repository} directory="" depth={0} expanded={expanded} toggle={toggle} />
       </nav>
       <section aria-label="File" className="min-w-0">
@@ -132,8 +137,8 @@ function TreeLevel({
   expanded: Set<string>
   toggle: (directory: string) => void
 }) {
-  const { data, isPending, error } = useListing(repository, directory)
-  const { path, to } = useFilesPlace()
+  const { node, path, to } = useFilesPlace()
+  const { data, isPending, error } = useListing(node, repository, directory)
   const indent = { paddingLeft: `${0.5 + depth * 0.9}rem` }
   if (isPending) {
     return <p className="px-2 py-1 text-xs text-muted-foreground" style={indent}>Loading…</p>
@@ -196,10 +201,10 @@ function Breadcrumb({ repository }: { repository: string }) {
 }
 
 function EntryView({ repository }: { repository: string }) {
-  const { path } = useFilesPlace()
-  const listing = useListing(repository, path)
+  const { node, path } = useFilesPlace()
+  const listing = useListing(node, repository, path)
   const notDirectory = listing.error instanceof ApiError && listing.error.status === 404 && path !== ''
-  const file = useFile(repository, path, notDirectory)
+  const file = useFile(node, repository, path, notDirectory)
   if (listing.isPending) {
     return <LoadingState rows={6} />
   }
@@ -304,7 +309,8 @@ function DirectoryView({ repository, entries }: { repository: string; entries: F
 }
 
 function Readme({ repository, path }: { repository: string; path: string }) {
-  const { data } = useFile(repository, path)
+  const { node } = useFilesPlace()
+  const { data } = useFile(node, repository, path)
   if (data?.content.kind !== 'text') {
     return null
   }

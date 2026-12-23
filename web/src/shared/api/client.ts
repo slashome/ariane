@@ -107,10 +107,10 @@ export const fetchSearch = (q: string, archived: boolean) =>
 export const fetchDoctor = () => request<Finding[]>('GET', '/api/doctor')
 export const fetchRepositories = (node: string) =>
   request<NodeRepositories>('GET', `/api/files/repositories?${new URLSearchParams({ node }).toString()}`)
-export const fetchListing = (repository: string, path: string) =>
-  request<DirectoryListing>('GET', `/api/files/list?${new URLSearchParams({ repository, path }).toString()}`)
-export const fetchFile = (repository: string, path: string) =>
-  request<FileRead>('GET', `/api/files/read?${new URLSearchParams({ repository, path }).toString()}`)
+export const fetchListing = (node: string, repository: string, path: string) =>
+  request<DirectoryListing>('GET', `/api/files/list?${new URLSearchParams({ node, repository, path }).toString()}`)
+export const fetchFile = (node: string, repository: string, path: string) =>
+  request<FileRead>('GET', `/api/files/read?${new URLSearchParams({ node, repository, path }).toString()}`)
 export const fetchQuestions = () => request<Question[]>('GET', '/api/questions')
 export const answerQuestion = (answer: QuestionAnswerRequest) =>
   request<QuestionAnswerResult>('POST', '/api/questions/answer', answer)

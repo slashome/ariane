@@ -112,6 +112,15 @@ Same-day delivery for gods and mortals: tracking, couriers, proof of delivery. H
 
 **Repositories.** A top-level `repositories` key MAY name the node's host repositories, a list of `<owner>/<repo>` as their git remote names them, such as `repositories = ["hermes/express"]`. A node without the key uses the list of its nearest ancestor that has one, as a whole. It is where the pointers of the node's items are looked up (§5, [ADR-0041](docs/adr/0041-point-to-host-repository-files-from-item-bodies.md)).
 
+**Read branches.** A top-level `[read_branches]` table MAY name, per repository, the branch read in it, keyed by `<owner>/<repo>`; a repository it does not name is read on its default branch (§5.4). A node without the table uses the table of its nearest ancestor that has one, as a whole.
+
+```toml
+repositories = ["hermes/express"]
+
+[read_branches]
+"hermes/express" = "develop"
+```
+
 **Features.** A `[features]` table says which kinds of items the node uses ([ADR-0035](docs/adr/0035-switch-features-on-per-node.md)). Every key is optional and inherited on its own (below):
 
 - `epics`, `stories`, `questions`, `reflexions` and `ressources` are booleans, `true` when no node above declares them. Tasks are always used and have no key.
@@ -383,6 +392,9 @@ A node that inherits its list cannot change it: the change is refused, naming th
 | An `[estimates]` table still keyed by a size of version `2` (`XS` to `XL`), or whose `default` names one | error (`legacy_estimates`) — remedy: `ariane migrate`; the table is read meanwhile, each old key as its new size |
 | A `[proxy]` table or `[[proxy]]` entry whose `host` is not a host name, whose `port` is 0, or whose `host` another entry declares | error |
 | A `repositories` entry of a `node.toml` that is not `<owner>/<repo>`, or that the list names twice | error (`invalid_repository`) |
+| A `[read_branches]` key that is not `<owner>/<repo>`, or a value that is not a branch name | error (`invalid_read_branch`) |
+| A `[read_branches]` key that is not among the node's repositories, its own or inherited | warning (`invalid_read_branch`) — it is never read |
+| A `[read_branches]` branch whose `origin/<branch>` the clone here does not have | warning (`missing_read_branch`) — the default branch is read instead; a human fetches the clone, fixes the branch or removes the entry |
 | A pointer of an item's body (§5.3) found in none of its node's repositories, every one of them cloned on this machine | warning (`broken_pointer`) — a human fixes the path, merges the branch that adds it, fetches the clone, or links the document otherwise |
 | A pointer found in several of its node's repositories | warning (`ambiguous_pointer`) — a human moves the item into the node of the repository it means, points to a path only one of them has, or links the document otherwise |
 | An `INDEX.md` anywhere in the tree | warning — remedy: move the node's description into the `description` of its `node.toml`, its judgment into the item it concerns, its rules into a ressource of the node, then delete the file |
@@ -727,7 +739,7 @@ A shortcut reference counts only when its label is such a target and the body de
 
 ### 5.4 Resolution
 
-A pointer is looked up in each repository of its node, on the clone's default branch as last fetched: the branch `origin/HEAD` names, else `origin/main`, `origin/master`, else the clone's `HEAD`. The working tree is never read, so an uncommitted file is not found. Ariane never fetches. The pointer is:
+A pointer is looked up in each repository of its node, on the branch read, as last fetched: `origin/<branch>` when the node's `[read_branches]` names one for the repository and the clone has it; otherwise the clone's default branch, the branch `origin/HEAD` names, else `origin/main`, `origin/master`, else the clone's `HEAD`. A configured branch the clone lacks is reported along with the branch read instead. The working tree is never read, so an uncommitted file is not found. Ariane never fetches. The pointer is:
 
 - **found** when exactly one repository has the path, a file, a directory, a symbolic link or a submodule;
 - **ambiguous** when several have it;
@@ -735,11 +747,11 @@ A pointer is looked up in each repository of its node, on the clone's default br
 - **unknown** when none of the clones has it and some repository has no clone here;
 - **not checked** when the node declares no repository.
 
-`ariane show` prints each pointer with where it leads; `ariane show --json` gives them in `pointers`, each with its `target`, its `path`, whether it is a `shortcut`, and its `resolution`: a `state` among `found`, `ambiguous`, `missing`, `unknown` and `no_repository`, with the `repository`, `branch` and `kind` of a found one and the `repositories` of the others.
+`ariane show` prints each pointer with where it leads; `ariane show --json` gives them in `pointers`, each with its `target`, its `path`, whether it is a `shortcut`, and its `resolution`: a `state` among `found`, `ambiguous`, `missing`, `unknown` and `no_repository`, with the `repository`, `branch` and `kind` of a found one (and its `missing_branch` when the configured branch was not there), the `repositories` and the `branches` read of a missing one, and the `repositories` of the others.
 
 ### 5.5 Reading a repository
 
 The interface's Files page shows, read-only, the repositories of the node in scope: their tree, then the directory or file chosen — its entries and its readme for a directory, a Markdown file rendered, any other text as is in a monospace font, and a message for a binary file, a file larger than 1 MiB, a symbolic link (with its target, never followed) or a submodule. A pointer of an item's body opens the page on its path.
 
-Only a repository that a `node.toml` declares and that has a clone here is read, through git, on the default branch of §5.4. A path is refused when it is absolute or holds an empty, `.` or `..` segment, a `\`, a NUL or a line break; nothing outside the repository's history can be reached.
+Only a repository that a `node.toml` declares and that has a clone here is read, through git, on the branch of §5.4 for the node in scope; the page shows that branch, and says when the configured one is not fetched. A path is refused when it is absolute or holds an empty, `.` or `..` segment, a `\`, a NUL or a line break; nothing outside the repository's history can be reached.
 

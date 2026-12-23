@@ -26,9 +26,11 @@ export function isTrouble(resolution: PointerResolution): boolean {
 export function describeResolution(resolution: PointerResolution): string {
   switch (resolution.state) {
     case 'found':
-      return `${resolution.repository}, ${resolution.branch}`
+      return resolution.missing_branch
+        ? `${resolution.repository}, ${resolution.branch} (${resolution.missing_branch} not fetched)`
+        : `${resolution.repository}, ${resolution.branch}`
     case 'missing':
-      return `Missing from ${resolution.repositories.join(', ')}`
+      return `Missing from ${resolution.repositories.map((repository, index) => `${repository} (${resolution.branches[index] ?? '?'})`).join(', ')}`
     case 'ambiguous':
       return `In several repositories: ${resolution.repositories.join(', ')}`
     case 'unknown':

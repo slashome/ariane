@@ -72,6 +72,47 @@ pub fn repositories_of<'a>(tree: &'a Tree, node: &NodePath) -> Option<(&'a [Stri
         })
 }
 
+/// The branch to read in each repository of `node`, by `<owner>/<repo>`: its
+/// own `[read_branches]`, or that of its nearest ancestor that declares one.
+pub fn read_branches_of<'a>(
+    tree: &'a Tree,
+    node: &NodePath,
+) -> Option<(&'a BTreeMap<String, String>, NodePath)> {
+    node.ancestors_from_root()
+        .into_iter()
+        .rev()
+        .find_map(|ancestor| {
+            let declared = tree.configs.files.get(&ancestor)?.read_branches.as_ref()?;
+            Some((declared, ancestor))
+        })
+}
+
+/// The branch `node` reads in `repository`, when one is configured.
+pub fn read_branch<'a>(tree: &'a Tree, node: &NodePath, repository: &str) -> Option<&'a str> {
+    read_branches_of(tree, node)?
+        .0
+        .get(repository)
+        .map(String::as_str)
+}
+
+/// Whether `name` can name a git branch: not empty, no whitespace, no `..`,
+/// `@{`, `//`, nor any of `~^:?*[\`, not starting with `-` or `/`, not
+/// ending with `/`, `.` or `.lock`.
+pub fn is_branch_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with(['-', '/'])
+        && !name.ends_with(['/', '.'])
+        && !name.ends_with(".lock")
+        && !name.contains("..")
+        && !name.contains("@{")
+        && !name.contains("//")
+        && !name.chars().any(|character| {
+            character.is_whitespace()
+                || character.is_control()
+                || matches!(character, '~' | '^' | ':' | '?' | '*' | '[' | '\\')
+        })
+}
+
 /// Every repository some `node.toml` of the tree declares.
 pub fn declared(tree: &Tree) -> Vec<&str> {
     let mut all: Vec<&str> = tree
@@ -126,8 +167,13 @@ pub struct Checkout {
     pub repository: String,
     /// The root of the clone.
     pub root: PathBuf,
-    /// The branch read: `origin/HEAD` as last fetched, such as `origin/main`.
+    /// The branch read, as last fetched: `origin/<branch>` when the node
+    /// configures one that the clone has, else the default branch, such as
+    /// `origin/main`.
     pub branch: String,
+    /// The branch the node configures when the clone does not have it, and
+    /// the default branch is read instead.
+    pub missing_branch: Option<String>,
 }
 
 /// What a path of a repository is.
@@ -199,14 +245,23 @@ pub fn checked(path: &str) -> Result<String> {
 
 impl Checkout {
     /// The clone of `repository` configured in `clones`, when its path is a
-    /// git repository with a default branch to read.
-    pub fn of(repository: &str, clones: &Clones) -> Option<Checkout> {
+    /// git repository with a branch to read: `origin/<wanted>` when it is
+    /// given and the clone has it, else the default branch.
+    pub fn of(repository: &str, clones: &Clones, wanted: Option<&str>) -> Option<Checkout> {
         let root = clones.path(repository)?;
-        let branch = default_branch(root)?;
+        let configured = wanted.and_then(|branch| {
+            let remote = format!("origin/{branch}");
+            has_commit(root, &format!("refs/remotes/{remote}")).then_some(remote)
+        });
+        let (branch, missing_branch) = match configured {
+            Some(branch) => (branch, None),
+            None => (default_branch(root)?, wanted.map(str::to_owned)),
+        };
         Some(Checkout {
             repository: repository.to_owned(),
             root: root.to_path_buf(),
             branch,
+            missing_branch,
         })
     }
 
@@ -365,6 +420,19 @@ fn entry(record: &[u8], directory: &str) -> Option<Entry> {
     })
 }
 
+/// Whether `reference` names a commit in the clone at `root`.
+fn has_commit(root: &Path, reference: &str) -> bool {
+    git_command(root)
+        .args([
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            &format!("{reference}^{{commit}}"),
+        ])
+        .output()
+        .is_ok_and(|output| output.status.success())
+}
+
 /// The default branch of the clone at `root`, as last fetched: the target of
 /// `origin/HEAD`, else `origin/main` or `origin/master`, else the local `HEAD`.
 fn default_branch(root: &Path) -> Option<String> {
@@ -406,13 +474,22 @@ pub enum Resolution {
     /// In exactly one repository.
     Found {
         repository: String,
+        /// The branch read.
         branch: String,
         kind: Kind,
+        /// The branch the node configures, absent from the clone, when the
+        /// default branch was read instead.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        missing_branch: Option<String>,
     },
     /// In several repositories: the pointer must say which.
     Ambiguous { repositories: Vec<String> },
-    /// In none, every repository of the node being cloned here.
-    Missing { repositories: Vec<String> },
+    /// In none, every repository of the node being cloned here; `branches`
+    /// gives the branch read in each.
+    Missing {
+        repositories: Vec<String>,
+        branches: Vec<String>,
+    },
     /// In none of the clones found here, while some repository of the node has
     /// no clone on this machine: nothing can be said.
     Unknown { without_clone: Vec<String> },
@@ -420,8 +497,14 @@ pub enum Resolution {
     NoRepository,
 }
 
-/// Looks `path` up in each of `repositories`, through `clones`.
-pub fn resolve(repositories: &[String], clones: &Clones, path: &str) -> Resolution {
+/// Looks `path` up in each of `repositories`, through `clones`, on the branch
+/// `read_branches` gives for it or else on its default branch.
+pub fn resolve(
+    repositories: &[String],
+    read_branches: &BTreeMap<String, String>,
+    clones: &Clones,
+    path: &str,
+) -> Resolution {
     if repositories.is_empty() {
         return Resolution::NoRepository;
     }
@@ -429,19 +512,27 @@ pub fn resolve(repositories: &[String], clones: &Clones, path: &str) -> Resoluti
     let mut missing = Vec::new();
     let mut without_clone = Vec::new();
     for repository in repositories {
-        let Some(checkout) = Checkout::of(repository, clones) else {
+        let wanted = read_branches.get(repository).map(String::as_str);
+        let Some(checkout) = Checkout::of(repository, clones, wanted) else {
             without_clone.push(repository.clone());
             continue;
         };
         match checkout.kind_of(path) {
             Ok(Some(kind)) => found.push((checkout, kind)),
-            Ok(None) => missing.push(repository.clone()),
+            Ok(None) => missing.push(checkout),
             Err(_) => without_clone.push(repository.clone()),
         }
     }
     match found.len() {
         0 if without_clone.is_empty() => Resolution::Missing {
-            repositories: missing,
+            branches: missing
+                .iter()
+                .map(|checkout| checkout.branch.clone())
+                .collect(),
+            repositories: missing
+                .into_iter()
+                .map(|checkout| checkout.repository)
+                .collect(),
         },
         0 => Resolution::Unknown { without_clone },
         1 => {
@@ -450,6 +541,7 @@ pub fn resolve(repositories: &[String], clones: &Clones, path: &str) -> Resoluti
                 repository: checkout.repository,
                 branch: checkout.branch,
                 kind,
+                missing_branch: checkout.missing_branch,
             }
         }
         _ => Resolution::Ambiguous {
@@ -476,10 +568,12 @@ pub fn pointers_of(tree: &Tree, item: &crate::tree::Item, clones: &Clones) -> Ve
         return Vec::new();
     }
     let repositories = repositories_of(tree, &item.node).map_or(&[][..], |(declared, _)| declared);
+    let none = BTreeMap::new();
+    let read_branches = read_branches_of(tree, &item.node).map_or(&none, |(declared, _)| declared);
     pointers
         .into_iter()
         .map(|pointer| Resolved {
-            resolution: resolve(repositories, clones, &pointer.path),
+            resolution: resolve(repositories, read_branches, clones, &pointer.path),
             pointer,
         })
         .collect()
@@ -661,8 +755,12 @@ mod tests {
             ("README.md", b"Express\n"),
         ]);
         write(dir.path(), "docs/draft.md", b"uncommitted");
-        let checkout =
-            Checkout::of("hermes/express", &clones(&[("hermes/express", dir.path())])).unwrap();
+        let checkout = Checkout::of(
+            "hermes/express",
+            &clones(&[("hermes/express", dir.path())]),
+            None,
+        )
+        .unwrap();
         assert_eq!(checkout.branch, "origin/main");
         assert_eq!(checkout.kind_of("docs").unwrap(), Some(Kind::Directory));
         assert_eq!(
@@ -692,8 +790,12 @@ mod tests {
     #[test]
     fn a_symbolic_link_is_shown_never_followed() {
         let dir = clone_of(&[("README.md", b"x")]);
-        let checkout =
-            Checkout::of("hermes/express", &clones(&[("hermes/express", dir.path())])).unwrap();
+        let checkout = Checkout::of(
+            "hermes/express",
+            &clones(&[("hermes/express", dir.path())]),
+            None,
+        )
+        .unwrap();
         assert_eq!(checkout.kind_of("escape").unwrap(), Some(Kind::Link));
         assert_eq!(
             checkout.read("escape").unwrap(),
@@ -709,8 +811,12 @@ mod tests {
     fn binary_and_large_files_are_not_returned_as_text() {
         let large = vec![b'a'; usize::try_from(MAX_FILE_SIZE).unwrap() + 1];
         let dir = clone_of(&[("logo.png", b"\x89PNG\0\x01"), ("big.txt", &large)]);
-        let checkout =
-            Checkout::of("hermes/express", &clones(&[("hermes/express", dir.path())])).unwrap();
+        let checkout = Checkout::of(
+            "hermes/express",
+            &clones(&[("hermes/express", dir.path())]),
+            None,
+        )
+        .unwrap();
         assert_eq!(
             checkout.read("logo.png").unwrap(),
             Some(Content::Binary { size: 6 })
@@ -724,6 +830,80 @@ mod tests {
     }
 
     #[test]
+    fn a_configured_branch_is_read_and_its_absence_falls_back_on_the_default_one() {
+        let dir = clone_of(&[("README.md", b"x")]);
+        git(dir.path(), &["checkout", "--quiet", "-b", "develop"]);
+        write(dir.path(), "docs/market/README.md", b"# Market\n");
+        git(dir.path(), &["add", "--all"]);
+        git(
+            dir.path(),
+            &[
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "--quiet",
+                "-m",
+                "study",
+            ],
+        );
+        git(
+            dir.path(),
+            &["update-ref", "refs/remotes/origin/develop", "HEAD"],
+        );
+        let known = clones(&[("hermes/express", dir.path())]);
+        let express = ["hermes/express".to_owned()];
+        let develop: BTreeMap<String, String> =
+            [("hermes/express".to_owned(), "develop".to_owned())]
+                .into_iter()
+                .collect();
+        assert_eq!(
+            resolve(&express, &develop, &known, "docs/market"),
+            Resolution::Found {
+                repository: "hermes/express".to_owned(),
+                branch: "origin/develop".to_owned(),
+                kind: Kind::Directory,
+                missing_branch: None,
+            }
+        );
+        assert_eq!(
+            resolve(&express, &BTreeMap::new(), &known, "docs/market"),
+            Resolution::Missing {
+                repositories: express.to_vec(),
+                branches: vec!["origin/main".to_owned()],
+            }
+        );
+        let release: BTreeMap<String, String> =
+            [("hermes/express".to_owned(), "release".to_owned())]
+                .into_iter()
+                .collect();
+        assert_eq!(
+            resolve(&express, &release, &known, "README.md"),
+            Resolution::Found {
+                repository: "hermes/express".to_owned(),
+                branch: "origin/main".to_owned(),
+                kind: Kind::File,
+                missing_branch: Some("release".to_owned()),
+            }
+        );
+        let checkout = Checkout::of("hermes/express", &known, Some("release")).unwrap();
+        assert_eq!(checkout.branch, "origin/main");
+        assert_eq!(checkout.missing_branch.as_deref(), Some("release"));
+    }
+
+    #[test]
+    fn branch_names_follow_git() {
+        for valid in ["develop", "release/1.0", "feat/x-y_z"] {
+            assert!(is_branch_name(valid), "{valid}");
+        }
+        for wrong in [
+            "", "-x", "/x", "x/", "a..b", "a b", "x.lock", "a:b", "a~1", "a^", "a@{1}", "a//b",
+            "x.",
+        ] {
+            assert!(!is_branch_name(wrong), "{wrong}");
+        }
+    }
+
+    #[test]
     fn a_pointer_is_found_missing_ambiguous_or_unknown() {
         let express = clone_of(&[("docs/routes.md", b"x"), ("docs/shared.md", b"x")]);
         let site = clone_of(&[("docs/shared.md", b"x")]);
@@ -733,33 +913,38 @@ mod tests {
         ]);
         let both = ["hermes/express".to_owned(), "hermes/site".to_owned()];
         assert_eq!(
-            resolve(&both, &known, "docs/routes.md"),
+            resolve(&both, &BTreeMap::new(), &known, "docs/routes.md"),
             Resolution::Found {
                 repository: "hermes/express".to_owned(),
                 branch: "origin/main".to_owned(),
-                kind: Kind::File
+                kind: Kind::File,
+                missing_branch: None,
             }
         );
         assert_eq!(
-            resolve(&both, &known, "docs/shared.md"),
+            resolve(&both, &BTreeMap::new(), &known, "docs/shared.md"),
             Resolution::Ambiguous {
                 repositories: both.to_vec()
             }
         );
         assert_eq!(
-            resolve(&both, &known, "docs/gone.md"),
+            resolve(&both, &BTreeMap::new(), &known, "docs/gone.md"),
             Resolution::Missing {
-                repositories: both.to_vec()
+                repositories: both.to_vec(),
+                branches: vec!["origin/main".to_owned(), "origin/main".to_owned()],
             }
         );
         let partial = clones(&[("hermes/express", express.path())]);
         assert_eq!(
-            resolve(&both, &partial, "docs/gone.md"),
+            resolve(&both, &BTreeMap::new(), &partial, "docs/gone.md"),
             Resolution::Unknown {
                 without_clone: vec!["hermes/site".to_owned()]
             }
         );
-        assert_eq!(resolve(&[], &known, "docs/x"), Resolution::NoRepository);
+        assert_eq!(
+            resolve(&[], &BTreeMap::new(), &known, "docs/x"),
+            Resolution::NoRepository
+        );
     }
 
     #[test]

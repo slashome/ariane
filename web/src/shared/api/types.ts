@@ -149,9 +149,9 @@ export interface ItemDetail extends Item {
 export type FileKind = 'file' | 'directory' | 'link' | 'submodule'
 
 export type PointerResolution =
-  | { state: 'found'; repository: string; branch: string; kind: FileKind }
+  | { state: 'found'; repository: string; branch: string; kind: FileKind; missing_branch?: string }
   | { state: 'ambiguous'; repositories: string[] }
-  | { state: 'missing'; repositories: string[] }
+  | { state: 'missing'; repositories: string[]; branches: string[] }
   | { state: 'unknown'; without_clone: string[] }
   | { state: 'no_repository' }
 
@@ -166,6 +166,7 @@ export interface HostRepository {
   repository: string
   cloned: boolean
   branch: string | null
+  missing_branch?: string | null
 }
 
 export interface NodeRepositories {
@@ -184,6 +185,7 @@ export interface FileEntry {
 export interface DirectoryListing {
   repository: string
   branch: string
+  missing_branch?: string | null
   path: string
   entries: FileEntry[]
 }
@@ -198,6 +200,7 @@ export type FileContent =
 export interface FileRead {
   repository: string
   branch: string
+  missing_branch?: string | null
   path: string
   content: FileContent
 }

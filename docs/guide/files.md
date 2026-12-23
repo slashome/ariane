@@ -10,7 +10,7 @@ The Files page shows, read-only, the host repositories of the node in scope: the
 ## What it shows
 
 - The repositories the node names in the `repositories` of its `node.toml`, or its nearest parent's; with several, a pill per repository picks one.
-- The branch read, `origin/main` for instance: the default branch of the clone as last fetched. Ariane never fetches, and never reads the working tree, so an uncommitted or unmerged file is not there.
+- The branch read, `origin/main` for instance: the default branch of the clone as last fetched, or the branch the node names for the repository under `[read_branches]` of its `node.toml` (`"hermes/express" = "develop"`). When the clone has not fetched that branch, a note says so and the default branch is shown. Ariane never fetches, and never reads the working tree, so an uncommitted file, or one only on another branch, is not there.
 - The tree of the repository on the left; directories unfold as you open them.
 - On the right, what you chose: a directory's entries with their size, and its readme rendered below them; a Markdown file rendered like an item's body, its relative links leading to the files they name; any other text file as is, in a monospace font.
 - A message instead of the content for a binary file, a file over 1 MB, a symbolic link (with its target, never followed) or a submodule.

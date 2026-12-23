@@ -57,6 +57,7 @@ pub(crate) fn diagnose_with(
     clones: &crate::host::Clones,
 ) -> Vec<Finding> {
     let mut findings = check::findings(tree, scope);
+    check::unfetched_branches(tree, scope, clones, &mut findings);
     check::pointers(tree, scope, clones, &mut findings);
     if strict {
         for finding in &mut findings {
@@ -214,6 +215,54 @@ category = "done"
         assert_eq!(messages.len(), 2, "{messages:?}");
         assert!(messages[0].contains("`express`"));
         assert!(messages[1].contains("twice"));
+    }
+
+    #[test]
+    fn read_branches_are_checked_and_an_unfetched_one_is_reported() {
+        let express = crate::host::fixture::clone_of(&[("README.md", b"x")]);
+        let repo = Repo::new();
+        repo.write(
+            "hermes/node.toml",
+            "repositories = [\"hermes/express\"]\n\n[read_branches]\n\"hermes/express\" = \"develop\"\n\"hermes/site\" = \"main\"\nexpress = \"main\"\n",
+        )
+        .write(
+            "minos/node.toml",
+            "repositories = [\"minos/labyrinth\"]\n\n[read_branches]\n\"minos/labyrinth\" = \"a..b\"\n",
+        );
+        let tree = Tree::load(repo.root()).unwrap();
+        let clones = crate::host::Clones(
+            [("hermes/express".to_owned(), express.path().to_path_buf())]
+                .into_iter()
+                .collect(),
+        );
+        let reported: Vec<(Check, Severity, String)> = diagnose_with(&tree, None, false, &clones)
+            .into_iter()
+            .filter(|finding| {
+                matches!(
+                    finding.check,
+                    Check::InvalidReadBranch | Check::MissingReadBranch
+                )
+            })
+            .map(|finding| (finding.check, finding.severity, finding.message))
+            .collect();
+        assert_eq!(reported.len(), 4, "{reported:?}");
+        assert!(reported.iter().any(|(check, severity, message)| *check
+            == Check::InvalidReadBranch
+            && *severity == Severity::Error
+            && message.contains("`express`")));
+        assert!(reported.iter().any(|(check, severity, message)| *check
+            == Check::InvalidReadBranch
+            && *severity == Severity::Error
+            && message.contains("`a..b`")));
+        assert!(reported.iter().any(|(check, severity, message)| *check
+            == Check::InvalidReadBranch
+            && *severity == Severity::Warning
+            && message.contains("`hermes/site`")));
+        assert!(reported.iter().any(|(check, severity, message)| *check
+            == Check::MissingReadBranch
+            && *severity == Severity::Warning
+            && message.contains("origin/develop")
+            && message.contains("origin/main is read instead")));
     }
 
     #[test]

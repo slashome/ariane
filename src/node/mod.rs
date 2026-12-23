@@ -2,8 +2,9 @@
 //!
 //! A node may carry a `node.toml` at the root of its directory: a top-level
 //! `description` of the node in Markdown, never inherited, a top-level
-//! `repositories` list naming its host repositories as `<owner>/<repo>`, the
-//! nearest declaration replacing the inherited one as a whole (ADR-0041), and
+//! `repositories` list naming its host repositories as `<owner>/<repo>`, a
+//! top-level `[read_branches]` table naming the branch read in some of them,
+//! each of the two replacing the inherited one as a whole (ADR-0041), and
 //! twelve tables:
 //!
 //! - `[features]` switches the kinds of items the node uses, and the roles
@@ -480,6 +481,11 @@ pub struct NodeFile {
     /// pointers of its items are looked up (ADR-0041). A node without them
     /// uses its nearest ancestor's.
     pub repositories: Option<Vec<String>>,
+    /// The branch read in each repository that names one, by `<owner>/<repo>`,
+    /// as `origin/<branch>`; the others are read on their default branch
+    /// (ADR-0041, amended). A node without the table uses its nearest
+    /// ancestor's.
+    pub read_branches: Option<BTreeMap<String, String>>,
     /// The features this file switches on or off, each key optional (ADR-0035).
     #[serde(default)]
     pub features: features::Declaration,

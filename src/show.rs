@@ -104,7 +104,8 @@ pub fn shown<'a>(
 }
 
 /// One pointer in words: its target, then where it leads, such as
-/// `docs/routes.md → hermes/express (origin/main), file`.
+/// `docs/routes.md → hermes/express (origin/main), file`; a configured branch
+/// the clone lacks is named next to the branch read instead.
 fn describe_pointer(resolved: &Resolved) -> String {
     let target = &resolved.pointer.target;
     let lead = match &resolved.resolution {
@@ -112,15 +113,28 @@ fn describe_pointer(resolved: &Resolved) -> String {
             repository,
             branch,
             kind,
+            missing_branch,
         } => {
             let kind = serde_json::to_value(kind)
                 .ok()
                 .and_then(|value| value.as_str().map(str::to_owned))
                 .unwrap_or_default();
-            format!("{repository} ({branch}), {kind}")
+            let fallback = missing_branch
+                .as_ref()
+                .map(|wanted| format!(", read instead of {wanted}, which the clone does not have"))
+                .unwrap_or_default();
+            format!("{repository} ({branch}{fallback}), {kind}")
         }
-        Resolution::Missing { repositories } => {
-            format!("missing from {}", repositories.join(", "))
+        Resolution::Missing {
+            repositories,
+            branches,
+        } => {
+            let read: Vec<String> = repositories
+                .iter()
+                .zip(branches)
+                .map(|(repository, branch)| format!("{repository} ({branch})"))
+                .collect();
+            format!("missing from {}", read.join(", "))
         }
         Resolution::Ambiguous { repositories } => {
             format!("ambiguous: in {}", repositories.join(" and "))

@@ -28,6 +28,10 @@ Three constraints shape the answer:
 6. **The interface gets a Files page**: a read-only explorer of the node's repositories — the tree, a directory's entries and readme, a Markdown file rendered by the renderer of item bodies, other text in a monospace font, a message for binary files, files over 1 MiB, symbolic links and submodules. A pointer of a body opens the page on its path. No search, no syntax highlighting, no branch picker.
 7. **The server reads only what it may**: a repository that a `node.toml` declares and `[clones]` locates, a path with no absolute start and no empty, `.` or `..` segment, and only objects of the default branch, through `git ls-tree` and `git cat-file`. A symbolic link is shown as one and never followed.
 
+> **Amended 2026-12-23: the branch read is chosen per node** (`slashome/ariane#Q11`). Some repositories integrate on `develop` and reach their default branch only at release: a document merged there stayed "missing" for weeks. A node may now name, per repository, the branch to read, in a top-level `[read_branches]` table of its `node.toml`, keyed by `<owner>/<repo>`: `[read_branches]` then `"hermes/express" = "develop"`. Like `repositories`, the nearest declaration replaces the inherited one as a whole. Ariane reads `origin/<branch>` as last fetched and still never fetches; a repository the table does not name is read on its default branch as before. When the clone has no `origin/<branch>`, the default branch is read instead, and `ariane show`, the Files page and `GET /api/files/…` (`missing_branch`) say so; `doctor` warns (`missing_read_branch`). A key that is not `<owner>/<repo>` or a value that is not a branch name is an error, a repository that is not among the node's `repositories` a warning (`invalid_read_branch`). The file endpoints take the `node` whose branch they read.
+>
+> The shape is a separate table rather than a richer entry of `repositories` (`{ name = "…", branch = "…" }`): `repositories` stays a plain list of names, as `branches` and `pull_requests` are lists of strings, and the common case — no branch to choose — writes nothing more. A table keyed by repository is the form `node.toml` already uses for `[people]`, `[roles]` and `[rights]`. Its cost: a key that names no repository of the node is possible, which `doctor` reports.
+
 ## Consequences
 
 - An item can hand a document over to the host repository and keep a one-line pointer to it; the copy and its drift disappear, and `doctor` says when the document moves or is deleted.
@@ -70,5 +74,5 @@ The owner wants to read what a pointer names, not to work on the code from Arian
 
 - Documents that items point to are routinely at the root of their repository, and the `/` rule gets in the way.
 - Pointers must work on machines without clones — a shared server, a phone — and need the code host's API instead of git.
-- A node's documents live mostly on long-lived branches, so that the default branch is the wrong one to resolve against.
+- A node's documents live on several branches at once, so that one branch per repository and node is not enough.
 - `doctor` becomes slow on trees with many pointers, and the resolution needs a cache.

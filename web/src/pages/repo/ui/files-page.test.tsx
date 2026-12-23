@@ -94,6 +94,26 @@ describe('FilesPage', () => {
     vi.unstubAllGlobals()
   })
 
+  it('shows the branch read, and says when the configured one is not fetched', async () => {
+    renderPage('/files?node=hermes%2Fexpress', (url) =>
+      url.pathname === '/api/files/repositories'
+        ? {
+            body: {
+              ...express,
+              repositories: [{ repository: 'hermes/express', cloned: true, branch: 'origin/main', missing_branch: 'develop' }],
+            },
+          }
+        : host(url),
+    )
+    expect(await screen.findByRole('note')).toHaveTextContent('develop is not fetched in this clone: its default branch is shown.')
+  })
+
+  it('asks the file endpoints for the node, so they read its branch', async () => {
+    const asked = renderPage('/files?node=hermes%2Fexpress&path=docs%2Froutes.md', host)
+    await screen.findByRole('heading', { name: 'Routes' })
+    expect(asked).toContain('/api/files/read?node=hermes%2Fexpress&repository=hermes%2Fexpress&path=docs%2Froutes.md')
+  })
+
   it('explains how to record a clone', async () => {
     renderPage('/files?node=hermes', () => ({
       body: { node: 'hermes', from: 'hermes', repositories: [{ repository: 'hermes/site', cloned: false, branch: null }] },

@@ -27,7 +27,7 @@ describe('ItemBody', () => {
         shortcut: true,
         resolution: { state: 'found', repository: 'hermes/express', branch: 'origin/main', kind: 'directory' },
       },
-      { target: 'docs/gone.md', path: 'docs/gone.md', shortcut: false, resolution: { state: 'missing', repositories: ['hermes/express'] } },
+      { target: 'docs/gone.md', path: 'docs/gone.md', shortcut: false, resolution: { state: 'missing', repositories: ['hermes/express'], branches: ['origin/main'] } },
     ]
     const body = 'See [docs/routes/], [the old page](docs/gone.md) and `[docs/routes/]`.\n'
     const router = createMemoryRouter(

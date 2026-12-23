@@ -615,6 +615,64 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_files_page_reads_the_branch_the_node_configures() {
+        let (repo, clone, config, _) = files_state();
+        crate::host::fixture::git(clone.path(), &["checkout", "--quiet", "-b", "develop"]);
+        crate::host::fixture::write(clone.path(), "docs/market.md", b"# Market\n");
+        crate::host::fixture::git(clone.path(), &["add", "--all"]);
+        crate::host::fixture::git(
+            clone.path(),
+            &[
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "--quiet",
+                "-m",
+                "market",
+            ],
+        );
+        crate::host::fixture::git(
+            clone.path(),
+            &["update-ref", "refs/remotes/origin/develop", "HEAD"],
+        );
+        repo.write(
+            "hermes/express/node.toml",
+            "[read_branches]\n\"hermes/express\" = \"develop\"\n\"hermes/site\" = \"release\"\n",
+        );
+        let base = state(&repo);
+        let state = State::reading(
+            repo.root().to_path_buf(),
+            Tree::load(repo.root()).unwrap(),
+            base.config.clone(),
+            base.machine.clone(),
+            config.path().join("config.toml"),
+        );
+        let (_, body) = get_in(&state, "/api/files/repositories?node=hermes/express").await;
+        assert_eq!(body["repositories"][0]["branch"], "origin/develop");
+        assert_eq!(
+            body["repositories"][0]["missing_branch"],
+            serde_json::Value::Null
+        );
+        let (status, body) = get_in(
+            &state,
+            "/api/files/read?node=hermes/express&repository=hermes/express&path=docs/market.md",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["branch"], "origin/develop");
+        let (status, _) = get_in(
+            &state,
+            "/api/files/read?node=hermes&repository=hermes/express&path=docs/market.md",
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::NOT_FOUND,
+            "hermes reads the default branch"
+        );
+    }
+
+    #[tokio::test]
     async fn the_files_endpoints_never_leave_the_clone() {
         let (_repo, _clone, _config, state) = files_state();
         for path in [

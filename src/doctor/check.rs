@@ -1528,6 +1528,7 @@ fn proxies(tree: &Tree, scope: Option<&NodePath>, found: &mut Vec<Finding>) {
 /// Reports each `repositories` entry of a `node.toml` in scope that is not
 /// `<owner>/<repo>`, or that the list already names (ADR-0041).
 fn repositories(tree: &Tree, scope: Option<&NodePath>, found: &mut Vec<Finding>) {
+    read_branches(tree, scope, found);
     for (node, file) in &tree.configs.files {
         let Some(declared) = &file.repositories else {
             continue;
@@ -1559,6 +1560,109 @@ fn repositories(tree: &Tree, scope: Option<&NodePath>, found: &mut Vec<Finding>)
     }
 }
 
+/// Reports each `[read_branches]` entry of a `node.toml` in scope whose key is
+/// not `<owner>/<repo>` or whose branch is not a branch name (errors), and
+/// one naming a repository that is not among the node's `repositories`, its
+/// own or inherited (a warning: it is never read).
+fn read_branches(tree: &Tree, scope: Option<&NodePath>, found: &mut Vec<Finding>) {
+    for (node, file) in &tree.configs.files {
+        let Some(declared) = &file.read_branches else {
+            continue;
+        };
+        if scope.is_some_and(|scope| !node.is_within(scope)) {
+            continue;
+        }
+        let path = relative(tree, &tree.node_dir(node).join(NODE_FILE));
+        let repositories =
+            crate::host::repositories_of(tree, node).map_or(&[][..], |(list, _)| list);
+        for (repository, branch) in declared {
+            let (severity, message) = if !crate::host::is_repository(repository) {
+                (
+                    Severity::Error,
+                    format!("[read_branches] names `{repository}`, which is not `<owner>/<repo>`"),
+                )
+            } else if !crate::host::is_branch_name(branch) {
+                (
+                    Severity::Error,
+                    format!(
+                        "[read_branches] gives `{repository}` the branch `{branch}`, which is not a branch name"
+                    ),
+                )
+            } else if !repositories.contains(repository) {
+                (
+                    Severity::Warning,
+                    format!(
+                        "[read_branches] names `{repository}`, which is not among the node's repositories: it is never read"
+                    ),
+                )
+            } else {
+                continue;
+            };
+            found.push(Finding {
+                check: Check::InvalidReadBranch,
+                severity,
+                node: Some(node.clone()),
+                path: Some(path.clone()),
+                message,
+                remedy: Remedy::human([
+                    format!("give `\"<owner>/<repo>\" = \"<branch>\"` for a repository of the node's `repositories`, under [read_branches] of {NODE_FILE}"),
+                    format!("remove the entry from [read_branches] of {NODE_FILE}"),
+                ]),
+            });
+        }
+    }
+}
+
+/// Reports each branch a `[read_branches]` of a `node.toml` in scope
+/// configures that its clone here does not have as `origin/<branch>`: the
+/// default branch is read instead (ADR-0041, amended). A repository without a
+/// clone here is not reported.
+pub fn unfetched_branches(
+    tree: &Tree,
+    scope: Option<&NodePath>,
+    clones: &crate::host::Clones,
+    found: &mut Vec<Finding>,
+) {
+    for (node, file) in &tree.configs.files {
+        let Some(declared) = &file.read_branches else {
+            continue;
+        };
+        if scope.is_some_and(|scope| !node.is_within(scope)) {
+            continue;
+        }
+        for (repository, branch) in declared {
+            if !crate::host::is_repository(repository) || !crate::host::is_branch_name(branch) {
+                continue;
+            }
+            let Some(checkout) = crate::host::Checkout::of(repository, clones, Some(branch)) else {
+                continue;
+            };
+            if checkout.missing_branch.is_none() {
+                continue;
+            }
+            found.push(Finding {
+                check: Check::MissingReadBranch,
+                severity: Severity::Warning,
+                node: Some(node.clone()),
+                path: Some(relative(tree, &tree.node_dir(node).join(NODE_FILE))),
+                message: format!(
+                    "the clone of `{repository}` has no `origin/{branch}`: {} is read instead",
+                    checkout.branch
+                ),
+                remedy: Remedy::human([
+                    format!(
+                        "fetch the clone of `{repository}`, if `{branch}` exists on its remote"
+                    ),
+                    format!(
+                        "fix the branch of `{repository}` under [read_branches] of {NODE_FILE}"
+                    ),
+                    "remove the entry, to read the default branch".to_owned(),
+                ]),
+            });
+        }
+    }
+}
+
 /// Reports the pointers of the items of `scope` that `clones` shows broken or
 /// ambiguous (ADR-0041): a pointer found in none of its node's repositories,
 /// every one of them cloned here, or found in several. A pointer whose
@@ -1575,16 +1679,25 @@ pub fn pointers(
         for resolved in crate::host::pointers_of(tree, item, clones) {
             let target = &resolved.pointer.target;
             let (check, message, resolutions) = match &resolved.resolution {
-                Resolution::Missing { repositories } => (
+                Resolution::Missing {
+                    repositories,
+                    branches,
+                } => (
                     Check::BrokenPointer,
                     format!(
-                        "`{target}` is in none of the node's repositories, on the default branch of {}",
-                        repositories.join(", ")
+                        "`{target}` is in none of the node's repositories: {}",
+                        repositories
+                            .iter()
+                            .zip(branches)
+                            .map(|(repository, branch)| format!("{repository} on {branch}"))
+                            .collect::<Vec<_>>()
+                            .join(", ")
                     ),
                     vec![
                         "fix the path in the body, from the root of the repository".to_owned(),
-                        "merge the branch that adds it into the default branch, then fetch".to_owned(),
-                        "fetch the clone, if the default branch moved since it was last fetched".to_owned(),
+                        "merge the branch that adds it into the branch read, then fetch".to_owned(),
+                        format!("read another branch: name it under [read_branches] of the node's {NODE_FILE}"),
+                        "fetch the clone, if the branch moved since it was last fetched".to_owned(),
                         "link the document by its URL, or remove the link".to_owned(),
                     ],
                 ),

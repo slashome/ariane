@@ -200,6 +200,13 @@ pub enum Check {
     BrokenPointer,
     /// A pointer found in several of its node's repositories (ADR-0041).
     AmbiguousPointer,
+    /// A `[read_branches]` entry of `node.toml` whose key is not
+    /// `<owner>/<repo>`, whose branch is not a branch name, or that names a
+    /// repository the node does not have (ADR-0041, amended).
+    InvalidReadBranch,
+    /// A branch `[read_branches]` configures that the clone here has not
+    /// fetched: the default branch is read instead (ADR-0041, amended).
+    MissingReadBranch,
 }
 
 /// One problem found by doctor, serialized as is by `--json`.
