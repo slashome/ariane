@@ -84,7 +84,7 @@ ariane doctor         # doctor: healthy
 cd ~/ariane-content && git add -A && git commit -m "First item"
 ```
 
-`ariane schema` prints every header key; [SPEC.md](SPEC.md) defines them, and what a `node.toml` adds to a node (a description, a status workflow, people, the roles, rights and personas stories are written for).
+`ariane schema` prints every header key; [SPEC.md](SPEC.md) defines them, and what a `node.toml` adds to a node (a description, its host repositories, a status workflow, people, the roles, rights and personas stories are written for).
 
 ### 5. Open the interface
 

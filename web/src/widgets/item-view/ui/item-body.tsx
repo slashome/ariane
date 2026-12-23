@@ -1,12 +1,24 @@
 import { ExternalLink } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
+import { pointerFor, PointerLink } from '@/entities/file'
 import { ItemLink } from '@/entities/item'
-import type { Item } from '@/shared/api'
+import type { Item, Pointer } from '@/shared/api'
 import { isExternalLink, resolveLink } from '@/shared/lib'
 import { Markdown } from '@/shared/ui'
 
-export function ItemBody({ item, body, items }: { item: Item; body: string; items: Item[] }) {
+const noPointers: Pointer[] = []
+
+export function ItemBody({ item, body, items, pointers = noPointers }: { item: Item; body: string; items: Item[]; pointers?: Pointer[] }) {
+  const shortcuts = useMemo(() => pointers.filter((pointer) => pointer.shortcut).map((pointer) => pointer.target), [pointers])
   const renderLink = (href: string, children: ReactNode) => {
+    const pointer = pointerFor(pointers, href)
+    if (pointer) {
+      return (
+        <PointerLink node={item.node} pointer={pointer}>
+          {children}
+        </PointerLink>
+      )
+    }
     if (isExternalLink(href)) {
       return (
         <a href={href} target="_blank" rel="noreferrer">
@@ -33,6 +45,6 @@ export function ItemBody({ item, body, items }: { item: Item; body: string; item
   return body.trim() === '' ? (
     <p className="text-sm text-muted-foreground">This item has no body.</p>
   ) : (
-    <Markdown source={body} renderLink={renderLink} />
+    <Markdown source={body} renderLink={renderLink} shortcuts={shortcuts} />
   )
 }

@@ -125,7 +125,7 @@ export function ItemView({
       <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0 space-y-6">
           {children?.(detail)}
-          <BodyEditor key={detail.body} item={detail} body={detail.body} items={items} />
+          <BodyEditor key={detail.body} item={detail} body={detail.body} items={items} pointers={detail.pointers} />
         </div>
         <aside className="space-y-5 xl:border-l xl:border-border xl:pl-6">
           <ItemEditors item={detail} />

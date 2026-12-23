@@ -143,6 +143,63 @@ export interface ItemDetail extends Item {
   header: Record<string, unknown> | null
   body: string
   relations: Relations
+  pointers?: Pointer[]
+}
+
+export type FileKind = 'file' | 'directory' | 'link' | 'submodule'
+
+export type PointerResolution =
+  | { state: 'found'; repository: string; branch: string; kind: FileKind }
+  | { state: 'ambiguous'; repositories: string[] }
+  | { state: 'missing'; repositories: string[] }
+  | { state: 'unknown'; without_clone: string[] }
+  | { state: 'no_repository' }
+
+export interface Pointer {
+  target: string
+  path: string
+  shortcut: boolean
+  resolution: PointerResolution
+}
+
+export interface HostRepository {
+  repository: string
+  cloned: boolean
+  branch: string | null
+}
+
+export interface NodeRepositories {
+  node: string
+  from: string | null
+  repositories: HostRepository[]
+}
+
+export interface FileEntry {
+  name: string
+  path: string
+  kind: FileKind
+  size: number | null
+}
+
+export interface DirectoryListing {
+  repository: string
+  branch: string
+  path: string
+  entries: FileEntry[]
+}
+
+export type FileContent =
+  | { kind: 'text'; text: string; size: number }
+  | { kind: 'binary'; size: number }
+  | { kind: 'too_large'; size: number }
+  | { kind: 'link'; target: string }
+  | { kind: 'submodule' }
+
+export interface FileRead {
+  repository: string
+  branch: string
+  path: string
+  content: FileContent
 }
 
 export type Severity = 'error' | 'warning'

@@ -39,6 +39,7 @@ The node in the header scopes every screen (`?node=`). Its picker draws the node
 
 - [Health](health.md) — what breaks the specification, and how to repair it.
 - [Repository](repository.md) — the content repository's git state.
+- [Files](files.md) — the node's host repositories, read-only, where pointers of items lead.
 - [Proxy](proxy.md) — local names for the interface and the dev servers.
 - [People](people.md) — the people items wait for and questions are asked to.
 

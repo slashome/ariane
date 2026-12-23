@@ -91,6 +91,9 @@ pub struct Places<'a> {
     pub state: &'a Path,
     /// The directories whose branches are helpers, never recorded.
     pub temporary: &'a [PathBuf],
+    /// The configuration file whose `[clones]` the hook fills; `None` to
+    /// leave every configuration alone.
+    pub config: Option<&'a Path>,
 }
 
 /// Runs the hook on the event read from standard input; always exits `0`.
@@ -104,9 +107,11 @@ pub fn run() -> ExitCode {
     };
     let state = focus::file();
     let temporary = temporary_directories();
+    let config = crate::config::file();
     let places = Places {
         state: &state,
         temporary: &temporary,
+        config: Some(&config),
     };
     if let Some(message) = handle(&event, &places) {
         let output = json!({
@@ -118,7 +123,7 @@ pub fn run() -> ExitCode {
 }
 
 /// The system's temporary directories: `$TMPDIR`, `/tmp` and `/var/tmp`.
-fn temporary_directories() -> Vec<PathBuf> {
+pub fn temporary_directories() -> Vec<PathBuf> {
     vec![
         std::env::temp_dir(),
         PathBuf::from("/tmp"),
@@ -131,6 +136,14 @@ fn temporary_directories() -> Vec<PathBuf> {
 pub fn handle(event: &Event, places: &Places) -> Option<String> {
     if event.tool_name != "Bash" || event.session_id.is_empty() {
         return None;
+    }
+    if let Some(config) = places.config {
+        let declared = || {
+            crate::repo::discover_from(None, &event.cwd)
+                .map(|location| crate::host::declared_on_disk(&location.root.join("tree")))
+                .unwrap_or_default()
+        };
+        let _ = crate::host::learn(&event.cwd, config, places.temporary, declared);
     }
     let key = focus::key(&event.session_id, event.agent_id.as_deref());
     let seen = read_line(&event.tool_input.command, &event.cwd);
@@ -735,6 +748,7 @@ mod tests {
             &Places {
                 state,
                 temporary: &[],
+                config: None,
             },
         )
     }
@@ -924,6 +938,7 @@ mod tests {
             &Places {
                 state: &state,
                 temporary: &temporary,
+                config: None,
             },
         )
         .unwrap();

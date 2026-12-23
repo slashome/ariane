@@ -133,6 +133,40 @@ pub fn set(file: &Path, name: &str, raw: &str) -> Result<()> {
     write(file, &text)
 }
 
+/// Records in the `[clones]` table of `file` that `repository` is cloned at
+/// `path`, written from `~/` when it lies under the home directory; the rest
+/// of the file is kept as it is.
+///
+/// # Errors
+///
+/// Fails when the file cannot be read or written, `path` is not valid UTF-8,
+/// or the result would not parse.
+pub fn set_clone(file: &Path, repository: &str, path: &Path) -> Result<()> {
+    let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+    let shown = match home
+        .as_deref()
+        .and_then(|home| path.strip_prefix(home).ok())
+    {
+        Some(rest) => Path::new("~").join(rest),
+        None => path.to_path_buf(),
+    };
+    let shown = shown
+        .to_str()
+        .with_context(|| format!("{} is not valid UTF-8", path.display()))?
+        .to_owned();
+    let mut document = read_document(file)?;
+    if !document.contains_table(super::CLONES) {
+        document.insert(super::CLONES, Item::Table(Table::new()));
+    }
+    document[super::CLONES]
+        .as_table_mut()
+        .with_context(|| format!("`{}` is not a table in {}", super::CLONES, file.display()))?
+        .insert(repository, value(shown));
+    let text = document.to_string();
+    parse(&text).context("the change would make the file invalid")?;
+    write(file, &text)
+}
+
 /// Opens `file` in `$VISUAL` or `$EDITOR` (`vi` otherwise), creating it from
 /// the defaults first, then validates it and reports what is wrong.
 ///

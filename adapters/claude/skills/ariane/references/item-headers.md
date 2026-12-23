@@ -41,3 +41,15 @@ Read this before creating or editing any item's YAML front-matter. For the base 
   ---
   ```
 - Unknown keys are preserved where they are.
+
+## Pointers to host repositories
+
+A body may point to a document of the node's host repository instead of copying it (see the [specification](https://github.com/slashome/ariane/blob/develop/SPEC.md#5-pointers-to-host-repositories)).
+
+- **Write** a Markdown link whose target is the path from the root of the host repository, `[Delivery routes](docs/delivery/routes.md)`, or the shortcut `[docs/delivery/]`, label and path at once. Any item kind may hold pointers.
+- **What counts**: a target with at least one `/`, no URL scheme, not starting with `#`, `/`, `~`, `./` or `../`, without empty, `.` or `..` segments, whose first segment is not an item directory (`tasks`, `ressources`…), and that leads to no existing path of the content tree. Links into the content tree keep their `./` or `../`. A file at the root of a repository (no `/`) cannot be pointed to: point to its directory. Code spans and code blocks are never read.
+- **Where it is looked up**: the node's `repositories = ["<owner>/<repo>"]` in its `node.toml`, or its nearest ancestor's. Each machine records its clones under `[clones]` of `config.toml` (`"<owner>/<repo>" = "~/code/express"`); Ariane fills it when it runs inside a clone, the user may edit it. Never write a machine path into the content.
+- **Resolution**, on the clone's default branch as last fetched (`origin/HEAD`): `found`, `ambiguous` (several repositories have it), `missing` (none has it, all cloned here), `unknown` (some repository has no clone here), `no_repository`. `ariane show` prints it; `--json` gives `pointers`.
+- **`doctor`** warns `broken_pointer` (fix the path, merge the branch that adds the document, fetch the clone, or link it otherwise) and `ambiguous_pointer` (move the item into the node of the repository it means, or point to a path only one has), and errors `invalid_repository` on an entry that is not `<owner>/<repo>` or is repeated. A document still on an unmerged branch is missing: wait for the merge before replacing a body with a pointer, or say so in the item.
+- The interface's **Files** page shows the repositories read-only, and a pointer opens it on its path.
+

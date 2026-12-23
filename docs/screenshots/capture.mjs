@@ -30,6 +30,7 @@ const pages = [
   ['ressources', '/ressources'],
   ['health', '/health'],
   ['repository', '/repo'],
+  ['files', '/files?node=hermes%2Fexpress&repository=hermes%2Fexpress&path=docs%2Fdelivery%2Froutes.md'],
   ['proxy', '/proxy'],
   ['people', '/people'],
   ['settings', '/settings/display'],
@@ -40,6 +41,7 @@ const pages = [
 const crtPages = [
   ['dashboard', '/'],
   ['kanban', '/tasks/kanban?node=hermes%2Fexpress'],
+  ['files', '/files?node=hermes%2Fexpress&repository=hermes%2Fexpress&path=docs%2Fdelivery%2Froutes.md'],
   ['settings', '/settings/display'],
 ]
 
@@ -76,6 +78,33 @@ function daysSinceStoryDay() {
   return Math.round((todayUtc - Date.parse(`${storyDay}T00:00:00Z`)) / 86_400_000)
 }
 
+const hostFiles = {
+  'README.md': '# Hermes Express\n\nSame-day delivery for gods and mortals.\n\n- `src/` — the tracking server and the courier app.\n- `docs/` — how deliveries work, for dispatchers and couriers.\n',
+  'package.json': '{\n  "name": "hermes-express",\n  "private": true,\n  "scripts": { "dev": "node src/server.js" }\n}\n',
+  'docs/delivery/README.md': '# Delivery\n\nThe rounds of the day, as the dispatchers plan them.\n\n- [Routes](routes.md) — which road for which parcel.\n- [Proof of delivery](proof.md) — what a courier records at the door.\n',
+  'docs/delivery/routes.md':
+    '# Routes\n\nA round starts at the depot of Delos and ends there before sunset.\n\n## Rules of the road\n\n1. **Leave Olympus before the gods wake up.** The mountain road is closed to sandals after the first thunderbolt.\n2. **Never cross the Styx after dark.** Charon takes no parcels, and the ferry does not come back.\n3. **Round the Labyrinth.** Minos charges a toll and the map changes every night.\n\n## Zones\n\n| Zone | Depot | Last pickup |\n|---|---|---|\n| Olympus | Delos | 06:00 |\n| Attica | Athens | 15:00 |\n| Underworld | Taenarum | 17:00 |\n\nEach zone has a dispatcher; see [the courier handbook](../couriers/handbook.md) for who to call.\n',
+  'docs/delivery/proof.md': '# Proof of delivery\n\nA photo at the door, or a signature on glass when the door is a temple.\n',
+  'docs/couriers/handbook.md': '# Courier handbook\n\nWinged sandals are charged overnight. A courier carries at most twelve parcels.\n',
+  'src/tracking/map.ts': "export function eta(distance: number, speed: number): number {\n  return Math.ceil(distance / speed)\n}\n",
+}
+
+function prepareHost(workspace, identity) {
+  const host = join(workspace, 'express')
+  for (const [path, text] of Object.entries(hostFiles)) {
+    mkdirSync(dirname(join(host, path)), { recursive: true })
+    writeFileSync(join(host, path), text)
+  }
+  const git = (...args) => execFileSync('git', args, { cwd: host, env: identity, stdio: 'ignore' })
+  git('init', '--quiet', '--initial-branch=main')
+  git('add', '--all')
+  git('-c', 'commit.gpgsign=false', 'commit', '--quiet', '--no-verify', '--message', 'Hermes Express')
+  git('remote', 'add', 'origin', 'git@github.com:hermes/express.git')
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+  git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main')
+  return host
+}
+
 function prepare(workspace) {
   const content = join(workspace, 'content')
   cpSync(join(repository, 'examples/demo'), content, { recursive: true })
@@ -91,9 +120,13 @@ function prepare(workspace) {
   git('init', '--quiet', '--initial-branch=main')
   git('add', '--all')
   git('-c', 'commit.gpgsign=false', 'commit', '--quiet', '--no-verify', '--message', 'The workshop of Daedalus')
+  const host = prepareHost(workspace, identity)
   const config = join(workspace, 'config')
   mkdirSync(join(config, 'ariane'), { recursive: true })
-  writeFileSync(join(config, 'ariane/config.toml'), `owner = "daedalus"\n\n[proxy]\nport = ${proxyPort}\n`)
+  writeFileSync(
+    join(config, 'ariane/config.toml'),
+    `owner = "daedalus"\n\n[proxy]\nport = ${proxyPort}\n\n[clones]\n"hermes/express" = ${JSON.stringify(host)}\n`,
+  )
   return { content, config }
 }
 

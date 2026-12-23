@@ -19,7 +19,10 @@
 //!    releases, open work in a closed release and the `depends_on` of
 //!    releases: unknown targets and cycles (ADR-0030);
 //! 4. **the work calendar**: the personal `calendar.toml` (ADR-0026), or one
-//!    found where it is never read.
+//!    found where it is never read;
+//! 5. **pointers**, when the clones of this machine are given: each pointer of
+//!    an item's body looked up on the default branch of its node's
+//!    repositories (ADR-0041).
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
@@ -169,6 +172,7 @@ fn calendar_rule(kind: crate::calendar::ProblemKind) -> (Check, Severity, Remedy
 /// Reports what prevents reading the tree properly: unreadable paths, invalid `node.toml` files, `[estimates]` still keyed by the sizes of schema version 2, leftover `INDEX.md` files, invalid `[proxy]` tables.
 fn structural(tree: &Tree, scope: Option<&NodePath>, found: &mut Vec<Finding>) {
     proxies(tree, scope, found);
+    repositories(tree, scope, found);
     let scope_dir = scope.map(|scope| tree.node_dir(scope));
     let in_scope = |path: &Path| scope_dir.as_ref().is_none_or(|dir| path.starts_with(dir));
     for (path, reason) in &tree.unreadable {
@@ -1518,6 +1522,97 @@ fn proxies(tree: &Tree, scope: Option<&NodePath>, found: &mut Vec<Finding>) {
                 format!("remove the [proxy] table from {NODE_FILE}"),
             ]),
         });
+    }
+}
+
+/// Reports each `repositories` entry of a `node.toml` in scope that is not
+/// `<owner>/<repo>`, or that the list already names (ADR-0041).
+fn repositories(tree: &Tree, scope: Option<&NodePath>, found: &mut Vec<Finding>) {
+    for (node, file) in &tree.configs.files {
+        let Some(declared) = &file.repositories else {
+            continue;
+        };
+        if scope.is_some_and(|scope| !node.is_within(scope)) {
+            continue;
+        }
+        let path = relative(tree, &tree.node_dir(node).join(NODE_FILE));
+        for (index, repository) in declared.iter().enumerate() {
+            let message = if !crate::host::is_repository(repository) {
+                format!("`repositories` names `{repository}`, which is not `<owner>/<repo>`")
+            } else if declared[..index].contains(repository) {
+                format!("`repositories` names `{repository}` twice")
+            } else {
+                continue;
+            };
+            found.push(Finding {
+                check: Check::InvalidRepository,
+                severity: Severity::Error,
+                node: Some(node.clone()),
+                path: Some(path.clone()),
+                message,
+                remedy: Remedy::human([
+                    format!("write the repository as `<owner>/<repo>`, as its git remote names it, in the `repositories` of {NODE_FILE}"),
+                    format!("remove the entry from the `repositories` of {NODE_FILE}"),
+                ]),
+            });
+        }
+    }
+}
+
+/// Reports the pointers of the items of `scope` that `clones` shows broken or
+/// ambiguous (ADR-0041): a pointer found in none of its node's repositories,
+/// every one of them cloned here, or found in several. A pointer whose
+/// repositories are not all cloned here, or whose node declares none, is not
+/// reported: nothing can be said of it on this machine.
+pub fn pointers(
+    tree: &Tree,
+    scope: Option<&NodePath>,
+    clones: &crate::host::Clones,
+    found: &mut Vec<Finding>,
+) {
+    use crate::host::Resolution;
+    for item in tree.items_within(scope) {
+        for resolved in crate::host::pointers_of(tree, item, clones) {
+            let target = &resolved.pointer.target;
+            let (check, message, resolutions) = match &resolved.resolution {
+                Resolution::Missing { repositories } => (
+                    Check::BrokenPointer,
+                    format!(
+                        "`{target}` is in none of the node's repositories, on the default branch of {}",
+                        repositories.join(", ")
+                    ),
+                    vec![
+                        "fix the path in the body, from the root of the repository".to_owned(),
+                        "merge the branch that adds it into the default branch, then fetch".to_owned(),
+                        "fetch the clone, if the default branch moved since it was last fetched".to_owned(),
+                        "link the document by its URL, or remove the link".to_owned(),
+                    ],
+                ),
+                Resolution::Ambiguous { repositories } => (
+                    Check::AmbiguousPointer,
+                    format!(
+                        "`{target}` is in several of the node's repositories: {}",
+                        repositories.join(", ")
+                    ),
+                    vec![
+                        "move the item into the node of the repository it means, which declares only that one".to_owned(),
+                        "point to a longer path that only one repository has".to_owned(),
+                        "link the document by its URL".to_owned(),
+                    ],
+                ),
+                Resolution::Found { .. }
+                | Resolution::Unknown { .. }
+                | Resolution::NoRepository => continue,
+            };
+            found.push(Finding {
+                check,
+                severity: Severity::Warning,
+                node: Some(item.node.clone()),
+                path: Some(relative(tree, &item.file)),
+                message,
+                remedy: Remedy::human(resolutions),
+            });
+        }
     }
 }
 

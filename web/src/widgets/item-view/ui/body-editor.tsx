@@ -1,11 +1,11 @@
 import { Pencil, Save, X } from 'lucide-react'
 import { useState } from 'react'
 import { useUpdateItem } from '@/entities/item'
-import type { Item } from '@/shared/api'
+import type { Item, Pointer } from '@/shared/api'
 import { Button, Markdown } from '@/shared/ui'
 import { ItemBody } from './item-body'
 
-export function BodyEditor({ item, body, items }: { item: Item; body: string; items: Item[] }) {
+export function BodyEditor({ item, body, items, pointers }: { item: Item; body: string; items: Item[]; pointers?: Pointer[] }) {
   const update = useUpdateItem()
   const [draft, setDraft] = useState<string | null>(null)
 
@@ -16,7 +16,7 @@ export function BodyEditor({ item, body, items }: { item: Item; body: string; it
           <Pencil className="size-3.5" aria-hidden />
           Edit
         </Button>
-        <ItemBody item={item} body={body} items={items} />
+        <ItemBody item={item} body={body} items={items} pointers={pointers} />
       </div>
     )
   }

@@ -12,7 +12,7 @@ import { PeoplePage } from '@/pages/people'
 import { QuestionPage } from '@/pages/question'
 import { QuestionsPage } from '@/pages/questions'
 import { ProxyPage } from '@/pages/proxy'
-import { RepoPage } from '@/pages/repo'
+import { FilesPage, RepoPage } from '@/pages/repo'
 import { GanttPage, ReleasesPage } from '@/pages/roadmap'
 import { RessourcesPage } from '@/pages/ressources'
 import { CalendarSettingsPage, DisplaySettingsPage, NodeSettingsPage } from '@/pages/settings'
@@ -60,6 +60,7 @@ export const routeTree: RouteObject[] = [
       { path: 'ressources/*', element: <ItemPage sectionLabel="Ressources" /> },
       { path: 'health', element: <HealthPage /> },
       { path: 'repo', element: <RepoPage /> },
+      { path: 'files', element: <FilesPage /> },
       { path: 'proxy', element: <ProxyPage /> },
       { path: 'settings', element: <MovedKeepingSearch to={routes.displaySettings} /> },
       { path: 'settings/display', element: <DisplaySettingsPage /> },
