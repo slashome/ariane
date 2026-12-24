@@ -43,24 +43,39 @@ Concurrency is symmetric and has no order: it never makes a task wait for anothe
 ### 3. Held, ready, available — one rule each
 
 - **Held.** A task is held when it carries `claimed_by`, or when its status is in the `in_progress` category without it (work started before claims existed, or moved by hand or in the interface): someone is on it, unnamed. A held task blocks the tasks concurrent with it.
-- **Ready.** A task is ready when every item named in its own `depends_on`, its story's and its epic's is **met**: a task, or a story or an epic not split yet, in the `done` or `dropped` category; a story or an epic that is split, when all its work is; a question when `answered` or `dropped`; and when every release its effective release waits for (ADR-0030) is delivered — closed, or with all its work in `done` or `dropped`. A dependency on an item that does not exist, or caught in a cycle, is never met. **A dropped dependency is met**: it will never be done, and making it block would leave the task unavailable forever, with nothing telling why; this is the rule the forecast and the interface already apply, and it becomes the one rule (`slashome/ariane#T200` extracts it into one resolver all three call).
+- **Ready.** A task is ready when every item named in its own `depends_on`, its story's and its epic's is **met**: a task, or a story or an epic not split yet, in the `done` category; a story or an epic that is split, when it is not dropped and all its work that is not dropped is done; a question when `answered` or `dropped` (a question is not work: dropping it means there is no answer to give, ADR-0031); and when every release its effective release waits for (ADR-0030) is delivered — closed, or with all its work in `done` or `dropped`. A dependency on an item that does not exist, or caught in a cycle, is never met. **A dependency on a dropped task, story or epic is not met** (§4 bis): dropping it asks what becomes of its dependents, and one kept anyway waits, visibly. This is the one rule: the forecast, the CLI and the interface call one resolver (`slashome/ariane#T200`). It **changes the forecast**, which today counts a dropped dependency as met: such work becomes unscheduled, with the reason `dropped_dependency`, and so does the work waiting on it.
 - **Free.** Not held.
-- **Available.** Open — its status is in the `backlog` or `todo` category —, ready, free, and concurrent with no held task. A task in the `waiting` or `blocked` category is not available, whatever its keys.
+- **Available.** Open — its status is in the `backlog` or `todo` category —, ready, free, and concurrent with no held task. A task in the `waiting` or `blocked` category is not available, whatever its keys; it can still be **resumed** by its holder or **taken over** by someone else (§5).
 
 A tool that reports availability gives the first reason that fails, in this order: `closed` (`done`, `dropped`), `claimed` (with its holder), `in_progress` (held without a name), `not_open` (`waiting`, `blocked`), `not_ready` (with the unmet dependencies), `concurrent` (with the held tasks, and whether by zone or by pair); `available` otherwise.
 
 ### 4. What claiming writes, and when a claim ends
 
 - `claim` writes `claimed_by` and the **first status of the `in_progress` category** in the node's effective workflow, in declaration order, **outside the `testing` stage** — what the kanban writes when a card enters the column. A workflow with none is refused, naming the node.
-- A claim lasts while the task is in the `in_progress`, `waiting` or `blocked` category: a task held in review still has its zones busy, since its pull request is not merged.
+- A claim lasts while the task is in the `in_progress`, `waiting` or `blocked` category: a task held in review still has its zones busy, since its pull request is not merged. It ends there only when its holder resumes the task, when someone else takes it over (§5), or when it is released.
 - **Every tool that moves a task into the `backlog`, `todo`, `done` or `dropped` category removes `claimed_by`** — the CLI, the interface, a connector, an agent editing the header — as it writes `closed` (ADR-0027). That change is an ordinary edit, left uncommitted like any other: until the owner commits it, other machines still see the task held, which errs on the safe side.
 - `claimed_by` on a task of any other category is a `doctor` warning (§7), never repaired silently.
 - **No expiry.** An agent that crashed keeps its task until someone releases it. A claim that expires on its own would hide a slow agent as well as a dead one, and the owner prefers to judge. How long a task has been held is shown, never acted on.
 
+### 4 bis. Dropping work that others depend on
+
+When a tool moves a task, a story or an epic into the `dropped` category, its **dependents** — the items whose `depends_on` names it, and through them the tasks that inherit it from their story or epic — would wait forever. The tool **asks**, for each item that names it or for all at once, what to do, and writes nothing until it has every answer:
+
+- **`remove`**: remove the dropped item from that `depends_on`; the dependent is ready if nothing else holds it back;
+- **`drop`**: drop the dependent too, which asks the same of its own dependents;
+- **`keep`**: keep the dependency; the dependent stays not ready, and `doctor` warns about it (`dropped_dependency`, §7).
+
+The interface asks in a dialog when a card is dropped; an agent asks through the user's interactive questionnaire, as it offers to plan the tasks of an answer (ADR-0031); the command that changes a status takes it as flags, `--dependents remove|drop|keep` for all and `--dependent <ref>=remove|drop|keep` for one, and without them refuses, listing the dependents. A drop written by hand skips the question: the dependency is then not met, the forecast leaves the dependent unscheduled as `dropped_dependency`, and `doctor` warns until someone decides.
+
 ### 5. The commands
 
-- **`ariane claim <ref>`** claims one task if it is available, and is refused otherwise with the reason of §3.
-- **`ariane next <node>`** prints the first available task of the node and its descendants; **`--claim`** claims it in the same run, and on a lost race moves on to the next available one. The order is the forecast's (SPEC §3.3): releases in delivery order, then epic, story and the order of items (ADR-0022), nodes by path; the tasks the forecast does not schedule follow, in the order of items. `next` hands out only tasks of the `todo` category: a `backlog` task is not planned yet, and only `claim <ref>` takes one, on a person's explicit choice.
+- **`ariane claim <ref>`** claims one task if it is available, and is refused otherwise with the reason of §3 — except for a task in the `waiting` or `blocked` category that is ready and concurrent with no **other** held task:
+  - held by the caller, `claim` **resumes** it;
+  - held by someone else, `claim` **takes it over**, without `--force`: it rewrites `claimed_by` to the new holder, under the same lock (§6), and says whose claim it took — the commit says it too, `Claim <node>#<id> for <holder> (taken over from <former holder>)`;
+  - held by nobody, `claim` takes it like an available task.
+
+  Either way it writes the `in_progress` status of §4 and removes the `waiting_*` keys. The zones stay protected from the moment the task was first claimed to the takeover, with no gap. A task in the `backlog`, `todo` or `in_progress` category held by someone else is never taken over: its holder may be working on it now, and only `ariane unclaim --force` frees it.
+- **`ariane next <node>`** prints the first available task of the node and its descendants; **`--claim`** claims it in the same run, and on a lost race moves on to the next available one. The order is the forecast's (SPEC §3.3): releases in delivery order, then epic, story and the order of items (ADR-0022), nodes by path; the tasks the forecast does not schedule follow, in the order of items. `next` hands out only tasks of the `todo` category: a `backlog` task is not planned yet, and only `claim <ref>` takes one, on a person's explicit choice. **`next --claim` never takes over** a task in `waiting` or `blocked`: such a task waits for a person — a reviewer, a validation, an answer — and an agent asking for work cannot know that the wait is over; handed out automatically, a task in review would be pulled back to `in_progress` under its reviewer and given to whichever agent asked first, and its holder would find it gone. A takeover is a deliberate act, by name.
 - **`ariane unclaim <ref>`** releases the caller's own claim; **`--force`** releases anyone's, after naming the holder. It removes `claimed_by` and, for a task in the `in_progress` category, writes the first status of the `todo` category; a task in `waiting` or `blocked` keeps its status. Not `ariane release`, which already names the releases of a node.
 - **A claim sets the focus.** `claim` and `next --claim` focus the claiming agent on the task, with the same key (ADR-0039), so its branches and pull requests are recorded there by the existing mechanism, not by a second one. The focus still lapses after 12 hours; the claim does not. The hook recognises `ariane claim <ref>`, and the task `next --claim` printed, as it recognises `ariane focus`.
 
@@ -80,7 +95,7 @@ The interface's *Unclaim* button (ADR-0012, amended) runs `unclaim --force`, the
 
 ### 7. What `doctor` checks
 
-`doctor` stays independent of today's date and of the machine (ADR-0028): it reads the content and its history. Its new findings, implemented by `slashome/ariane#T192`, `#T204` and `#T205`:
+`doctor` stays independent of today's date and of the machine (ADR-0028): it reads the content and its history. Its new findings, implemented by `slashome/ariane#T192` (the claim keys), `#T204` (`old_claim`) and `#T205` (`dropped_dependency`, `dependency_cycle`):
 
 | Code | Severity | Finding |
 |---|---|---|
@@ -91,6 +106,7 @@ The interface's *Unclaim* button (ADR-0012, amended) runs `unclaim --force`, the
 | `invalid_exclude` | error | An `excludes` reference to an item that is not a task, a story or an epic, to the item itself, its own story or epic, or a task under it; a missing item is `dangling_reference`, as for `depends_on` |
 | `concurrent_claims` | warning | Two held tasks concurrent by zone or by pair — what claims prevent, written by hand; a human releases one |
 | `old_claim` | warning | A claim whose commit is more than 14 days older than the content repository's last commit — measured on the history, not on the clock; remedy `ariane unclaim <ref> --force` once the owner has checked, never automatic |
+| `dropped_dependency` | warning | A `depends_on` naming a task, a story or an epic of the `dropped` category, the dependent not closed itself; remedy: remove the dependency, drop the dependent, or keep it knowingly — never chosen by `doctor` |
 | `dependency_cycle` | error | Items whose `depends_on` loop back on themselves, through stories and epics included: never ready, so never available; a human breaks the cycle |
 
 A task in the `in_progress` category **without** `claimed_by` is not a finding: existing content and the interface produce it, and it is already held.
@@ -104,7 +120,8 @@ A task in the `in_progress` category **without** `claimed_by` is not a finding: 
 - A crashed agent's task stays held until a human releases it. `old_claim` and the interface surface it; nothing frees it alone.
 - `claimed_by` publishes an agent's session id in shared content, which ADR-0039 kept in machine state. It is opaque and identifies a holder only; it does not say on whose behalf the agent works.
 - A node with several repositories must qualify its zones; a node without any compares bare paths within itself only, and can miss an overlap with another node that names the same repository.
-- The dropped-dependency rule makes a task available as soon as its prerequisite is abandoned, even when the abandonment was a mistake; changing `depends_on` is the remedy.
+- Dropping work that others depend on is no longer one gesture: the interface, the CLI and an agent all stop to ask about each dependent. A drop written by hand leaves the dependents waiting, and the forecast, which counted a dropped dependency as met until now, unschedules them as `dropped_dependency`; the roadmap of a tree with such drops changes on upgrade, and `doctor` names every case.
+- A task in review held by an agent that stopped is not lost: anyone takes it over by name, without `--force` and without a gap in its zones. The other side: a task can change hands while its first holder still thinks it is theirs; the holder learns it from `claimed_by` and from the commit.
 - Until `slashome/ariane#T197` lands, the forecast still schedules a task held by an agent as the owner's own work, at the head of the owner's sequence; the parallel-workers forecast is `slashome/ariane#E012`.
 - An older binary reads the three keys as unknown, writes them back unchanged (ADR-0008 §8), and ignores both claims and concurrency.
 
@@ -130,9 +147,17 @@ Consistent. It brings back every reason ADR-0009 and ADR-0012 refused it: one co
 
 Each item shows its pairs without a reverse lookup. Every pair then touches two files, two claims of either side conflict in git, and a pair half-written is a new kind of error to repair — the edge stored twice that ADR-0031 refused for `blocks`.
 
-### A `dropped` dependency that is not met
+### A `dropped` dependency met automatically
 
-The first wording of R020 ("all done"). A task depending on abandoned work would never be available, `next` would skip it forever, and nothing would say why; the forecast and the interface already met it, and a fourth rule would drift from theirs.
+What the forecast and the interface did until now. Abandoning a prerequisite then silently releases everything that waited on it — an agent may start work whose premise was just dropped, and nothing says the plan changed. The owner wants that choice made when the drop happens, by whoever drops.
+
+### A `dropped` dependency that blocks silently
+
+The first wording of R020 ("all done"). A task depending on abandoned work would never be available, `next` would skip it forever, and nothing would say why. Kept as the state of a dependency nobody decided about, it is now said: by the drop's question, by `doctor` and by the forecast's reason.
+
+### `next --claim` taking over tasks in review
+
+More work handed out when every `todo` task is taken. It hands an agent a task whose reviewer is still on it, and the first holder loses it without being asked; a takeover needs someone who knows the wait is over, so it is asked for by name.
 
 ### Expiring a claim after a delay
 
