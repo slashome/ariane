@@ -40,7 +40,7 @@ The procedure behind "Ask before dropping what others depend on" in `SKILL.md`:
 1. Find the dependents: the items whose `depends_on` names the item (`relations.dependents` of `ariane show <node>#<id> --json`), and the tasks under a story or an epic that names it.
 2. None: drop it. Otherwise ask through the interactive questionnaire, for each dependent or for all at once, the first option recommended only when you can say why: **remove** the dependency (the dependent is ready if nothing else holds it back), **drop** the dependent too (then ask the same about its own dependents), or **keep** it waiting on the dropped item.
 3. Write nothing before every answer; then write the drop and each answer.
-4. A dependency kept on dropped work is not met: the dependent is not ready, never available, and the forecast will leave it unscheduled (`dropped_dependency`). `ariane doctor`.
+4. A dependency kept on dropped work is not met: the dependent is not ready, never available, and the forecast leaves it unscheduled (`dropped_dependency`). `ariane doctor`.
 
 ## Claims and concurrency (coming)
 

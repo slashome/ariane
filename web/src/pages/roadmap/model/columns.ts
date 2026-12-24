@@ -33,6 +33,10 @@ export function reasonLabel(entry: Pick<ColumnEntry, 'reason' | 'release'>): str
       return 'dependency cycle'
     case 'blocked_by_cycle':
       return 'waits on a dependency cycle'
+    case 'open_question':
+      return 'waits on an open question'
+    case 'dropped_dependency':
+      return 'waits on dropped work'
   }
 }
 

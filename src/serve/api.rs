@@ -380,7 +380,8 @@ pub async fn patch_item(Shared(state): Shared<Arc<State>>, Json(patch): Json<Pat
                 .iter()
                 .find(|item| item.relative == std::path::Path::new(&patch.path))
                 .map(|item| {
-                    serde_json::to_value(crate::tasks::row(tree, item)).unwrap_or(Value::Null)
+                    serde_json::to_value(crate::tasks::with_readiness(tree, item))
+                        .unwrap_or(Value::Null)
                 })
                 .unwrap_or(Value::Null)
         })
@@ -416,7 +417,8 @@ pub async fn rank_item(Shared(state): Shared<Arc<State>>, Json(request): Json<Mo
                 .iter()
                 .filter(|item| written.contains(&item.file))
                 .map(|item| {
-                    serde_json::to_value(crate::tasks::row(tree, item)).unwrap_or(Value::Null)
+                    serde_json::to_value(crate::tasks::with_readiness(tree, item))
+                        .unwrap_or(Value::Null)
                 })
                 .collect();
             json!({ "items": rows })

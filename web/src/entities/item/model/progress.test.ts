@@ -1,5 +1,5 @@
 import type { Item } from '@/shared/api'
-import { blockersOf, childrenOf, dependencyOrder, indexByReference, progressOf } from './progress'
+import { childrenOf, dependencyOrder, progressOf } from './progress'
 import { groupBy } from './groups'
 
 const item = (id: string, extra: Partial<Item> = {}): Item => ({
@@ -69,12 +69,6 @@ describe('relations between items', () => {
   it('finds the children of a story by their parent', () => {
     expect(childrenOf([story, first, second, third], 'p#S1')).toEqual([first, second])
     expect(childrenOf([story], null)).toEqual([])
-  })
-
-  it('tells which dependencies still block an item', () => {
-    const blockers = blockersOf(second, indexByReference([first, second, third]))
-    expect(blockers.open).toEqual([third])
-    expect(blockers.missing).toEqual(['q#T9'])
   })
 
   it('orders items after what they depend on, surviving a cycle', () => {

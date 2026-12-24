@@ -20,7 +20,7 @@ use crate::history::History;
 use crate::item::Kind;
 use crate::node::{Category, Effective, Stage};
 use crate::rank::{self, Placement};
-use crate::relations::Index;
+use crate::ready::{Reason, Resolver, Status};
 use crate::release;
 use crate::release::depends::{self, Key, Target};
 use crate::tree::{Item, NodePath, Tree};
@@ -91,7 +91,7 @@ pub fn gather(
         cache: HashMap::new(),
     };
     let (releases, release_index) = releases(tree, &scope, &mut configs, &node_rank);
-    let index = Index::new(tree);
+    let ready = Resolver::new(tree);
     let work: Vec<&Item> = tree
         .items_within(Some(&scope))
         .filter(|item| matches!(item.kind, Kind::Task | Kind::Story | Kind::Epic))
@@ -108,7 +108,7 @@ pub fn gather(
         .filter(|item| item.kind != Kind::Task)
         .collect();
     for (item, _) in &units_items {
-        let (story, epic) = containers(&index, item);
+        let (story, epic) = ready.containers(item);
         group_items.extend(story);
         group_items.extend(epic);
     }
@@ -118,7 +118,7 @@ pub fn gather(
         .iter()
         .enumerate()
         .filter_map(|(order, item)| {
-            let (_, epic) = containers(&index, item);
+            let (_, epic) = ready.containers(item);
             Some(GroupSpec {
                 reference: item.reference()?,
                 kind: item.kind,
@@ -139,7 +139,7 @@ pub fn gather(
         .filter_map(|(order, (item, estimate))| {
             unit(
                 tree,
-                &index,
+                &ready,
                 &mut configs,
                 &release_index,
                 history,
@@ -306,44 +306,23 @@ fn after_dependencies(tree: &Tree, releases: Vec<(ReleaseSpec, Vec<String>)>) ->
         .collect()
 }
 
-/// The story and the epic `item` belongs to: for a task, its story and that
-/// story's epic; for a story, itself and its epic; for an epic, itself.
-fn containers<'a>(index: &Index<'a>, item: &'a Item) -> (Option<&'a Item>, Option<&'a Item>) {
-    let parent = |child: &Item, kind: Kind| {
-        child
-            .document
-            .text("parent")
-            .and_then(|raw| index.resolve(raw, &child.node))
-            .filter(|parent| parent.kind == kind)
-    };
-    match item.kind {
-        Kind::Task => {
-            let story = parent(item, Kind::Story);
-            (story, story.and_then(|story| parent(story, Kind::Epic)))
-        }
-        Kind::Story => (Some(item), parent(item, Kind::Epic)),
-        Kind::Epic => (None, Some(item)),
-        _ => (None, None),
-    }
-}
-
 /// One piece of work, `order` being its place among all of them.
 #[allow(
     clippy::too_many_arguments,
     reason = "each argument is a distinct input the unit is built from"
 )]
-fn unit(
-    tree: &Tree,
-    index: &Index,
+fn unit<'a>(
+    tree: &'a Tree,
+    ready: &Resolver<'a>,
     configs: &mut Configs,
     release_index: &ReleaseIndex,
     history: Option<&History>,
-    item: &Item,
+    item: &'a Item,
     estimate: &estimate::Estimate,
     order: usize,
 ) -> Option<Unit> {
     let reference = item.reference()?;
-    let (story, epic) = containers(index, item);
+    let (story, epic) = ready.containers(item);
     let effective = configs.of(&item.node).clone();
     let status = item.document.text("status");
     let category = status.and_then(|status| tree.configs.category(&item.node, status));
@@ -383,39 +362,19 @@ fn unit(
             ),
     };
     let finished = matches!(state, State::Done { .. });
-    let own: Vec<&Item> = [Some(item), story, epic].into_iter().flatten().collect();
     let mut depends_on: Vec<String> = Vec::new();
     let mut open_question: Option<String> = None;
-    for holder in &own {
-        for raw in holder.document.texts("depends_on") {
-            let Some(target) = index.resolve(raw, &holder.node) else {
-                continue;
-            };
-            if target.kind == Kind::Question {
-                let settled = matches!(
-                    target.document.text("status"),
-                    Some("answered") | Some("dropped")
-                );
-                if !settled {
-                    open_question.get_or_insert_with(|| {
-                        target.reference().unwrap_or_else(|| raw.to_owned())
-                    });
-                }
-                continue;
+    let mut dropped_dependency: Option<String> = None;
+    for dependency in ready.dependencies(item) {
+        match dependency.status {
+            Status::Unmet(Reason::NotDone | Reason::Cycle) => depends_on.push(dependency.reference),
+            Status::Unmet(Reason::OpenQuestion) => {
+                open_question.get_or_insert(dependency.reference);
             }
-            let closed = target
-                .document
-                .text("status")
-                .and_then(|status| tree.configs.category(&target.node, status))
-                .is_some_and(Category::is_closed);
-            if closed || own.iter().any(|mine| std::ptr::eq(*mine, target)) {
-                continue;
+            Status::Unmet(Reason::Dropped) => {
+                dropped_dependency.get_or_insert(dependency.reference);
             }
-            if let Some(reference) = target.reference()
-                && !depends_on.contains(&reference)
-            {
-                depends_on.push(reference);
-            }
+            Status::Met | Status::Unmet(Reason::Missing | Reason::ReleaseNotDelivered) => {}
         }
     }
     Some(Unit {
@@ -442,6 +401,7 @@ fn unit(
         basis: estimate.basis,
         depends_on,
         open_question,
+        dropped_dependency,
         target: date(item, "target"),
     })
 }

@@ -13,7 +13,7 @@ export { highImpact, isMatrixUnit, isQuickWin, isQuickWinCell, matrixColumn, mat
 export { excerpt } from './model/excerpt'
 export { compareManualOrder, dropBeside, itemsRankedByMove, placeInOrder, sortByManualOrder, type Beside } from './model/manual-order'
 export { compareNatural, groupBy, type Group } from './model/groups'
-export { blockersOf, childrenOf, dependencyOrder, indexByReference, progressOf, type Blockers, type Progress } from './model/progress'
+export { childrenOf, dependencyOrder, indexByReference, progressOf, type Progress } from './model/progress'
 export { syncMessage, type SyncMessage } from './model/sync-message'
 export { daysBetween, today, waitingNames, waitingSummary } from './model/waiting'
 export { CategoryBar } from './ui/category-bar'

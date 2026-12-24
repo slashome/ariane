@@ -177,6 +177,10 @@ pub struct Unit {
     /// `depends_on`, as `<node>#<id>`: it is never scheduled while this
     /// stays open (SPEC.md §3.2, §3.3, ADR-0031).
     pub open_question: Option<String>,
+    /// The dropped task, story or epic this item, its story or its epic
+    /// names in `depends_on`, as `<node>#<id>`: it is never scheduled while
+    /// the dependency stays (SPEC.md §3.3, ADR-0042 §4 bis).
+    pub dropped_dependency: Option<String>,
     /// Its desired date.
     pub target: Option<Date>,
 }

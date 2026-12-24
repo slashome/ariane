@@ -485,6 +485,7 @@ fn unscheduled(view: &View, entries: &[Unscheduled]) -> String {
             (Reason::Cycle, _) => "in a dependency cycle".to_owned(),
             (Reason::BlockedByCycle, _) => "waiting on a cycle".to_owned(),
             (Reason::OpenQuestion, _) => "waiting on an open question".to_owned(),
+            (Reason::DroppedDependency, _) => "waiting on dropped work".to_owned(),
         };
         let reference = view.short(&entry.reference);
         match reasons.iter_mut().find(|(known, _)| *known == reason) {

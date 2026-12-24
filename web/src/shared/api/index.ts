@@ -190,6 +190,8 @@ export type {
   FlaggedItem,
   Unscheduled,
   UnscheduledReason,
+  Unmet,
+  UnmetReason,
   ClosedDate,
   DateRange,
   SyncReport,

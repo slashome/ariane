@@ -280,6 +280,10 @@ pub enum Reason {
     /// It, its story or its epic names an open question in `depends_on`,
     /// directly or through a chain of dependencies (ADR-0031).
     OpenQuestion,
+    /// It, its story or its epic names a dropped task, story or epic in
+    /// `depends_on`, directly or through a chain of dependencies (ADR-0042
+    /// §4 bis).
+    DroppedDependency,
 }
 
 /// Open work the forecast shows but does not schedule.

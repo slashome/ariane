@@ -20,6 +20,7 @@ use crate::history::History;
 use crate::item::Kind;
 use crate::node::Category;
 use crate::rank;
+use crate::ready::{Readiness, Resolver};
 use crate::relations;
 use crate::release::{self, EffectiveRelease};
 use crate::tree::{Item, NodePath, Tree};
@@ -92,6 +93,10 @@ pub struct Row<'a> {
     pub touches: Vec<&'a str>,
     /// `excludes` as `<node>#<id>` references, in header order.
     pub excludes: Vec<String>,
+    /// For a task, a story or an epic in a listing, `ready` and the `unmet`
+    /// dependencies and releases that hold it back (SPEC.md §1.3 *Ready*).
+    #[serde(flatten, skip_serializing_if = "Option::is_none")]
+    pub readiness: Option<Readiness>,
     /// Schema version of the file; `None` for a file not migrated yet.
     pub version: Option<u64>,
     /// Path of the file relative to the repository root.
@@ -125,19 +130,22 @@ pub struct Selection<'a> {
 }
 
 /// The rows of the items of `scope` that `selection` keeps: nodes and kinds in
-/// tree order, the items of each in their manual order ([`rank::sort`]).
+/// tree order, the items of each in their manual order ([`rank::sort`]), each
+/// with its readiness.
 /// The command and `GET /api/items` both list items through it.
 pub fn rows<'a>(
     tree: &'a Tree,
     scope: Option<&'a NodePath>,
     selection: &Selection,
 ) -> Vec<Row<'a>> {
+    let ready = Resolver::new(tree);
     let mut rows: Vec<Row> = tree
         .items_within(scope)
         .filter(|item| selection.archived || !item.archived)
         .filter(|item| selection.kinds.is_empty() || selection.kinds.contains(&item.kind))
         .map(|item| {
             let mut row = row(tree, item);
+            row.readiness = ready.readiness(item);
             if selection.body {
                 row.body = Some(&item.document.body);
             }
@@ -177,6 +185,7 @@ pub fn run(tree: &Tree, args: &TasksArgs, scope: Option<&NodePath>) -> Result<Ex
 /// Builds the row of one item, resolving its status category through the
 /// node's effective workflow and its release through its story, its epic and
 /// the node's declared releases (inherited `node.toml` files, SPEC.md §1.5).
+/// Its readiness, which reads the whole tree, is left to [`with_readiness`].
 pub fn row<'a>(tree: &'a Tree, item: &'a Item) -> Row<'a> {
     let document = &item.document;
     let config = tree.configs.effective(&item.node);
@@ -215,12 +224,20 @@ pub fn row<'a>(tree: &'a Tree, item: &'a Item) -> Row<'a> {
         claimed_by: document.text("claimed_by"),
         touches: document.texts("touches"),
         excludes: relations::excludes(item),
+        readiness: None,
         version: document.version(),
         path: item.relative.to_string_lossy().into_owned(),
         updated: None,
         closed_approx: None,
         body: None,
     }
+}
+
+/// The row of `item` with its readiness, for a caller that shows one item.
+pub fn with_readiness<'a>(tree: &'a Tree, item: &'a Item) -> Row<'a> {
+    let mut row = row(tree, item);
+    row.readiness = Resolver::new(tree).readiness(item);
+    row
 }
 
 /// Dates `row`, the row of `item`, from `history`: its latest commit and, when
@@ -377,6 +394,43 @@ mod tests {
         assert!(json.get("closed_approx").is_none());
         assert_eq!(json["type"], serde_json::Value::Null);
         assert_eq!(json["closed"], serde_json::Value::Null);
+    }
+
+    #[test]
+    fn a_listed_piece_of_work_says_whether_it_is_ready_and_what_holds_it_back() {
+        let repo = Repo::new();
+        repo.write(
+            "p/tasks/T1-a.md",
+            "---\nariane: 3\nnode: p\nid: T1\ntitle: A\nstatus: dropped\n---\n",
+        )
+        .write(
+            "p/tasks/T2-b.md",
+            "---\nariane: 3\nnode: p\nid: T2\ntitle: B\nstatus: todo\ndepends_on: [T1]\n---\n",
+        )
+        .write(
+            "p/tasks/T3-c.md",
+            "---\nariane: 3\nnode: p\nid: T3\ntitle: C\nstatus: todo\n---\n",
+        )
+        .write(
+            "p/questions/Q1-q.md",
+            "---\nariane: 3\nnode: p\nid: Q1\ntitle: Q\nstatus: open\nasked_to: [hermes]\n---\n",
+        );
+        let tree = Tree::load(repo.root()).unwrap();
+        let listed = rows(&tree, None, &Selection::default());
+        let json = |id: &str| {
+            serde_json::to_value(listed.iter().find(|row| row.id == Some(id)).unwrap()).unwrap()
+        };
+        assert_eq!(json("T2")["ready"], false);
+        assert_eq!(
+            json("T2")["unmet"],
+            serde_json::json!([{ "reference": "p#T1", "reason": "dropped" }])
+        );
+        assert_eq!(json("T3")["ready"], true);
+        assert_eq!(json("T3")["unmet"], serde_json::json!([]));
+        assert!(json("Q1").get("ready").is_none());
+        assert!(json("Q1").get("unmet").is_none());
+        let single = serde_json::to_value(row(&tree, &tree.items[1])).unwrap();
+        assert!(single.get("ready").is_none());
     }
 
     #[test]

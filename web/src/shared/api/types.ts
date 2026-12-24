@@ -38,6 +38,13 @@ export interface Pricing extends Record<SizeKey, number> {
   tester: Tester
 }
 
+export type UnmetReason = 'not_done' | 'dropped' | 'open_question' | 'missing' | 'cycle' | 'release_not_delivered'
+
+export interface Unmet {
+  reference: string
+  reason: UnmetReason
+}
+
 export interface Item {
   node: string
   id: string | null
@@ -71,6 +78,8 @@ export interface Item {
   claimed_by: string | null
   touches: string[]
   excludes: string[]
+  ready?: boolean
+  unmet?: Unmet[]
   version: number | null
   path: string
   updated?: string | null
@@ -875,7 +884,15 @@ export interface ReleasePlan extends ForecastSummary {
   epics: EpicPlan[]
 }
 
-export type UnscheduledReason = 'parking' | 'closed_release' | 'no_release' | 'undeclared_release' | 'cycle' | 'blocked_by_cycle'
+export type UnscheduledReason =
+  | 'parking'
+  | 'closed_release'
+  | 'no_release'
+  | 'undeclared_release'
+  | 'cycle'
+  | 'blocked_by_cycle'
+  | 'open_question'
+  | 'dropped_dependency'
 
 export interface Unscheduled {
   reference: string

@@ -421,6 +421,8 @@ fn unscheduled(input: &Input, schedule: &Schedule) -> Vec<Unscheduled> {
         }
         let reason = if schedule.open_question.contains(&index) {
             Reason::OpenQuestion
+        } else if schedule.dropped_dependency.contains(&index) {
+            Reason::DroppedDependency
         } else {
             match &unit.release {
                 Planned::Parking(_) => Reason::Parking,
