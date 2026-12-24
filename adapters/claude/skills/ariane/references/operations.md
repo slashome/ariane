@@ -33,6 +33,15 @@ The detail behind "Attach the discussion to its item, first" in `SKILL.md`:
 5. A branch or a pull request created before the focus waits, for 12 hours at most, and is recorded under the same rule when the focus is set.
 6. When a message `Ariane: … Not recorded: …` names a link that is the item's work, add it to the item's `branches` (`<owner>/<repo>:<branch>`) or `pull_requests` (URL) by hand; `ariane links --apply` catches up pull requests that write the item's full `<node>#<id>`.
 
+## Claims and concurrency (coming)
+
+**Not implemented yet.** Until `ariane claim` ships, run none of these commands and write none of these keys; if the user asks to claim a task, say it is coming. What they will do, so that you can explain it:
+
+1. **Available** means: status in the `backlog` or `todo` category; ready — every item named in the task's `depends_on`, its story's and its epic's, is `done` or `dropped` (for a story or an epic split into tasks, all its work), a question is `answered` or `dropped`, and every release its release waits for is delivered; free — no `claimed_by`, and not in the `in_progress` category; and concurrent with no held task.
+2. **Concurrent** means: their `touches` overlap in the same repository, one path a prefix of the other segment by segment (`src/api` and `src/api/x.rs`, never `src/apix`), or an `excludes` of either task, its story or its epic names the other, its story or its epic. It is not an order: `depends_on` is.
+3. To take work, `ariane next <node> --claim` takes the first available `todo` task in the forecast's order; `ariane claim <node>#<id>` takes one the user chose, and its refusal says who holds it or what it waits for. Either one writes `claimed_by` and an `in_progress` status, commits and pushes that file, and focuses you on the task. A refusal is reported, never worked around by editing the header.
+4. A claim never expires. A task held by an agent that stopped is released by the user's decision, `ariane unclaim <node>#<id> --force`, never on your own initiative. Moving a task into `backlog`, `todo`, `done` or `dropped` removes its `claimed_by`.
+
 ## Typical operations
 
 - **"Where are we?" / "What's next?"** — live state from `ariane tasks --json`, judgment from the items (their bodies, the node's ressources); flag stale dates and what contradicts.

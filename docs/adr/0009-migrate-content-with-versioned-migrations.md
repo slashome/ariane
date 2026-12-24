@@ -36,6 +36,8 @@ Against that, some content is already structured: a node whose items all carry a
 
 French keys such as these (`titre → title`, `statut → status`, `jalon → milestone`, `depend → depends_on`) are handled by the deterministic stage: they are the first fixture of `0 → 1`.
 
+> **Amended 2026-12-24: the claim commands commit, `migrate` still does not** ([ADR-0042](0042-claim-tasks-in-their-header-and-lock-them-by-a-push.md)). `ariane claim`, `ariane next --claim` and `ariane unclaim` commit and push one item file on the content repository's default branch: the push is the lock that keeps two agents off one task. That exception is stated and bounded in ADR-0042 and is not repeated here; `migrate` keeps rule 3. The keys it adds are optional, so no migration is needed for them.
+
 ## Consequences
 
 - A header change stops being a hand edit on every file. It becomes one migration, reviewed once as code, applied the same way everywhere.

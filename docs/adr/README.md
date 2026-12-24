@@ -75,6 +75,7 @@ A closing *Revisit if* section names the conditions under which the decision wou
 | [0039](0039-tie-recorded-work-to-the-focused-item.md) | Tie recorded branches and pull requests to the focused item | Accepted | 2026-12-12 |
 | [0040](0040-add-a-crt-appearance-beside-light-and-dark.md) | Add a CRT appearance beside light and dark | Accepted | 2026-12-23 |
 | [0041](0041-point-to-host-repository-files-from-item-bodies.md) | Point to host repository files from item bodies | Accepted | 2026-12-23 |
+| [0042](0042-claim-tasks-in-their-header-and-lock-them-by-a-push.md) | Claim tasks in their header, and lock them by a push to the content repository | Accepted | 2026-12-24 |
 
 ## Archived
 

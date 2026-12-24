@@ -73,6 +73,8 @@ A child node inherits its ancestors' `node.toml`: fields accumulate, and a workf
 
 > **Amended 2026-10-31.** A core key `rank`, an integer, gives an item its place in the manual order of its node and kind ([ADR-0022](0022-order-items-by-a-sparse-rank-in-their-header.md)). It is optional, so the schema version stays `1`: every existing file remains valid, and an older CLI keeps the key as an undeclared custom key.
 
+> **Amended 2026-12-24.** Three core keys say who holds a task and what it must not run beside ([ADR-0042](0042-claim-tasks-in-their-header-and-lock-them-by-a-push.md)): `claimed_by` (a task's holder, a `[people]` handle or `agent:<session>[/<agent>]`), `touches` (a task's zones, paths of the node's repositories) and `excludes` (references to tasks, stories or epics it must never run at the same time as). They are optional, so the schema version stays `3`: every existing file remains valid, and an older CLI keeps them as undeclared custom keys.
+
 **8. Unknown keys are tolerated and preserved.** A tool reading a key it does not know keeps it byte for byte, so an older CLI never destroys what a newer one wrote. `doctor` reports an undeclared key as a warning, not an error.
 
 **9. The prose header disappears on migration.** One source per fact. Context that is not metadata — "validé par … le …" — moves into the body. git keeps the history of what the header said.

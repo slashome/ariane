@@ -85,3 +85,5 @@ Rejected on a factual basis: git does not store renames, it detects them by simi
 - **Multi-user projects** (post-v1) require one central repository to hold several users' trees.
 - **A node's content must outlive the node with a citable external identity** (permalinks, archival), which would call for an opaque ID.
 - **Scale changes**: beyond a few hundred nodes with weekly renames, the churn of rename commits would become the dominant cost.
+
+> **Amended 2026-12-24: several agents on one tree come first, through claims** ([ADR-0042](0042-claim-tasks-in-their-header-and-lock-them-by-a-push.md), `slashome/ariane#R020`). Before several users share a central repository, several agents — on one machine or several — work on one tree at once. They coordinate through the item header (`claimed_by`, `touches`, `excludes`) and a push to the content repository's default branch, not through the layout: the mirror stays 1:1. Multi-user projects in the sense above are still post-v1.

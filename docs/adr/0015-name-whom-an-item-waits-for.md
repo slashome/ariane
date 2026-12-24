@@ -21,6 +21,8 @@ A node bound to a team's monday board inherits that board's statuses, and a team
 - **Validation is its own reason** (added the same day): a ticket in a "To validate" status waits for someone to check it in preprod, which is neither a code review nor an answer; it maps both ways to that label.
 - **Leaving the wait is the owner's choice.** The previous status is not remembered: the agent asks where the item goes; in the interface, the column it is dropped in decides.
 
+> **Amended 2026-12-24: the directory also names who holds a task** ([ADR-0042](0042-claim-tasks-in-their-header-and-lock-them-by-a-push.md)). A person's claim writes their handle in `claimed_by`, checked against the same `[people]`. A claim survives the move into the `waiting` category — the work in review keeps its zones busy — and `waiting_for` names who it waits for, beside who holds it. Renaming or removing a person follows `claimed_by` as it follows `waiting_for`.
+
 ## Consequences
 
 - Boards gain a waiting column everywhere, the "All nodes" Kanban included, and cards say who and for how long.

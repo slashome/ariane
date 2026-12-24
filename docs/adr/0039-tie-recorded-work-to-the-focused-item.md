@@ -27,6 +27,8 @@ Each time, an agent had to undo the record by hand. A wrong record is worse than
   Anything else is not recorded, and the hook tells the agent why and to add it by hand if it is that item's work. Links that waited for a focus are judged by the same rule when it is set.
 - **Helpers are not work.** A branch created in a repository or a worktree under a temporary directory (`$TMPDIR`, `/tmp`, `/var/tmp`) is never recorded nor kept waiting. A pull request is always considered: opening one is deliberate.
 
+> **Amended 2026-12-24: a claim focuses, and outlives the focus** ([ADR-0042](0042-claim-tasks-in-their-header-and-lock-them-by-a-push.md)). `ariane claim` and `ariane next --claim` set the claiming agent's focus with the key it claims under, `agent:<session>` or `agent:<session>/<agent>`, so a subagent's claim is its own. That key is written in the item's `claimed_by` and pushed: the session id, kept so far in machine state, becomes visible in shared content, as an opaque holder. The focus still lapses after 12 hours; the claim never does, and running `ariane focus` again renews only the focus.
+
 ## Consequences
 
 - Parallel subagents of one conversation record into their own items, and a conversation picked up the next day records nothing until it focuses again.
