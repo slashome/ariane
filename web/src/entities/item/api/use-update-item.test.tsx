@@ -38,6 +38,9 @@ const item: Item = {
   waiting_for: [],
   waiting_on: null,
   waiting_since: null,
+  claimed_by: null,
+  touches: [],
+  excludes: [],
   version: 1,
   path: 'tree/game/tasks/T001.md',
 }

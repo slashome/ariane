@@ -86,6 +86,12 @@ pub struct Row<'a> {
     pub waiting_on: Option<&'a str>,
     /// Since when it waits.
     pub waiting_since: Option<&'a str>,
+    /// Who holds the task, as written in `claimed_by` (ADR-0042).
+    pub claimed_by: Option<&'a str>,
+    /// The zones of the host repositories the task works in, as written.
+    pub touches: Vec<&'a str>,
+    /// `excludes` as `<node>#<id>` references, in header order.
+    pub excludes: Vec<String>,
     /// Schema version of the file; `None` for a file not migrated yet.
     pub version: Option<u64>,
     /// Path of the file relative to the repository root.
@@ -206,6 +212,9 @@ pub fn row<'a>(tree: &'a Tree, item: &'a Item) -> Row<'a> {
         waiting_for: document.texts("waiting_for"),
         waiting_on: document.text("waiting_on"),
         waiting_since: document.text("waiting_since"),
+        claimed_by: document.text("claimed_by"),
+        touches: document.texts("touches"),
+        excludes: relations::excludes(item),
         version: document.version(),
         path: item.relative.to_string_lossy().into_owned(),
         updated: None,

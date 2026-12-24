@@ -16,6 +16,9 @@ branches:
 - 'hermes/express:feat/live-map'
 pull_requests:
 - 'https://github.com/hermes/express/pull/214'
+claimed_by: hermes
+touches:
+- 'apps/web/tracking/map/'
 ---
 
 # T001 — Live courier map

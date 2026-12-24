@@ -68,6 +68,9 @@ export interface Item {
   waiting_for: string[]
   waiting_on: WaitingReason | null
   waiting_since: string | null
+  claimed_by: string | null
+  touches: string[]
+  excludes: string[]
   version: number | null
   path: string
   updated?: string | null

@@ -52,6 +52,11 @@ pub fn depends_on(item: &Item) -> Vec<String> {
     refs(item, "depends_on")
 }
 
+/// The `excludes` entries of `item` as `<node>#<id>`, in header order.
+pub fn excludes(item: &Item) -> Vec<String> {
+    refs(item, "excludes")
+}
+
 /// Any list-of-references key of `item`, each as `<node>#<id>`, in header
 /// order: `depends_on`, or a question's `outcome` (ADR-0031).
 pub fn refs(item: &Item, key: &str) -> Vec<String> {
