@@ -417,6 +417,110 @@ fn an_open_question_of_a_story_blocks_every_task_inside_it() {
 }
 
 #[test]
+fn dropped_work_unschedules_what_depends_on_it_directly_or_through_a_chain() {
+    let repo = repo(NODE);
+    repo.write(
+        "p/tasks/T1-a.md",
+        &item("T1", "dropped", "release: '1.0'\n"),
+    )
+    .write(
+        "p/tasks/T2-b.md",
+        &item("T2", "todo", "release: '1.0'\ndepends_on:\n- T1\n"),
+    )
+    .write(
+        "p/tasks/T3-c.md",
+        &item("T3", "todo", "release: '1.0'\ndepends_on:\n- T2\n"),
+    )
+    .write("p/tasks/T4-d.md", &item("T4", "todo", "release: '1.0'\n"));
+    let forecast = relative(&repo);
+    assert_eq!(sequence(&forecast), ["p#T4"]);
+    let reasons: Vec<(&str, Reason)> = forecast
+        .unscheduled
+        .iter()
+        .map(|entry| (entry.reference.as_str(), entry.reason))
+        .collect();
+    assert_eq!(
+        reasons,
+        [
+            ("p#T2", Reason::DroppedDependency),
+            ("p#T3", Reason::DroppedDependency)
+        ]
+    );
+    assert!(flagged(&forecast, WarningKind::UnscheduledDependency).is_empty());
+}
+
+#[test]
+fn a_dropped_story_named_by_a_story_holds_back_every_task_inside_it() {
+    let repo = repo(NODE);
+    repo.write("p/stories/S1-s.md", &item("S1", "dropped", ""))
+        .write("p/tasks/T1-a.md", &item("T1", "done", "parent: S1\n"))
+        .write(
+            "p/stories/S2-s.md",
+            &item("S2", "todo", "release: '1.0'\ndepends_on:\n- S1\n"),
+        )
+        .write("p/tasks/T2-b.md", &item("T2", "todo", "parent: S2\n"))
+        .write("p/tasks/T3-c.md", &item("T3", "todo", "release: '1.0'\n"));
+    let forecast = relative(&repo);
+    assert_eq!(sequence(&forecast), ["p#T3"]);
+    let reasons: Vec<(&str, Reason)> = forecast
+        .unscheduled
+        .iter()
+        .map(|entry| (entry.reference.as_str(), entry.reason))
+        .collect();
+    assert_eq!(reasons, [("p#T2", Reason::DroppedDependency)]);
+}
+
+#[test]
+fn finished_work_naming_dropped_work_holds_nothing_back() {
+    let repo = repo(NODE);
+    repo.write("p/tasks/T1-a.md", &item("T1", "dropped", ""))
+        .write("p/stories/S1-s.md", &item("S1", "todo", "release: '1.0'\n"))
+        .write(
+            "p/tasks/T2-b.md",
+            &item("T2", "dropped", "parent: S1\ndepends_on:\n- T1\n"),
+        )
+        .write("p/tasks/T3-c.md", &item("T3", "todo", "parent: S1\n"))
+        .write(
+            "p/tasks/T4-d.md",
+            &item("T4", "todo", "release: '1.0'\ndepends_on:\n- S1\n"),
+        );
+    let forecast = relative(&repo);
+    assert_eq!(sequence(&forecast), ["p#T3", "p#T4"]);
+    assert!(forecast.unscheduled.is_empty());
+}
+
+#[test]
+fn an_open_question_comes_before_dropped_work_as_the_reason() {
+    let repo = repo(NODE);
+    repo.write(
+        "p/questions/Q1-q.md",
+        "---\nariane: 3\nnode: p\nid: Q1\ntitle: Q1\nstatus: open\nasked_to: [slashome]\n---\n",
+    )
+    .write("p/tasks/T1-a.md", &item("T1", "dropped", ""))
+    .write(
+        "p/tasks/T2-b.md",
+        &item("T2", "todo", "release: later\ndepends_on:\n- T1\n- Q1\n"),
+    )
+    .write(
+        "p/tasks/T3-c.md",
+        &item("T3", "todo", "release: later\ndepends_on:\n- T1\n"),
+    );
+    let forecast = relative(&repo);
+    let reasons: Vec<(&str, Reason)> = forecast
+        .unscheduled
+        .iter()
+        .map(|entry| (entry.reference.as_str(), entry.reason))
+        .collect();
+    assert_eq!(
+        reasons,
+        [
+            ("p#T2", Reason::OpenQuestion),
+            ("p#T3", Reason::DroppedDependency)
+        ]
+    );
+}
+
+#[test]
 fn parking_unplanned_and_undeclared_work_is_shown_not_scheduled() {
     let repo = repo(NODE);
     repo.write("p/tasks/T1-a.md", &item("T1", "todo", "release: later\n"))

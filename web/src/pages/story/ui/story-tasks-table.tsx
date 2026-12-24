@@ -3,7 +3,7 @@ import { idColumn, isClosed, ItemLink, statusColumn, titleColumn } from '@/entit
 import { statusLabel, useNodes } from '@/entities/node'
 import type { NodeSummary } from '@/shared/api'
 import { DataTable, EmptyState, type Column } from '@/shared/ui'
-import type { StoryTask } from '../model/story-tasks'
+import { isNeverMet, waitsForLabel, type StoryTask } from '../model/story-tasks'
 
 type Readiness = 'ready' | 'waiting' | 'closed'
 
@@ -39,24 +39,30 @@ function ReadinessLabel({ row }: { row: StoryTask }) {
   )
 }
 
-function Blockers({ row, scope }: { row: StoryTask; scope: string }) {
-  if (row.blockers.open.length === 0 && row.blockers.missing.length === 0) {
+function WaitsForList({ row, scope }: { row: StoryTask; scope: string }) {
+  if (row.waitsFor.length === 0) {
     return <span className="text-xs text-muted-foreground">—</span>
   }
   return (
     <ul className="flex flex-wrap gap-1">
-      {row.blockers.open.map((blocker) => (
-        <li key={blocker.path}>
-          <ItemLink item={blocker} className="rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[11px] text-amber-800 dark:text-amber-200">
-            {blocker.node === scope ? blocker.id : blocker.reference}
-          </ItemLink>
-        </li>
-      ))}
-      {row.blockers.missing.map((reference) => (
-        <li key={reference} className="rounded bg-red-500/15 px-1.5 py-0.5 font-mono text-[11px] text-red-700 dark:text-red-300" title="Points to no item">
-          {reference}
-        </li>
-      ))}
+      {row.waitsFor.map((waitsFor) => {
+        const tone = isNeverMet(waitsFor)
+          ? 'bg-red-500/15 text-red-700 dark:text-red-300'
+          : 'bg-amber-500/15 text-amber-800 dark:text-amber-200'
+        const className = `rounded px-1.5 py-0.5 font-mono text-[11px] ${tone}`
+        const title = waitsForLabel(waitsFor.reason)
+        return (
+          <li key={waitsFor.reference} title={title}>
+            {waitsFor.item === null ? (
+              <span className={className}>{waitsFor.reference}</span>
+            ) : (
+              <ItemLink item={waitsFor.item} className={className}>
+                {waitsFor.item.node === scope ? waitsFor.item.id : waitsFor.reference}
+              </ItemLink>
+            )}
+          </li>
+        )
+      })}
     </ul>
   )
 }
@@ -73,8 +79,8 @@ function columnsFor(nodes: NodeSummary[], scope: string): Column<StoryTask>[] {
     {
       id: 'blockers',
       header: 'Waits for',
-      sortValue: (row) => row.blockers.open.length + row.blockers.missing.length || null,
-      cell: (row) => <Blockers row={row} scope={scope} />,
+      sortValue: (row) => row.waitsFor.length || null,
+      cell: (row) => <WaitsForList row={row} scope={scope} />,
     },
     {
       id: 'readiness',

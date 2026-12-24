@@ -1,5 +1,4 @@
 import type { Category, Item } from '@/shared/api'
-import { isClosed } from './categories'
 
 export interface Progress {
   counts: Record<Category, number>
@@ -35,25 +34,6 @@ export function indexByReference(items: Item[]): Map<string, Item> {
 
 export function childrenOf(items: Item[], reference: string | null): Item[] {
   return reference === null ? [] : items.filter((item) => item.parent === reference)
-}
-
-export interface Blockers {
-  open: Item[]
-  missing: string[]
-}
-
-export function blockersOf(item: Item, byReference: Map<string, Item>): Blockers {
-  const open: Item[] = []
-  const missing: string[] = []
-  for (const reference of item.depends_on) {
-    const target = byReference.get(reference)
-    if (target === undefined) {
-      missing.push(reference)
-    } else if (!isClosed(target.category)) {
-      open.push(target)
-    }
-  }
-  return { open, missing }
 }
 
 export function dependencyOrder(items: Item[]): Item[] {

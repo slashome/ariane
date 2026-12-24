@@ -22,6 +22,7 @@ use crate::history::History;
 use crate::host::{Clones, Resolution, Resolved};
 use crate::item::Kind;
 use crate::node::Category;
+use crate::ready::{Readiness, Reason};
 use crate::relations::{self, Relations};
 use crate::tasks::{self, Row};
 use crate::tree::{Item, NodePath, Tree, parse_reference};
@@ -84,7 +85,7 @@ pub fn shown<'a>(
     dates: Option<&History>,
     clones: &Clones,
 ) -> Shown<'a> {
-    let mut row = tasks::row(tree, item);
+    let mut row = tasks::with_readiness(tree, item);
     if let Some(history) = dates {
         tasks::date(tree, item, &mut row, history);
     }
@@ -318,11 +319,38 @@ fn print_text(shown: &Shown) {
     if !relations.unresolved.is_empty() {
         println!("unresolved: {}", relations.unresolved.join(", "));
     }
+    if let Some(readiness) = &row.readiness {
+        println!("ready:      {}", describe_readiness(readiness));
+    }
     for (index, pointer) in shown.pointers.iter().enumerate() {
         let label = if index == 0 { "pointers:" } else { "" };
         println!("{label:<11} {}", describe_pointer(pointer));
     }
     println!("\n{}", shown.body.trim_end());
+}
+
+/// Whether the item is ready in words: `yes`, or `no, waits for` each
+/// dependency or release not met with why, such as `hermes#T004 (dropped)`.
+fn describe_readiness(readiness: &Readiness) -> String {
+    if readiness.ready {
+        return "yes".to_owned();
+    }
+    let unmet: Vec<String> = readiness
+        .unmet
+        .iter()
+        .map(|unmet| {
+            let reason = match unmet.reason {
+                Reason::NotDone => "not done",
+                Reason::Dropped => "dropped",
+                Reason::OpenQuestion => "open question",
+                Reason::Missing => "missing",
+                Reason::Cycle => "in a cycle",
+                Reason::ReleaseNotDelivered => "release not delivered",
+            };
+            format!("{} ({reason})", unmet.reference)
+        })
+        .collect();
+    format!("no, waits for {}", unmet.join(", "))
 }
 
 /// The item's kind as its JSON word.
@@ -449,5 +477,33 @@ mod tests {
         assert_eq!(json["body"], "# S\n\nBody.\n");
         assert_eq!(json["relations"]["children"][0]["reference"], "p#T1");
         assert_eq!(json["relations"]["dependents"], serde_json::json!([]));
+        assert_eq!(json["ready"], true);
+        assert_eq!(json["unmet"], serde_json::json!([]));
+    }
+
+    #[test]
+    fn readiness_reads_in_words() {
+        let ready = Readiness {
+            ready: true,
+            unmet: Vec::new(),
+        };
+        assert_eq!(describe_readiness(&ready), "yes");
+        let held = Readiness {
+            ready: false,
+            unmet: vec![
+                crate::ready::Unmet {
+                    reference: "hermes#T004".to_owned(),
+                    reason: Reason::Dropped,
+                },
+                crate::ready::Unmet {
+                    reference: "hermes@1.0".to_owned(),
+                    reason: Reason::ReleaseNotDelivered,
+                },
+            ],
+        };
+        assert_eq!(
+            describe_readiness(&held),
+            "no, waits for hermes#T004 (dropped), hermes@1.0 (release not delivered)"
+        );
     }
 }

@@ -77,6 +77,9 @@ mod proxy;
 mod question;
 /// The manual order of items.
 mod rank;
+/// Whether a piece of work is ready: the one rule the forecast, the CLI and
+/// the interface share (ADR-0042 §3).
+mod ready;
 /// Parents, children, dependencies and dependents of items.
 mod relations;
 /// The effective release of an item, through its story and epic, and

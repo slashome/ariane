@@ -63,6 +63,12 @@ pub struct Schedule {
     /// is never scheduled while the question stays open (SPEC.md §3.2,
     /// §3.3, ADR-0031).
     pub open_question: Vec<usize>,
+    /// Work that names a dropped task, story or epic in its own, its story's
+    /// or its epic's `depends_on`, directly or through a chain of
+    /// dependencies, and is not already held back by an open question: it is
+    /// never scheduled while the dependency stays (SPEC.md §3.3, ADR-0042
+    /// §4 bis).
+    pub dropped_dependency: Vec<usize>,
 }
 
 /// Whether a unit is scheduled: open and planned in a declared release.
@@ -111,8 +117,13 @@ pub fn order_key(input: &Input, index: usize) -> (usize, usize, usize, usize, us
 pub fn run(input: &Input) -> Schedule {
     let mut schedule = Schedule::default();
     let targets = members(input);
-    let blocked = open_question_blocked(input, &targets);
-    schedule.open_question = blocked.iter().copied().collect();
+    let question = held_back(input, &targets, |unit| unit.open_question.is_some());
+    let dropped = held_back(input, &targets, |unit| unit.dropped_dependency.is_some());
+    schedule.open_question = question.iter().copied().collect();
+    schedule.open_question.sort_unstable();
+    schedule.dropped_dependency = dropped.difference(&question).copied().collect();
+    schedule.dropped_dependency.sort_unstable();
+    let blocked: HashSet<usize> = question.union(&dropped).copied().collect();
     let mut pending: Vec<usize> = (0..input.units.len())
         .filter(|index| schedulable(&input.units[*index]) && !blocked.contains(index))
         .collect();
@@ -331,15 +342,19 @@ fn members(input: &Input) -> HashMap<&str, Vec<usize>> {
     members
 }
 
-/// Every unit that cannot be scheduled because it, its story or its epic
-/// names an open question in `depends_on`, directly or through a chain of
-/// ordinary dependencies on such work (SPEC.md §3.2, §3.3, ADR-0031): the
-/// seed is the units with their own `open_question`, then the set grows by
-/// the same rule `resolve` uses for a dependency on a story or an epic,
-/// until nothing more is added.
-fn open_question_blocked(input: &Input, members: &HashMap<&str, Vec<usize>>) -> HashSet<usize> {
+/// Every open unit that cannot be scheduled because `seed` holds it back — it,
+/// its story or its epic names an open question, or dropped work, in
+/// `depends_on` (SPEC.md §3.2, §3.3, ADR-0031, ADR-0042) — or because it
+/// waits on such a unit through a chain of ordinary dependencies: the set
+/// grows by the same rule `resolve` uses for a dependency on a story or an
+/// epic, until nothing more is added.
+fn held_back(
+    input: &Input,
+    members: &HashMap<&str, Vec<usize>>,
+    seed: impl Fn(&Unit) -> bool,
+) -> HashSet<usize> {
     let mut blocked: HashSet<usize> = (0..input.units.len())
-        .filter(|index| input.units[*index].open_question.is_some())
+        .filter(|index| input.units[*index].state.is_open() && seed(&input.units[*index]))
         .collect();
     loop {
         let mut grew = false;

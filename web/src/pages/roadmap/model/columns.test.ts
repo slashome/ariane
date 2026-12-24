@@ -48,6 +48,8 @@ describe('reasonLabel', () => {
     expect(reasonLabel({ reason: 'cycle', release: null })).toBe('dependency cycle')
     expect(reasonLabel({ reason: 'closed_release', release: '0.1' })).toBe('left in 0.1, closed')
     expect(reasonLabel({ reason: 'blocked_by_cycle', release: null })).toBe('waits on a dependency cycle')
+    expect(reasonLabel({ reason: 'open_question', release: '1.0' })).toBe('waits on an open question')
+    expect(reasonLabel({ reason: 'dropped_dependency', release: '1.0' })).toBe('waits on dropped work')
   })
 })
 
