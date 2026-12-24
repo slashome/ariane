@@ -36,6 +36,8 @@ The owner's rule is that a discussion about work is attached to its item first â
 
 > **Amended 2026-12-24: a claim sets the focus, and is shared** ([ADR-0042](0042-claim-tasks-in-their-header-and-lock-them-by-a-push.md)). `ariane claim <ref>` and `ariane next --claim` focus the claiming agent on the task, with the same key; the hook recognises them as it recognises `ariane focus`, and reads the task `next --claim` printed from its output. The focus stays machine state; the claim is written in the item and pushed, so another machine sees it. The hook itself still never commits.
 
+> **Amended 2026-12-24: the hook also runs before each command** ([ADR-0042](0042-claim-tasks-in-their-header-and-lock-them-by-a-push.md), amended; `slashome/ariane#T202`). `ariane hook claude-code` is installed as a `PreToolUse` hook on `Bash` too. Before the command, it touches no file: it only appends `--as agent:<session>[/<agent>]` to the `ariane claim`, `next`, `unclaim` and `whoami` calls of the line, through `updatedInput`, so that the CLI knows the agent while the command runs. It decides no permission, and leaves every other command unchanged.
+
 ## Alternatives considered
 
 ### Git hooks (`post-checkout`, a `pre-push` reading the branch)

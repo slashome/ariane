@@ -32,6 +32,7 @@ The detail behind "Attach the discussion to its item, first" in `SKILL.md`:
 4. A branch made in a repository or a worktree under a temporary directory (`/tmp`, `$TMPDIR`) is a helper and is never recorded. A pull request always counts.
 5. A branch or a pull request created before the focus waits, for 12 hours at most, and is recorded under the same rule when the focus is set.
 6. When a message `Ariane: … Not recorded: …` names a link that is the item's work, add it to the item's `branches` (`<owner>/<repo>:<branch>`) or `pull_requests` (URL) by hand; `ariane links --apply` catches up pull requests that write the item's full `<node>#<id>`.
+7. The same hook also runs **before** each Bash command (`PreToolUse`): it appends `--as agent:<session>` (`agent:<session>/<subagent>` in a subagent) to the `ariane claim`, `next`, `unclaim` and `whoami` calls of the line, so the CLI knows which agent you are while the command runs. It changes nothing else, and leaves a line with `$(…)`, backticks or a here-document as it is. `ariane whoami` shows what it gives.
 
 ## Dropping work others depend on
 
@@ -50,7 +51,8 @@ The procedure behind "Ask before dropping what others depend on" in `SKILL.md`:
 2. **Concurrent** means: their `touches` overlap in the same repository, one path a prefix of the other segment by segment (`src/api` and `src/api/x.rs`, never `src/apix`), or an `excludes` of either task, its story or its epic names the other, its story or its epic. It is not an order: `depends_on` is.
 3. To take work, `ariane next <node> --claim` takes the first available `todo` task in the forecast's order; `ariane claim <node>#<id>` takes one the user chose, and its refusal says who holds it or what it waits for. Either one writes `claimed_by` and an `in_progress` status, commits and pushes that file, and focuses you on the task. A refusal is reported, never worked around by editing the header.
 4. A task in `waiting` or `blocked` keeps its claim. `ariane claim <node>#<id>` resumes it for its holder, or takes it over from someone else without `--force` when it is ready — the claim is rewritten, the former holder named, the status back to `in_progress` and the `waiting_*` keys removed. `next --claim` never does either: such a task waits for a person, so take it over only when the user names it.
-5. A claim never expires. A task held by an agent that stopped is released by the user's decision, `ariane unclaim <node>#<id> --force`, never on your own initiative. Moving a task into `backlog`, `todo`, `done` or `dropped` removes its `claimed_by`.
+5. You are named by the hook, never by hand: `ariane whoami` shows the holder your claims will carry. If it refuses because the session did not name its agent, the hook is not installed — tell the user rather than passing `--as` yourself.
+6. A claim never expires. A task held by an agent that stopped is released by the user's decision, `ariane unclaim <node>#<id> --force`, never on your own initiative. Moving a task into `backlog`, `todo`, `done` or `dropped` removes its `claimed_by`.
 
 ## Typical operations
 

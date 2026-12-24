@@ -26,6 +26,8 @@
 
 /// `calendar.toml`: the personal work calendar, and `ariane calendar`.
 mod calendar;
+/// Who is calling: the claimant of a claim, and `ariane whoami`.
+mod claimant;
 /// Command-line arguments, declared with `clap`.
 mod cli;
 /// The closing date `closed`: when it is written, and how it is approximated.
@@ -51,6 +53,8 @@ mod hook;
 /// The host repositories of a node, their clones on this machine, and what
 /// their default branch holds (ADR-0041).
 mod host;
+/// The agent named to the commands that need it, before they run.
+mod identify;
 /// One item file: its front-matter and its body.
 mod item;
 /// `ariane links`: pull requests found on GitHub, recorded in their items.
@@ -159,6 +163,7 @@ fn run() -> Result<ExitCode> {
             command: Some(cli::ProxyCommand::Teardown),
             ..
         }) => return proxy::teardown(),
+        cli::Command::Whoami(args) => return claimant::run(cli.claimant.as_deref(), args),
         cli::Command::Hook(args) => {
             return Ok(match args.harness {
                 cli::HookHarness::ClaudeCode => hook::run(),
@@ -221,6 +226,7 @@ fn run() -> Result<ExitCode> {
             links::run(&tree, &args, scope.as_ref())
         }
         cli::Command::Hook(_)
+        | cli::Command::Whoami(_)
         | cli::Command::Connect(_)
         | cli::Command::Pull
         | cli::Command::Demo(_) => {

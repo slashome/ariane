@@ -25,11 +25,21 @@ The owner wants Ariane able to run many agents on one project at once — the im
 
 - **`claimed_by`**, a string, on a **task** only: who holds it.
   - A person: a handle declared under an applicable `[people]` (ADR-0015), such as `daedalus`. When no agent is behind the command, the CLI writes the `owner` of `config.toml` (ADR-0013), and refuses to claim when it is not set or not declared in the node's `[people]`.
-  - An agent: `agent:<session>`, or `agent:<session>/<agent>` for a subagent — the same key its focus has (ADR-0039), so that two subagents of one conversation never share a claim. Each part matches `^[A-Za-z0-9][A-Za-z0-9._-]*$`. A handle never holds a `:`, so the two forms cannot collide. How the CLI learns the session before the command runs is settled by `slashome/ariane#T202`; this decision fixes the value only.
+  - An agent: `agent:<session>`, or `agent:<session>/<agent>` for a subagent — the same key its focus has (ADR-0039), so that two subagents of one conversation never share a claim. Each part matches `^[A-Za-z0-9][A-Za-z0-9._-]*$`. A handle never holds a `:`, so the two forms cannot collide. How the CLI learns the session before the command runs is settled by `slashome/ariane#T202`; this decision fixes the value only. (Amended below: how the CLI learns it.)
 - **`touches`**, a list of strings, on a **task** only: the zones of the host repositories the task works in. An entry is `<path>` or `<owner>/<repo>:<path>`, the path from the root of the repository, without a leading `/`, without an empty, `.` or `..` segment, without a `\`; a trailing `/` is allowed and means nothing more. Unlike a pointer (ADR-0041), a file at the root of a repository (`Cargo.toml`) is a zone, and the path need not exist: a task may create it.
 - **`excludes`**, a list of references (SPEC §1.4), on a task, a story or an epic: the items this one must never run at the same time as. It is written **on one side only** and read both ways, as ADR-0031 chose for `blocks`: writing it twice is harmless, never required, and `doctor` does not ask for the other side.
 
 None is allowed on a question. The schema version stays `3`: the keys are optional, every existing file stays valid, as for `rank` (ADR-0022) and `target` (ADR-0028). An older binary reads them as undeclared custom keys — a warning — and ignores claims silently: the price of not forcing every file through `ariane migrate`.
+
+> **Amended 2026-12-24: the CLI learns who is calling from a `PreToolUse` hook that rewrites the command** (`slashome/ariane#T202`). A command that names a holder takes it from `--as <claimant>`, then `ARIANE_CLAIMANT`, then the `owner` of `config.toml`. In Claude Code, `ariane hook claude-code` also runs as a `PreToolUse` hook on `Bash`: it reads `session_id` and, in a subagent, `agent_id` from the hook's input, and returns the command with `--as agent:<session>[/<agent>]` appended to each `ariane claim`, `next`, `unclaim` and `whoami` that lacks it, as `updatedInput`, with no `permissionDecision`. A line holding `$(…)`, a backtick or a here-document is not rewritten. A command run by Claude Code that reaches the `owner` step is refused instead: it means the hook is not installed, and both fallbacks are wrong there. `ariane whoami` shows the result.
+>
+> Why this channel, from Claude Code's documentation as of 2.1.283:
+> - **The environment gives the session, not the agent.** `CLAUDE_CODE_SESSION_ID` is "set automatically to the current session ID in Bash and PowerShell tool subprocesses […] this matches the `session_id` field in the hook JSON input" (<https://code.claude.com/docs/en/env-vars>), and tool events "fired inside a subagent" carry the parent's session with "`agent_id` and `agent_type` […] that identify the subagent" (<https://code.claude.com/docs/en/hooks>, *Common input fields*). No variable carries the agent id: `agent:<session>` from the environment alone would give two subagents one claim.
+> - **`CLAUDE_ENV_FILE` is per session.** Only `SessionStart`, `Setup`, `CwdChanged` and `FileChanged` hooks may write it (*hooks*, *Persist environment variables*), and its variables reach every later Bash command of the session, subagents included: it cannot tell them apart either.
+> - **`updatedInput` is the per-call channel.** A `PreToolUse` hook's `updatedInput` "modifies the tool's input parameters before execution. Replaces the entire input object […] Claude Code evaluates permission rules against the input your hook returns" (*hooks*, *PreToolUse decision control*). The hook copies every other field and decides no permission, so the user's rules still apply. It appends a flag to the `ariane` call rather than prefixing `ARIANE_CLAIMANT=…`, because "an allow rule matches past only certain known-safe variables" (<https://code.claude.com/docs/en/permissions>, *Environment variable assignments*): a prefix would make `Bash(ariane *)` stop matching, a trailing flag keeps `Bash(ariane claim *)` matching too.
+>
+> Re-run the proof: in a Claude Code Bash command, `env | grep CLAUDE_CODE_SESSION_ID` prints the session and nothing prints the agent; with the hook installed, `ariane whoami` prints `agent:<session>` in the main conversation and `agent:<session>/<agent>` in each subagent.
+
 
 ### 2. Concurrency: zones and pairs
 
@@ -171,6 +181,8 @@ Shorter to write for a story whose tasks all work in one directory. It makes a t
 
 - Claims conflict often enough that the retries become the cost — a sign that tasks are too short for a git round-trip, or that a real lock service is needed.
 - A team needs claims in a content repository whose default branch is protected, or that works only through pull requests.
+- Claude Code exposes the subagent's id to Bash commands: the CLI could read it from the environment and the `PreToolUse` rewrite could go (`slashome/ariane#T202`).
+- In auto mode, a rewritten call is denied as changed after review often enough to cost a retry per claim (*hooks*, *PreToolUse `updatedInput` in auto mode*).
 - An agent harness exposes the identity of whom an agent works for: `claimed_by` could then carry it (`agent:<handle>/<session>`).
 - Zones need globs, or a whole repository as a zone, often enough to be worth the syntax.
 - `old_claim`'s 14 days turns out wrong in use: agents hold tasks for hours, people for days.

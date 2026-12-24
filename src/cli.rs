@@ -30,6 +30,14 @@ pub struct Cli {
     #[arg(long, global = true, env = "ARIANE_REPO")]
     pub repo: Option<PathBuf>,
 
+    #[arg(
+        long = "as",
+        global = true,
+        value_name = "CLAIMANT",
+        help = "Who is calling, for the commands that name a holder: `agent:<session>`, `agent:<session>/<agent>` or a handle; the Claude Code hook adds it, `ARIANE_CLAIMANT` or the `owner` of config.toml otherwise"
+    )]
+    pub claimant: Option<String>,
+
     #[command(subcommand)]
     pub command: Command,
 }
@@ -71,6 +79,10 @@ pub enum Command {
     Links(LinksArgs),
     #[command(about = "Run as an agent hook, reading the event on standard input")]
     Hook(HookArgs),
+    #[command(
+        about = "Who is calling: the agent or the person a claim would name, and where it comes from"
+    )]
+    Whoami(WhoamiArgs),
     #[command(about = "Store a tracker's API token, one per account, in secrets.toml")]
     Connect(ConnectArgs),
     #[command(
@@ -857,6 +869,13 @@ pub struct SyncArgs {
     pub json: bool,
 }
 
+/// Arguments of `ariane whoami`: `json` to print the claimant as JSON.
+#[derive(Args)]
+pub struct WhoamiArgs {
+    #[arg(long)]
+    pub json: bool,
+}
+
 /// Arguments of `ariane hook`: the agent harness that runs it.
 #[derive(Args)]
 pub struct HookArgs {
@@ -868,7 +887,7 @@ pub struct HookArgs {
 #[derive(Subcommand)]
 pub enum HookHarness {
     #[command(
-        about = "Claude Code `PostToolUse` hook on Bash: notes `ariane focus`, records branches and pull requests"
+        about = "Claude Code hook on Bash: before (`PreToolUse`), names the agent to `claim`, `next`, `unclaim`, `whoami`; after (`PostToolUse`), notes `ariane focus`, records branches and pull requests"
     )]
     ClaudeCode,
 }

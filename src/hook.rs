@@ -1,6 +1,8 @@
-//! `ariane hook claude-code`: what Ariane does after each shell command of a
-//! Claude Code session.
+//! `ariane hook claude-code`: what Ariane does before and after each shell
+//! command of a Claude Code session.
 //!
+//! Before the command, as a `PreToolUse` hook, it names the agent to the
+//! commands that write who holds a task ([`crate::identify`]). After it,
 //! Claude Code runs it as a `PostToolUse` hook on `Bash` and sends the event
 //! as JSON on standard input: the session id, the subagent's id when a
 //! subagent ran the command, its directory, the command and its output.
@@ -38,9 +40,11 @@ use crate::focus::{self, Attached, Candidate, LinkKind, Sessions};
 use crate::tree::Tree;
 use crate::work;
 
-/// The part of a `PostToolUse` event this hook reads.
+/// The part of a `PreToolUse` or `PostToolUse` event this hook reads.
 #[derive(Debug, Default, Deserialize)]
 pub struct Event {
+    #[serde(default)]
+    pub hook_event_name: String,
     #[serde(default)]
     pub session_id: String,
     /// The subagent that ran the command; absent for the main conversation.
@@ -105,6 +109,12 @@ pub fn run() -> ExitCode {
     let Ok(event) = serde_json::from_str::<Event>(&input) else {
         return ExitCode::SUCCESS;
     };
+    if event.hook_event_name == "PreToolUse" {
+        if let Some(answer) = before(&event, &input) {
+            println!("{answer}");
+        }
+        return ExitCode::SUCCESS;
+    }
     let state = focus::file();
     let temporary = temporary_directories();
     let config = crate::config::file();
@@ -120,6 +130,20 @@ pub fn run() -> ExitCode {
         println!("{output}");
     }
     ExitCode::SUCCESS
+}
+
+/// What to answer before the Bash command of `event`, whose raw text is
+/// `input`: the command with the agent named, if it needs it.
+pub fn before(event: &Event, input: &str) -> Option<serde_json::Value> {
+    if event.tool_name != "Bash" {
+        return None;
+    }
+    let raw: serde_json::Value = serde_json::from_str(input).ok()?;
+    crate::identify::before(
+        &event.session_id,
+        event.agent_id.as_deref(),
+        &raw["tool_input"],
+    )
 }
 
 /// The system's temporary directories: `$TMPDIR`, `/tmp` and `/var/tmp`.
@@ -545,6 +569,30 @@ mod tests {
     }
 
     #[test]
+    fn before_a_command_a_subagent_is_named_from_the_event() {
+        let input = json!({
+            "hook_event_name": "PreToolUse",
+            "session_id": "s1",
+            "agent_id": "a1",
+            "agent_type": "general-purpose",
+            "cwd": "/w/app",
+            "tool_name": "Bash",
+            "tool_input": { "command": "ariane claim hermes/courier#T004", "description": "Claim" },
+            "tool_use_id": "toolu_01",
+        })
+        .to_string();
+        let event: Event = serde_json::from_str(&input).unwrap();
+        let answer = before(&event, &input).unwrap();
+        assert_eq!(
+            answer["hookSpecificOutput"]["updatedInput"],
+            json!({ "command": "ariane claim hermes/courier#T004 --as agent:s1/a1", "description": "Claim" })
+        );
+        let other_tool = input.replace("\"Bash\"", "\"Read\"");
+        let event: Event = serde_json::from_str(&other_tool).unwrap();
+        assert_eq!(before(&event, &other_tool), None);
+    }
+
+    #[test]
     fn a_command_line_tells_focus_branches_and_pull_requests() {
         let cwd = Path::new("/w/app");
         let seen = read_line(
@@ -722,6 +770,7 @@ mod tests {
 
     fn event(dir: &Path, command: &str, stdout: &str) -> Event {
         Event {
+            hook_event_name: "PostToolUse".to_owned(),
             session_id: "s1".to_owned(),
             agent_id: None,
             cwd: dir.to_path_buf(),
