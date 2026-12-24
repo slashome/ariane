@@ -32,7 +32,7 @@ The detail behind "Attach the discussion to its item, first" in `SKILL.md`:
 4. A branch made in a repository or a worktree under a temporary directory (`/tmp`, `$TMPDIR`) is a helper and is never recorded. A pull request always counts.
 5. A branch or a pull request created before the focus waits, for 12 hours at most, and is recorded under the same rule when the focus is set.
 6. When a message `Ariane: … Not recorded: …` names a link that is the item's work, add it to the item's `branches` (`<owner>/<repo>:<branch>`) or `pull_requests` (URL) by hand; `ariane links --apply` catches up pull requests that write the item's full `<node>#<id>`.
-7. The same hook also runs **before** each Bash command (`PreToolUse`): it appends `--as agent:<session>` (`agent:<session>/<subagent>` in a subagent) to the `ariane claim`, `next`, `unclaim` and `whoami` calls of the line, so the CLI knows which agent you are while the command runs. It changes nothing else, and leaves a line with `$(…)`, backticks or a here-document as it is. `ariane whoami` shows what it gives.
+7. The same hook also runs **before** each Bash command (`PreToolUse`): it appends `--as agent:<session>` (`agent:<session>/<subagent>` in a subagent) to the `ariane claim`, `next`, `unclaim` and `whoami` calls of the line, so the CLI knows which agent you are while the command runs. It changes nothing else, and leaves a line holding a command substitution or a here-document as it is. `ariane whoami` shows what it gives.
 
 ## Dropping work others depend on
 
