@@ -9,6 +9,8 @@ size: 3
 impact: high
 release: '1.4'
 created: 2026-10-20
+touches:
+- 'hermes/express:apps/courier/storage/'
 ---
 
 # T001 — Local storage for offline positions

@@ -383,6 +383,45 @@ category = "done"
         only(&repo, Check::WrongType);
     }
 
+    #[test]
+    fn the_claim_keys_are_read_on_work_and_checked_for_their_type() {
+        let repo = base();
+        repo.write(
+            "p/tasks/T1-a.md",
+            &task(
+                "p",
+                "T1",
+                "claimed_by: agent:7f3c2a91\ntouches: [src/api/, hermes/express:web/map.ts]\nexcludes: [T2]\n",
+            ),
+        )
+        .write("p/tasks/T2-b.md", &task("p", "T2", ""));
+        assert_eq!(checks(&repo), vec![]);
+        repo.write(
+            "p/tasks/T1-a.md",
+            &task("p", "T1", "claimed_by: [hermes]\n"),
+        );
+        only(&repo, Check::WrongType);
+        repo.write("p/tasks/T1-a.md", &task("p", "T1", "claimed_by: ''\n"));
+        only(&repo, Check::WrongType);
+        repo.write("p/tasks/T1-a.md", &task("p", "T1", "touches: src/api\n"));
+        only(&repo, Check::WrongType);
+        repo.write("p/tasks/T1-a.md", &task("p", "T1", "excludes: T2\n"));
+        only(&repo, Check::WrongType);
+        repo.write("p/tasks/T1-a.md", &task("p", "T1", "excludes: [T9]\n"));
+        only(&repo, Check::DanglingReference);
+    }
+
+    #[test]
+    fn a_claim_key_outside_its_kinds_is_discouraged() {
+        let repo = base();
+        repo.write(
+            "p/stories/S1-s.md",
+            "---\nariane: 3\nnode: p\nid: S1\ntitle: S\nstatus: a-faire\nmod: M\nexcludes: [T1]\ntouches: [src/]\n---\n",
+        )
+        .write("p/tasks/T1-a.md", &task("p", "T1", ""));
+        only(&repo, Check::DiscouragedKey);
+    }
+
     /// A node with the default workflow and two people.
     fn waiting_base() -> Repo {
         let repo = Repo::new();

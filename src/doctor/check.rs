@@ -722,7 +722,12 @@ impl Reporter<'_> {
                 }
                 None => self.wrong_type(name, key.value.expected()),
             },
-            ValueType::People | ValueType::Roles | ValueType::Personas => {
+            ValueType::Claimant => {
+                if non_empty(value).is_none() {
+                    self.non_empty(name);
+                }
+            }
+            ValueType::People | ValueType::Roles | ValueType::Personas | ValueType::Touches => {
                 if string_list(value).is_none() {
                     self.wrong_type(name, key.value.expected());
                 }

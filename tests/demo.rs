@@ -424,3 +424,42 @@ fn every_read_command_answers_in_json_on_every_node_item_and_release() {
     assert!(commands.len() > 150, "{} commands only", commands.len());
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+#[test]
+fn the_claim_keys_of_the_demo_are_read_back_by_show_and_tasks() {
+    let (_directory, root) = demo_repository();
+    let config = tempfile::tempdir().unwrap();
+    let repo = root.to_str().unwrap();
+    let json = |arguments: &[&str]| -> serde_json::Value {
+        let mut arguments = arguments.to_vec();
+        arguments.extend(["--json", "--repo", repo]);
+        serde_json::from_slice(&ariane(config.path(), &arguments).stdout).unwrap()
+    };
+
+    let shown = json(&["show", "hermes/express#T001"]);
+    let rows = json(&["tasks", "--node", "hermes/express"]);
+    let row = |id: &str| {
+        rows.as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["reference"] == format!("hermes/express#{id}"))
+            .unwrap()
+            .clone()
+    };
+
+    assert_eq!(shown["claimed_by"], "hermes");
+    assert_eq!(
+        shown["touches"],
+        serde_json::json!(["apps/web/tracking/map/"])
+    );
+    assert_eq!(row("T002")["claimed_by"], serde_json::Value::Null);
+    assert_eq!(
+        row("T002")["touches"],
+        serde_json::json!(["apps/web/tracking/"])
+    );
+    assert_eq!(
+        row("T010")["excludes"],
+        serde_json::json!(["hermes/express#T009"])
+    );
+    assert_eq!(row("T009")["excludes"], serde_json::json!([]));
+}

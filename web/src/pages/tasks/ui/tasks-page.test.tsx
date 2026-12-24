@@ -50,6 +50,9 @@ const base: Item = {
   waiting_for: [],
   waiting_on: null,
   waiting_since: null,
+  claimed_by: null,
+  touches: [],
+  excludes: [],
   version: 1,
   path: 'tree/acme/web/tasks/T001.md',
 }

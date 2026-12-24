@@ -372,6 +372,40 @@ mod tests {
     }
 
     #[test]
+    fn a_rewritten_header_keeps_the_claim_keys_after_the_waiting_ones() {
+        let text = "---\nariane: 3\nid: T1\nstatus: todo\nclaimed_by: hermes\ntouches:\n- src/api/\nexcludes:\n- T2\nasked_by: agent\n---\nBody\n";
+        let document = Document::parse(text);
+        let mut header = document.mapping().unwrap().clone();
+        set_key(&mut header, "status", Some(Value::from("waiting")));
+        set_key(
+            &mut header,
+            "waiting_for",
+            Some(Value::Sequence(vec![Value::from("hermes")])),
+        );
+        set_key(
+            &mut header,
+            "waiting_since",
+            Some(Value::from("2026-12-24")),
+        );
+        let rendered = render(&header, &document.body).unwrap();
+        assert_eq!(
+            rendered,
+            "---\nariane: 3\nid: T1\nstatus: waiting\nwaiting_for:\n- hermes\nwaiting_since: 2026-12-24\nclaimed_by: hermes\ntouches:\n- src/api/\nexcludes:\n- T2\nasked_by: agent\n---\nBody\n"
+        );
+        set_key(&mut header, "claimed_by", None);
+        set_key(
+            &mut header,
+            "claimed_by",
+            Some(Value::from("agent:7f3c2a91")),
+        );
+        let rendered = render(&header, &document.body).unwrap();
+        assert!(
+            rendered.contains("waiting_since: 2026-12-24\nclaimed_by: agent:7f3c2a91\ntouches:"),
+            "{rendered}"
+        );
+    }
+
+    #[test]
     fn a_scalar_line_is_set_in_place_keeping_every_other_byte() {
         let text = "---\nariane: 1\nid: T1\ntitle: 'Quoted title'\npriority: high\nexternal:\n- monday:1\ncreated: 2026-10-31\nowner: me\n---\n# Body\n";
         let inserted = set_scalar_line(text, "rank", Some("1000")).unwrap();

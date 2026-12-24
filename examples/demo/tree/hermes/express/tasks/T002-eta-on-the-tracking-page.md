@@ -13,6 +13,8 @@ impact: high
 created: 2026-10-06
 external:
 - 'monday:7300001102'
+touches:
+- 'apps/web/tracking/'
 ---
 
 # T002 — ETA on the tracking page

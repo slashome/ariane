@@ -106,6 +106,15 @@ pub enum ValueType {
     People,
     /// A list of ids of the node's roles (`[roles."<id>"]`).
     Roles,
+    /// Who holds a task: a handle of the node's people, or an agent's
+    /// `agent:<session>` or `agent:<session>/<agent>` (ADR-0042). Only the
+    /// shape (a string) is checked here; its format is `doctor`'s
+    /// `invalid_claimant` rule.
+    Claimant,
+    /// A list of zones of the host repositories, each `<path>` or
+    /// `<owner>/<repo>:<path>` (ADR-0042). Only the shape (a list of strings)
+    /// is checked here; each entry is `doctor`'s `invalid_touch` rule.
+    Touches,
     /// A list of ids of the node's personas (`[personas."<id>"]`).
     Personas,
     /// One string out of a fixed vocabulary. `&'static` means the vocabulary is
@@ -139,6 +148,8 @@ impl ValueType {
             ValueType::PullRequests => "list<url>",
             ValueType::People => "list<person>",
             ValueType::Roles => "list<role>",
+            ValueType::Claimant => "claimant",
+            ValueType::Touches => "list<touch>",
             ValueType::Personas => "list<persona>",
             ValueType::Enum(_) => "enum",
             ValueType::Size => "size",
@@ -163,6 +174,10 @@ impl ValueType {
             ValueType::PullRequests => "a list of `https://` URLs",
             ValueType::People => "a list of handles declared under `[people]`",
             ValueType::Roles => "a list of role ids declared under `[roles]`",
+            ValueType::Claimant => {
+                "a handle declared under `[people]`, or `agent:<session>` or `agent:<session>/<agent>`"
+            }
+            ValueType::Touches => "a list of `<path>` or `<owner>/<repo>:<path>` strings",
             ValueType::Personas => "a list of persona ids declared under `[personas]`",
             ValueType::Enum(_) => "one of its vocabulary",
             ValueType::Size => "an unquoted integer out of 1, 2, 3, 5, 8, 13",
@@ -312,6 +327,28 @@ pub const CORE_KEYS: &[CoreKey] = &[
         value: ValueType::Date,
         requirement: Requirement::May,
         by_kind: &[(Kind::Question, Requirement::ShouldNot)],
+    },
+    CoreKey {
+        name: "claimed_by",
+        value: ValueType::Claimant,
+        requirement: Requirement::ShouldNot,
+        by_kind: &[(Kind::Task, Requirement::May)],
+    },
+    CoreKey {
+        name: "touches",
+        value: ValueType::Touches,
+        requirement: Requirement::ShouldNot,
+        by_kind: &[(Kind::Task, Requirement::May)],
+    },
+    CoreKey {
+        name: "excludes",
+        value: ValueType::References,
+        requirement: Requirement::ShouldNot,
+        by_kind: &[
+            (Kind::Task, Requirement::May),
+            (Kind::Story, Requirement::May),
+            (Kind::Epic, Requirement::May),
+        ],
     },
     CoreKey {
         name: "asked_to",
@@ -965,6 +1002,9 @@ mod tests {
                 "waiting_for",
                 "waiting_on",
                 "waiting_since",
+                "claimed_by",
+                "touches",
+                "excludes",
                 "asked_to",
                 "asked_by",
                 "options",
@@ -1018,6 +1058,9 @@ mod tests {
             "waiting_since",
             "branches",
             "pull_requests",
+            "claimed_by",
+            "touches",
+            "excludes",
         ] {
             let key = core_key(name).unwrap();
             assert_eq!(
@@ -1049,6 +1092,63 @@ mod tests {
         assert_eq!(personas.requirement_for(Kind::Story), Requirement::May);
         assert_eq!(personas.requirement_for(Kind::Task), Requirement::ShouldNot);
         assert_eq!(personas.value.id(), "list<persona>");
+    }
+
+    #[test]
+    fn claims_and_zones_are_meant_for_tasks_and_exclusions_for_work() {
+        let claimed_by = core_key("claimed_by").unwrap();
+        let touches = core_key("touches").unwrap();
+        let excludes = core_key("excludes").unwrap();
+        assert_eq!(claimed_by.value, ValueType::Claimant);
+        assert_eq!(touches.value, ValueType::Touches);
+        assert_eq!(excludes.value, ValueType::References);
+        for key in [claimed_by, touches] {
+            assert_eq!(key.requirement_for(Kind::Task), Requirement::May);
+            for kind in [
+                Kind::Story,
+                Kind::Epic,
+                Kind::Question,
+                Kind::Reflexion,
+                Kind::Ressource,
+            ] {
+                assert_eq!(
+                    key.requirement_for(kind),
+                    Requirement::ShouldNot,
+                    "{}",
+                    key.name
+                );
+            }
+        }
+        for kind in [Kind::Task, Kind::Story, Kind::Epic] {
+            assert_eq!(excludes.requirement_for(kind), Requirement::May);
+        }
+        for kind in [Kind::Question, Kind::Reflexion, Kind::Ressource] {
+            assert_eq!(excludes.requirement_for(kind), Requirement::ShouldNot);
+        }
+    }
+
+    #[test]
+    fn the_export_gives_the_claim_keys_their_types() {
+        let exported = export();
+        let key = |name: &str| {
+            exported["keys"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|key| key["name"] == name)
+                .unwrap()
+                .clone()
+        };
+        assert_eq!(key("claimed_by")["type"], json!("claimant"));
+        assert_eq!(key("touches")["type"], json!("list<touch>"));
+        assert_eq!(key("excludes")["type"], json!("list<reference>"));
+        assert_eq!(key("claimed_by")["requirement"]["task"], json!("may"));
+        assert_eq!(key("touches")["requirement"]["story"], json!("should_not"));
+        assert_eq!(key("excludes")["requirement"]["epic"], json!("may"));
+        assert_eq!(
+            key("excludes")["requirement"]["question"],
+            json!("should_not")
+        );
     }
 
     #[test]
