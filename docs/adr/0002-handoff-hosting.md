@@ -44,6 +44,8 @@ The evidence in favour was real and is recorded here rather than lost: a fresh a
 
 The mechanism first proposed alongside the original §11. It does not survive more than one contributor: it is a hand-rolled mutex over a git branch, producing conflicts on a file that carries no value and history entries that describe no work. Dropped before the hosting question was even settled.
 
+> **Amended 2026-12-24: a lock over git, knowingly, for claims only** ([ADR-0042](0042-claim-tasks-in-their-header-and-lock-them-by-a-push.md), `slashome/ariane#R020`). Claiming a task commits and pushes its header to the content repository's default branch, and the push is the lock. The rejection above stands for the handoff and for every marker like it. A claim escapes its reasons: it is committed in the content repository, never the host's; it is the item's own header, not one file every contributor shares, so two machines conflict only when they contend for the same task, which is what the lock must detect; it carries a value every reader uses, who holds the task; and its commit records work being taken. What remains of the rejection — a mutex built on git — is overridden knowingly, because nothing else locks across machines without a server, and narrowly: three commands, one file, one branch.
+
 ### A section of `INDEX.md`
 
 The obvious simplification once the file moved into the central repository: same location, same reader, why two files?

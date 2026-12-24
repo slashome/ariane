@@ -4,6 +4,8 @@
 
 The core keys of this section, and the keys of a `[[release]]` entry and of the `[estimates]` table of `node.toml` with their inheritance and defaults, are also published by `ariane schema --json`, generated from the same tables the CLI validates against, and so are the keys of the work calendar (§2).
 
+A rule marked **Not implemented yet** is decided, and names the task that builds it: until that task ships, the CLI neither checks nor writes what the rule describes, and an agent does not run the commands it names.
+
 The key words **MUST**, **MUST NOT**, **SHOULD**, **SHOULD NOT** and **MAY** are to be interpreted as described in [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119).
 
 ## 1. Item header
@@ -22,6 +24,8 @@ An **epic** (`epics/`) is a large piece of work that groups stories; a story gro
 
 A **question** (`questions/`) is a decision put to someone: whom it is asked to, its options and the recommended one, then its answer ([ADR-0031](docs/adr/0031-record-pending-decisions-as-questions.md)). It is not work: it weighs no hours, and work that cannot proceed before its answer names it in `depends_on` (§3.3). A question holds one decision and lives in the node whose work it decides.
 
+A **task** may be **claimed**: its header then names who holds it, and no one else takes it, nor a task that must not run at the same time (§1.3 *Claims and concurrency*, [ADR-0042](docs/adr/0042-claim-tasks-in-their-header-and-lock-them-by-a-push.md)). Only tasks are claimed; an `excludes` may name a task, a story or an epic.
+
 A backlog item is a task whose status belongs to the `backlog` category (§1.5), not a kind of its own. `backlog/` is a former item directory: an item found there MUST be moved into `tasks/` (`archives/backlog/` into `archives/tasks/`). Until it is, tools read it as a task.
 
 ### 1.2 Form
@@ -38,12 +42,12 @@ Keys MUST be written in English, in lower case, with `_` as the word separator. 
 | `node` | string | **MUST** | The logical path of the node holding the file, e.g. `hermes/express`. MUST equal the file's location under `tree/`; for an item of the home node, directly under `tree/`, it is the empty string `''`. |
 | `id` | string | **MUST** | Matches `^[A-Za-z][A-Za-z0-9-]*$`. Unique within the node. |
 | `title` | string | **MUST** | Non-empty. |
-| `status` | string | MUST for tasks, epics and stories; MUST for reflexions and questions; MUST NOT for ressources | A status id from the node's workflow (§1.5). Reflexions use `open`, `trial` (a decision applied on trial, not yet confirmed) or `settled`. Questions use `open`, `answered` or `dropped`. |
+| `status` | string | MUST for tasks, epics and stories; MUST for reflexions and questions; MUST NOT for ressources | A status id from the node's workflow (§1.5). Reflexions use `open`, `trial` (a decision applied on trial, not yet confirmed) or `settled`. Questions use `open`, `answered` or `dropped`. Claiming a task writes a status of the `in_progress` category (§1.3 *Claims and concurrency*). |
 | `type` | string | MAY | A classification declared by the node (`[fields.type]` in `node.toml`); free when undeclared. The changelog entry reads three values: `bug` and `fix` go to `Fixed`, `removal` to `Removed` (§1.5). |
 | `roles` | list of strings | MAY for stories; SHOULD NOT otherwise | The roles the story is written for, each an id declared under `[roles]` (§1.5), e.g. `member` or `user:rh`. The role of each persona in `personas` MUST be among them ([ADR-0038](docs/adr/0038-give-stories-roles-and-rights-beside-personas.md)). |
 | `personas` | list of strings | MAY for stories; SHOULD NOT otherwise | The personas the story is written for, each an id declared under `[personas]` (§1.5), e.g. `penelope` or `hermes:sender`; the role each holds is named in `roles`. |
 | `parent` | reference | MAY; MUST NOT for epics | One item reference (§1.4). Only a story or a question may name an epic; a question names a story or an epic, and no item names a question. |
-| `depends_on` | list of references | MAY | Item references (§1.4). |
+| `depends_on` | list of references | MAY | Item references (§1.4). What it takes for them to be met is the rule *Ready* (§1.3 *Claims and concurrency*), shared by the forecast, the CLI and the interface. |
 | `size` | integer | MAY | `1`, `2`, `3`, `5`, `8`, `13`, points of the Fibonacci sequence written unquoted (`size: 5`): hours of focused work, priced by the node's `[estimates]` (§1.5). On a story or an epic, a provisional estimate that yields to the sum of its tasks once it has some ([ADR-0025](docs/adr/0025-estimate-in-hours-of-focused-work-per-node.md), [ADR-0033](docs/adr/0033-size-in-fibonacci-points-and-place-epics-on-the-matrix.md)). A size of version `2` (`XS`, `S`, `M`, `L`, `XL`) is still read as the size at the same place (`1`, `2`, `3`, `5`, `8`) until `ariane migrate` rewrites it. |
 | `impact` | string | MAY | `low`, `medium`, `high`. Allowed on every kind of work: a small task outside any epic can matter a lot. The size × impact matrix reads it only on the units it places (§4). |
 | `priority` | string | MAY | `low`, `medium`, `high`. |
@@ -59,6 +63,9 @@ Keys MUST be written in English, in lower case, with `_` as the word separator. 
 | `waiting_for` | list of strings | MUST when the status is in the `waiting` category; MUST NOT otherwise | The people the item waits for, each a handle declared under `[people]` (§1.5). |
 | `waiting_on` | string | MAY when waiting; MUST NOT otherwise | Why it waits: `review` (a review of its work), `validation` (of its result, by a product manager or a client), `answer` (a reply, a decision, an information) or `other`. |
 | `waiting_since` | date | SHOULD when waiting; MUST NOT otherwise | When the wait began, `YYYY-MM-DD`. |
+| `claimed_by` | string | MAY for tasks whose status is in the `in_progress`, `waiting` or `blocked` category; MUST NOT otherwise | Who holds the task: a handle declared under `[people]` (§1.5), or an agent, `agent:<session>` or `agent:<session>/<agent>` for a subagent, each part matching `^[A-Za-z0-9][A-Za-z0-9._-]*$` (§1.3 *Claims and concurrency*). Written by the claim commands, never by hand. **Not implemented yet** (`slashome/ariane#T199`, `#T191`). |
+| `touches` | list of strings | MAY for tasks; MUST NOT otherwise | The zones of the host repositories the task works in, each `<path>` or `<owner>/<repo>:<path>`: a path from the root of the repository, a file or a directory, that need not exist yet. A bare path belongs to the node's only repository (§1.5). **Not implemented yet** (`slashome/ariane#T199`). |
+| `excludes` | list of references | MAY for tasks, stories and epics; MUST NOT otherwise | Tasks, stories or epics this item must never run at the same time as (§1.4), written on one side only and read both ways. **Not implemented yet** (`slashome/ariane#T199`). |
 | `asked_to` | list of strings | MUST for questions; MUST NOT otherwise | The people who must answer, each a handle declared under `[people]` (§1.5). |
 | `asked_by` | string | MAY for questions; MUST NOT otherwise | Who needs the answer: a handle declared under `[people]`, or `agent` when an agent raised the question. |
 | `options` | list of mappings | MAY for questions; MUST NOT otherwise | The choices offered, in the order shown. Each has `id` (MUST, matching `^[a-z][a-z0-9-]*$`, unique in the list), `label` (MUST, non-empty) and `summary` (MAY, free text). No other key. |
@@ -71,7 +78,11 @@ Keys MUST be written in English, in lower case, with `_` as the word separator. 
 
 **Closing date.** Every tool that changes the status of a task, an epic or a story — the CLI, the interface, a tracker connector, a host repository's script, an agent editing the header — MUST write `closed` with the current date when the new status is in the `done` category and the former one was not, MUST remove `closed` when the new status is in another category, and MUST keep it when both are in `done`. A reopened and re-closed item keeps only its last date. Nothing back-fills the key: for an item in `done` without `closed`, `ariane tasks --dates --json`, `ariane show --json` and the interface give `closed_approx`, the date of the commit where git last saw its status enter the `done` category, renames followed and the status read under the legacy key `statut` for the versions before the migration to version 1; it is an approximation, shown as such and never written to the file, and it is absent when git gives nothing.
 
-**Branches and pull requests.** A tool that fills `branches` and `pull_requests` on its own, as the agent harness's hook does after `ariane focus <node>#<id>` (ADR-0014), MUST NOT record a link it cannot tie to the item ([ADR-0039](docs/adr/0039-tie-recorded-work-to-the-focused-item.md)). The focus belongs to one agent — a subagent has its own, though it shares its parent's session — and lapses 12 hours after it was set. A branch or a pull request is tied to the focused item when its text names the item's id as a word, case ignored (the branch's name; for a pull request, its branch and the command that opened it), unless it names another item of the same node instead; or, failing a name, when it was made in a repository whose content link hosts the item's node, the node's parent or one of its children, never the home node. A branch made in a repository or a worktree under a temporary directory is never recorded. What is not tied is left out, and the tool says so.
+**Holder.** Every tool that changes the status of a task MUST remove `claimed_by` when the new status is in the `backlog`, `todo`, `done` or `dropped` category, and MUST keep it otherwise. That change is written at once and never committed, unlike a claim. **Not implemented yet** for the CLI and the interface (`slashome/ariane#T201`, `#T193`).
+
+**Dropping.** Every tool that moves a task, a story or an epic into the `dropped` category MUST first ask what becomes of its **dependents** — the items whose `depends_on` names it, and the tasks that inherit it from their story or epic — and MUST write nothing until each is answered, one by one or all at once: `remove` takes the dropped item out of that `depends_on`; `drop` drops the dependent too, which asks the same of its own dependents; `keep` leaves the dependency, which is then not met (*Ready*, below) and which `doctor` reports (§1.6). The interface asks in a dialog; an agent asks through the user's interactive questionnaire, as for the tasks an answer leads to; the CLI's status change takes `--dependents remove|drop|keep` for all and `--dependent <ref>=remove|drop|keep` for one, and without them refuses and lists the dependents. A drop written by hand asks nothing: its dependents stay not ready until someone decides. **Not implemented yet** for the CLI (`slashome/ariane#T074`) and the interface (`#T075`) ([ADR-0042](docs/adr/0042-claim-tasks-in-their-header-and-lock-them-by-a-push.md)).
+
+**Branches and pull requests.** A tool that fills `branches` and `pull_requests` on its own, as the agent harness's hook does after `ariane focus <node>#<id>` (ADR-0014), MUST NOT record a link it cannot tie to the item ([ADR-0039](docs/adr/0039-tie-recorded-work-to-the-focused-item.md)). The focus belongs to one agent — a subagent has its own, though it shares its parent's session — and lapses 12 hours after it was set. A branch or a pull request is tied to the focused item when its text names the item's id as a word, case ignored (the branch's name; for a pull request, its branch and the command that opened it), unless it names another item of the same node instead; or, failing a name, when it was made in a repository whose content link hosts the item's node, the node's parent or one of its children, never the home node. A branch made in a repository or a worktree under a temporary directory is never recorded. What is not tied is left out, and the tool says so. `ariane claim` and `ariane next --claim` set the focus as `ariane focus` does, with the key they claim under (§1.3 *Claims and concurrency*).
 
 **Effective release.** The release an item is planned in is its own `release`; for a task without one, its story's; for a task or a story still without one, the epic's. The nearest declaration wins: task, then story, then epic. Other kinds only have their own. `ariane tasks --json`, `ariane show --json` and the interface give each item its `effective_release`: the `name`, its `source` (`own`, `story` or `epic`), the item it comes `from` as `<node>#<id>`, its `position` in the delivery order of the item's node (from 0, `null` when the list lacks it or none applies) and whether it is `parking`; `null` when no header of the chain carries a release.
 
@@ -83,6 +94,35 @@ Keys MUST be written in English, in lower case, with `_` as the word separator. 
 - `ariane ask <node> <title>` creates a question, its id the next `Q` of the node, with `--to <handle>` (repeated, at least one), `--by <handle|agent>`, `--option <id>=<label>[:<summary>]` (repeated), `--recommend <id>` and `--blocks <ref>` (repeated), which adds the question to each blocked item's `depends_on`. An undeclared handle, a duplicate option id or a `--recommend` naming no option is refused.
 - `ariane answer <node>#<id> <option-id>`, or `--text <answer>` for a question without options, or `--other <id>=<label>` to add the option and choose it, with `--reason <text>` for the `## Réponse` section and `--outcome <ref>` (repeated); `--drop` sets `dropped` instead. It then asks « Créer des tâches à partir de cette réponse ? » when interactive; `--task "<title>"` (repeated) creates them without asking, `--no-tasks` skips the offer. An unknown option id, or a question that is not `open`, is refused.
 
+**Claims and concurrency.** A task is taken by **claiming** it: its header names the holder in `claimed_by`, and the claim is committed and pushed so that every machine sees it ([ADR-0042](docs/adr/0042-claim-tasks-in-their-header-and-lock-them-by-a-push.md)). **Not implemented yet**: the keys (`slashome/ariane#T199`), the commands (`#T191`), the shared readiness, a dropped dependency included (`#T200`), the agent's identity (`#T202`), the checks (`#T192`, `#T204`, `#T205`) and the interface (`#T193`).
+
+- **Concurrent.** Two distinct tasks are concurrent when a zone of one overlaps a zone of the other, or when a pair names them. Two zones overlap when they are in the same repository and the segments of one path are a prefix of the other's: `src/api` overlaps `src/api/x.rs` and `src/api/`, never `src/apix`. A zone's repository is the one it names, else the node's only repository (§1.5); a bare path is not allowed where the node has several, and where it has none, bare paths are compared only within the node. A pair is an `excludes` of one task, its story or its epic naming the other task, its story or its epic, either way round; a story or an epic stands for every task under it. Concurrency has no order: it keeps a task from starting while the other is held, never until the other is done.
+- **Held.** A task is held when it carries `claimed_by`, or when its status is in the `in_progress` category without it.
+- **Ready.** A task is ready when every item named in its own `depends_on`, its story's and its epic's is met, and every release its effective release waits for (§1.5) is delivered, closed or with all its work in `done` or `dropped`. A task, or a story or an epic not split yet, is met in the `done` category; a story or an epic that is split, when it is not dropped and its work that is not dropped is all done; a question when `answered` or `dropped`. A dependency on a task, a story or an epic of the `dropped` category is **not** met (§1.3 *Dropping*), nor one on a missing item, nor one caught in a cycle.
+- **Available.** A task is available when its status is in the `backlog` or `todo` category, it is ready, it is not held, and it is concurrent with no held task. A task in the `waiting` or `blocked` category is not available, but `ariane claim` resumes it or takes it over (below).
+
+A tool that reports availability — `ariane tasks --json`, `ariane show --json`, `ariane next --json`, `GET /api/items` and `GET /api/show` — gives each task `availability`, the first of these that applies: `closed` (`done` or `dropped`), `claimed` (with `claimed_by`), `in_progress` (held without a name), `not_open` (`waiting` or `blocked`), `not_ready` (with `unmet`, the references not met), `concurrent` (with `concurrent_with`, each held task and `zone` or `pair`), else `available`.
+
+The commands:
+
+- `ariane next [node]` prints the first available task of the `todo` category in the node and its descendants, by default the current directory's, in the forecast's order (§3.3) — releases in delivery order, then epic, story and the order of items, nodes by path —, the tasks the forecast does not schedule following in the order of items; `--all` for the tree, `--json` for the task and its `availability`. It writes nothing. With nothing available it says so and exits `2`.
+- `ariane next [node] --claim` claims that task. When the claim loses a race, it takes the next available task, and exits `2` when none is left.
+- `ariane claim <node>#<id>` claims a task of the `backlog` or `todo` category that is available, and is refused otherwise with its `availability` and what it names: who holds it, the tasks it is concurrent with and why, the dependencies not met. A task of the `waiting` or `blocked` category that is ready and concurrent with no other held task is claimed whoever holds it, without `--force`: held by the caller, the claim **resumes** it; held by someone else, it **takes it over**, rewriting `claimed_by` and saying whose claim it took; held by nobody, it takes it. A task of the `backlog`, `todo` or `in_progress` category held by someone else is refused: only `ariane unclaim --force` frees it.
+- `ariane next [node] --claim` never resumes nor takes over a task of the `waiting` or `blocked` category: such a task waits for a person, and only a claim by name may decide that the wait is over.
+- `ariane unclaim <node>#<id>` releases a claim the caller holds; `--force` releases anyone's and names the holder. It removes `claimed_by`; a task in the `in_progress` category gets the first status of the `todo` category of its workflow, and a task in `waiting` or `blocked` keeps its status.
+
+Claiming — a takeover and a resumption included — writes `claimed_by` and the first status of the `in_progress` category in the node's workflow that has no `stage`, and removes the `waiting_*` keys; a workflow without one is refused. The holder is the agent's key, `agent:<session>` or `agent:<session>/<agent>`, when the command runs in an agent session, else the `owner` of `config.toml`, which MUST be declared under the node's `[people]`. A claim never expires.
+
+These three commands, and only they, commit and push. Each one:
+
+1. requires the content repository to be on its default branch — the branch `origin/HEAD` names, else `origin/main`, else `origin/master` — with an upstream, and is refused otherwise;
+2. is refused when the item's file has uncommitted changes, staged or not, or when the branch has commits its upstream lacks;
+3. fetches, fast-forwards the branch (refused when that would touch an uncommitted file), reads the tree again and checks availability;
+4. writes the item's file and commits that file alone, with the message `Claim <node>#<id> for <holder>`, followed by ` (taken over from <former holder>)` for a takeover, or `Unclaim <node>#<id> (held by <holder>)`;
+5. pushes. A push refused because the upstream moved undoes the local commit, every other file left as it was, and starts again at step 3, so that `claim` answers with the new `availability` — "already taken" when someone claimed it first — and `next --claim` moves on. Any other failure undoes the commit and reports the error, and nothing is claimed.
+
+`claim` and `next --claim` then set the focus of the agent on the task (§1.3 *Branches and pull requests*). A refusal exits `1`. The interface claims nothing: `PATCH /api/items` never writes `claimed_by`, and a card moved into the `in_progress` category is not claimed. `POST /api/items/unclaim`, with the item's `path` and `from`, the holder the interface showed, runs `ariane unclaim --force`: `409` when the holder is no longer `from`, `502` when the push fails, and otherwise every row of `GET /api/items` whose `availability` changed.
+
 Any other key is a **custom key**. A custom key SHOULD be declared in the node's `node.toml` (§1.5). A tool that reads an item MUST preserve every key it does not know, unchanged, when it writes the item back.
 
 The body of the item MUST NOT restate in prose a fact the header carries.
@@ -92,6 +132,7 @@ The body of the item MUST NOT restate in prose a fact the header carries.
 - An `id` identifies an item **within its node**.
 - Inside the same node, an item is referenced by its bare id: `T022`.
 - Across nodes, an item is referenced as `<node>#<id>`: `daedalus/talos#T022`.
+- A relation that has no direction, such as `excludes`, is written on one of its two items only and read from both; writing it on both is allowed and never required.
 - A file name MUST begin with the item's id followed by `-` and a slug: `T022-oil-the-ankle-valve.md`.
 - An id SHOULD start with the prefix of its kind followed by a number: `T` for tasks, `E` for epics, `S` for stories, `Q` for questions, `R` for reflexions, `D` for ressources (`T038`, `E002`, `S004`, `Q003`, `R012`, `D002`). A new id takes the number after the highest of its prefix in the node, archives included, written in the node's style: padded with zeros to the widest padded id of that prefix (`T045` after `T044`), unpadded where none of them is (`Q14` after `Q13`), in the style of the node's other ids for the first id of its prefix, and with three digits in a node without ids. `ariane ask` and `ariane answer` allocate ids this way; `ariane migrate` allocates them per node and per prefix with three digits.
 
@@ -110,7 +151,7 @@ Same-day delivery for gods and mortals: tracking, couriers, proof of delivery. H
 """
 ```
 
-**Repositories.** A top-level `repositories` key MAY name the node's host repositories, a list of `<owner>/<repo>` as their git remote names them, such as `repositories = ["hermes/express"]`. A node without the key uses the list of its nearest ancestor that has one, as a whole. It is where the pointers of the node's items are looked up (§5, [ADR-0041](docs/adr/0041-point-to-host-repository-files-from-item-bodies.md)).
+**Repositories.** A top-level `repositories` key MAY name the node's host repositories, a list of `<owner>/<repo>` as their git remote names them, such as `repositories = ["hermes/express"]`. A node without the key uses the list of its nearest ancestor that has one, as a whole. It is where the pointers of the node's items are looked up (§5, [ADR-0041](docs/adr/0041-point-to-host-repository-files-from-item-bodies.md)), and the repository of a `touches` path written without one, when the list has a single entry (§1.3).
 
 **Read branches.** A top-level `[read_branches]` table MAY name, per repository, the branch read in it, keyed by `<owner>/<repo>`; a repository it does not name is read on its default branch (§5.4). A node without the table uses the table of its nearest ancestor that has one, as a whole.
 
@@ -158,7 +199,7 @@ No other key is allowed.
 - `category` MUST be one of `backlog`, `todo`, `in_progress`, `waiting`, `blocked`, `done`, `dropped`. `waiting` is for an item that waits for someone — a review, an answer — named in `waiting_for`; `blocked`, for one that cannot move until something else happens.
 - `stage` MAY say where the work of the status stands within its category, for the forecast (§3). Its one value is `testing`, which only a status of the `in_progress` category MAY declare: the work is done, only its testing is left.
 
-No other key is allowed in an entry. The order of entries is the display order.
+No other key is allowed in an entry. The order of entries is the display order. Claiming a task writes the first status of the `in_progress` category without `stage`, and releasing it from that category the first status of the `todo` category (§1.3 *Claims and concurrency*).
 
 ```toml
 [[workflow]]
@@ -244,7 +285,7 @@ language = "fr"
 audience = "po"
 ```
 
-**People.** Each `[people.<handle>]` table declares one person an item may wait for or a question may be asked to or by: `name` MUST be given, free text; every other key is the person's id in a tracker, such as `monday = 81234567`. A handle matches `^[a-z][a-z0-9-]*$`.
+**People.** Each `[people.<handle>]` table declares one person an item may wait for, a question may be asked to or by, or who may hold a task (`claimed_by`): `name` MUST be given, free text; every other key is the person's id in a tracker, such as `monday = 81234567`. A handle matches `^[a-z][a-z0-9-]*$`.
 
 **Rights.** Each `[rights."<id>"]` table declares one right a role may hold: what the role may do ([ADR-0038](docs/adr/0038-give-stories-roles-and-rights-beside-personas.md)). `name` MUST be given, free text, the readable label; `description` MAY be given, Markdown, written between `"""` when it spans several lines; no other key is allowed. Only roles name rights: a story never does.
 
@@ -334,7 +375,7 @@ A node that inherits its list cannot change it: the change is refused, naming th
 - A section is written only when it has lines: `Added`, then `Fixed`, which holds the work whose own `type` is `bug` or `fix`, then `Removed`, which holds the work whose own `type` is `removal`. The headings follow `[changelog] language` (`Nouveautés`, `Corrections` and `Retraits` in `fr`, where the subject is followed by ` : `).
 - One line per subject, in bold: the largest unit the release delivers in full. A story or an epic is delivered in full when every piece of work under it — its tasks, and its stories not split yet, archived ones included and `dropped` ones excluded — is `done` with the release as its effective release. A piece of work's subject is its epic when the release delivers all of it, else its story when the release delivers all of that, else the work itself, under its own title; a story or an epic not split yet is its own subject unless its epic is delivered in full. The titles of the work of a subject are joined by `; ` on its line, which ends with the ids of that work, bare for the node that declares the list and `<node>#<id>` for a descendant's. Lines come in the order of their subjects: epics, stories, then single pieces of work, each in the order of items (§1.3).
 
-**Changing a workflow.** Renaming a status id MUST go through `ariane status rename <node> <old> <new>`; removing a status still in use MUST go through `ariane status remove <node> <id> --into <other>`. Both commands rewrite `node.toml` and every affected item in one operation.
+**Changing a workflow.** Renaming a status id MUST go through `ariane status rename <node> <old> <new>`; removing a status still in use MUST go through `ariane status remove <node> <id> --into <other>`. Both commands rewrite `node.toml` and every affected item in one operation; an item moved by `--into` into the `backlog`, `todo`, `done` or `dropped` category loses its `claimed_by` (§1.3 *Holder*).
 
 ### 1.6 Validation
 
@@ -359,7 +400,7 @@ A node that inherits its list cannot change it: the change is refused, naming th
 | An `asked_to` or `asked_by` handle declared under no applicable `[people]` (`agent` excepted for `asked_by`) | error |
 | `outcome` pointing to an item that does not exist | error |
 | On a question, a core key a question does not carry (§1.3 "Questions"); `asked_to`, `asked_by`, `options`, `recommended`, `answer`, `answered` or `outcome` on another kind | warning |
-| `parent` or `depends_on` points to an item that does not exist | error |
+| `parent`, `depends_on` or `excludes` points to an item that does not exist | error |
 | `parent` on an epic | error |
 | `parent` points to an epic from an item that is not a story or a question | error |
 | `parent` of a question that is not a story or an epic, or `parent` pointing to a question | error |
@@ -380,6 +421,15 @@ A node that inherits its list cannot change it: the change is refused, naming th
 | A persona whose `role` is declared under no applicable `[roles]`, where `stories.personas` is on | error (`unknown_role`) — remedy: declare the role, use a declared one, or set another `role` |
 | `roles` or `personas` on an item that is not a story, `rank` on a ressource, or `closed` on a reflexion | warning |
 | `waiting_for`, `waiting_on` or `waiting_since` on an item whose status is not in the `waiting` category | warning |
+| `claimed_by` neither `agent:<session>` nor `agent:<session>/<agent>` with parts matching `^[A-Za-z0-9][A-Za-z0-9._-]*$`, nor a handle declared under an applicable `[people]` | error (`invalid_claimant`) — **Not implemented yet** (`slashome/ariane#T192`) |
+| `claimed_by` on a task whose status is in the `backlog`, `todo`, `done` or `dropped` category | warning (`stale_claim`) — remedy: `ariane unclaim <node>#<id> --force`, or a status of the `in_progress`, `waiting` or `blocked` category; **Not implemented yet** (`slashome/ariane#T192`) |
+| `claimed_by` or `touches` on an item that is not a task; `excludes` on an item that is not a task, a story or an epic | warning (`misplaced_claim_key`) — **Not implemented yet** (`slashome/ariane#T192`) |
+| A `touches` entry that is not `<path>` or `<owner>/<repo>:<path>` (a path without leading `/`, empty, `.` or `..` segment, or `\`), that names a repository the node does not have, that is a bare path in a node with several repositories, or that the list repeats | error (`invalid_touch`) — **Not implemented yet** (`slashome/ariane#T192`) |
+| An `excludes` reference to an item that is not a task, a story or an epic, to the item itself, to its own story or epic, or to a task under it | error (`invalid_exclude`) — **Not implemented yet** (`slashome/ariane#T192`) |
+| Two held tasks that are concurrent, by zone or by pair (§1.3 *Claims and concurrency*) | warning (`concurrent_claims`) — a human releases one with `ariane unclaim --force`; **Not implemented yet** (`slashome/ariane#T192`) |
+| A claim whose commit, the last that wrote `claimed_by` on the task, is more than 14 days older than the last commit of the content repository; measured on the history, never on today's date | warning (`old_claim`) — remedy: `ariane unclaim <node>#<id> --force` once the holder is known to have stopped, never automatic; **Not implemented yet** (`slashome/ariane#T204`) |
+| A `depends_on`, own or inherited from a story or an epic, naming a task, a story or an epic of the `dropped` category, on an item that is neither `done` nor `dropped` | warning (`dropped_dependency`) — remedy: remove the dependency, drop the dependent, or keep it knowingly; never chosen by `doctor`; **Not implemented yet** (`slashome/ariane#T205`) |
+| Items whose `depends_on` loop back on themselves, the `depends_on` of stories and epics included: never ready | error (`dependency_cycle`) — a human removes one of the dependencies the finding lists; **Not implemented yet** (`slashome/ariane#T205`) |
 | `closed` on a task, an epic or a story whose status is not in the `done` category | warning — remedy: remove `closed`, or set a status of the `done` category |
 | Open work (a task, or a story or an epic not split yet, outside `archives/`, neither `done` nor `dropped`) whose effective release is closed | warning — remedy: finish it and archive it, or plan it in a later release |
 | A `[[release]]` `depends_on` naming a node that does not exist, a release the named node's list does not declare (or a node no list applies to), or a parking release; reported in the scope of the node declaring the entry | error (`unknown_release_dependency`) — a human fixes the reference or removes it |
@@ -414,6 +464,10 @@ type: code
 parent: S003
 depends_on:
   - T036
+excludes:
+  - S004
+touches:
+  - firmware/hull/
 size: 3
 impact: high
 created: 2026-09-12
@@ -616,7 +670,7 @@ The forecast of a node runs on the node's **carrier** (§2.3) over every task, s
 
 - A **piece of work** is a task, or a story or an epic not split yet (a story without tasks, an epic without stories), which counts as one block at its provisional size, else at the default size (§1.5).
 - Its hours are those of §1.5: for open work its remaining hours and testing, the whole of them for work in progress, since partial progress is not recorded. Work in a status of the `testing` stage (§1.5) has done its work: it counts only its testing hours.
-- Its release is its effective release (§1.3). Work of a parking release, open work of a closed release, work without effective release, work whose release no applicable list declares and work that depends on an open question is listed as **unscheduled**, with the reason (`parking`, `closed_release`, `no_release`, `undeclared_release`, `open_question`), and never scheduled. A closed release keeps its place and gives its closing date in `closed_on`: it is delivered, its finished work is shown, and nothing is scheduled in it. When the carrier's descendants declare release lists of their own, a release is identified by its name and the node declaring its list; releases are ordered by their place in their list, then by the path of that node, then moved after the releases they depend on (§3.3).
+- Its release is its effective release (§1.3). Work of a parking release, open work of a closed release, work without effective release, work whose release no applicable list declares, work that depends on an open question and work that depends on dropped work is listed as **unscheduled**, with the reason (`parking`, `closed_release`, `no_release`, `undeclared_release`, `open_question`, `dropped_dependency`), and never scheduled. A closed release keeps its place and gives its closing date in `closed_on`: it is delivered, its finished work is shown, and nothing is scheduled in it. When the carrier's descendants declare release lists of their own, a release is identified by its name and the node declaring its list; releases are ordered by their place in their list, then by the path of that node, then moved after the releases they depend on (§3.3).
 - A question is never a piece of work: it weighs no hours, is never scheduled, and counts in neither the estimate nor the progress of its `parent` ([ADR-0031](docs/adr/0031-record-pending-decisions-as-questions.md)).
 - Dropped work is left out. Finished work (`done` category) takes no hours: it is shown in its release at its `closed` date, else at the date approximated from git (§1.3, marked approximate), else without a date.
 
@@ -626,13 +680,13 @@ Releases come in their declared order (§3.2), except that a release comes after
 
 **Started work first.** Work of the `in_progress` category, `testing` stage included, is scheduled before all the rest, whatever its release, since the owner is on it now; among itself, in the order above, release first. Its release's span starts with it, so a later release can start before an earlier one. It still waits for its dependencies: one on work not started is scheduled in its own turn, never pulled forward.
 
-`depends_on` is a constraint, the grouping a preference: the scheduler always takes the first piece of work in that order whose dependencies are delivered, and passes over the ones that are not, so a group can show a gap. A dependency on a story or an epic is a dependency on all its work; the `depends_on` of a story and of an epic apply to every piece of work inside them. A dependency on finished work is met, and so is one on an `answered` or `dropped` question; work that depends on an `open` question, directly or through its story or epic, is unscheduled as `open_question`, and so is the work waiting on it. A dependency on open work that is never scheduled (parking, no release, out of scope) is ignored and warned about. Work caught in a dependency cycle, and work waiting on it, stays unscheduled, and the cycle is warned about.
+Dependencies are met by the rule *Ready* of §1.3, which the CLI and the interface share; the forecast alone also ignores a dependency on open work it never schedules, below. `depends_on` is a constraint, the grouping a preference: the scheduler always takes the first piece of work in that order whose dependencies are delivered, and passes over the ones that are not, so a group can show a gap. A dependency on a story or an epic is a dependency on all its work; the `depends_on` of a story and of an epic apply to every piece of work inside them. A dependency on work of the `done` category is met, and so is one on an `answered` or `dropped` question; a dependency on a task, a story or an epic of the `dropped` category is not: the work is unscheduled as `dropped_dependency`, and so is the work waiting on it — until the drop's question is answered (§1.3 *Dropping*), **Not implemented yet** (`slashome/ariane#T200`; the forecast met such a dependency until then); work that depends on an `open` question, directly or through its story or epic, is unscheduled as `open_question`, and so is the work waiting on it. A dependency on open work that is never scheduled (parking, no release, out of scope) is ignored and warned about. Work caught in a dependency cycle, and work waiting on it, stays unscheduled, and the cycle is warned about.
 
 **Release dependencies are constraints too.** No piece of work of a release starts before every release it depends on is **delivered**: closed, or with all its scheduled work delivered (validation included), and the releases that one depends on in turn, up to a closed one. A release with no work left to schedule is delivered as soon as its own dependencies are. Started work waits like the rest; work handed to someone (waiting, or in testing by others) ignores release dependencies as it ignores its own. Work that waits, through its release, on work that can never be scheduled stays unscheduled, as `cycle` when it is part of the loop, else as `blocked_by_cycle`.
 
 ### 3.4 Scheduling
 
-One person works in sequence, from now on. The scheduler counts in **focused hours from now**. A piece of work takes its hours, then its testing:
+One person works in sequence, from now on. Work held by someone other than the owner (§1.3 *Claims and concurrency*) is not the owner's to schedule, and the owner's work concurrent with it waits for it to be delivered: **Not implemented yet** (`slashome/ariane#T197`). A forecast for several workers in parallel is decided apart (`slashome/ariane#E012`). The scheduler counts in **focused hours from now**. A piece of work takes its hours, then its testing:
 
 - with `tester = "owner"`, the testing takes the owner's hours right after the work;
 - with `tester = "others"`, the testing is a **validation** that elapses from the end of the work, measured in the carrier's focused hours, while the owner goes on with the next piece of work; the work is delivered, and its release can end, only after it.

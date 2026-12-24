@@ -32,6 +32,8 @@ A simulation over 150 items (story S028) measured the files rewritten per move: 
 - A diff says `rank: 3000` → `rank: 2500`, not "before T005". The tool that writes the rank has to say it in its commit message.
 - Ranks of archived items stay in their files, unused, so that an item brought back out of the archives finds roughly its place.
 
+> **Amended 2026-12-24: `next` follows this order inside the forecast's** ([ADR-0042](0042-claim-tasks-in-their-header-and-lock-them-by-a-push.md)). `ariane next <node>` hands out the first available task in the forecast's order — releases, then epic, story and this order, nodes by path — and the tasks the forecast does not schedule in this order. A rank change is still a plain edit, never committed; only a claim is.
+
 ## Alternatives considered
 
 ### A list of ids per node, in `node.toml` or a dedicated file

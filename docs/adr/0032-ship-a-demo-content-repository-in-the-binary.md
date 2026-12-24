@@ -26,6 +26,8 @@ It cannot be opened as it is:
 6. **Test data too.** `examples/demo/` is the data of the end-to-end tests: `ariane doctor --strict` must find nothing in it, and every status category, item kind and header key must appear at least once in the tree. A change that removes the last use of one fails the tests.
 7. **Screenshots.** The screenshot script works on its own copy of `examples/demo/`, whose dates it shifts so that the day it runs falls at the same point of the story; the demo itself keeps the dates it is written with.
 
+> **Amended 2026-12-24: no claim in the demo** ([ADR-0042](0042-claim-tasks-in-their-header-and-lock-them-by-a-push.md)). The demo has no upstream, so `ariane claim`, `next --claim` and `unclaim` are refused there: a claim that is not pushed locks nothing. Its files may still carry `claimed_by`, `touches` and `excludes`, so that the interface shows them.
+
 ## Consequences
 
 - The binary grows by the size of the demo, under half a megabyte.

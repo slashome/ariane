@@ -116,6 +116,7 @@ From `~/code/my-app`, every command is then scoped to that node.
 - **A health check.** `ariane doctor` reports what breaks the specification, and `ariane migrate` and `ariane fix` repair it — dry runs unless `--apply`.
 - **Sync with monday.** A node bound to a monday board sends its items' statuses there, and refuses to guess when both sides changed.
 - **Branches and pull requests on their item.** With the Claude Code hook, the branches and pull requests created while working on an item are recorded in it.
+- **Many agents on one project** *(coming)*. A task names who holds it, and an agent takes only an available one: ready, held by no one, and not concurrent with a held task — the same files (`touches`) or a pair that must never run together (`excludes`). The claim is pushed to the content repository, so it holds across machines without a server ([ADR-0042](docs/adr/0042-claim-tasks-in-their-header-and-lock-them-by-a-push.md)).
 - **Local names for your dev servers.** `ariane proxy` serves the interface at `http://ariane.local`, and each node's dev server at its own name — several names when a node runs several servers (`[[proxy]]`).
 - **An agent.** [Ariane](agents/ariane/AGENT.md), the guide, answers "where are we, what's next" from the tree and operates the lifecycle. Its Claude Code adapter is in [`adapters/claude/`](adapters/claude/).
 
@@ -196,6 +197,7 @@ Each command describes itself with `ariane <command> --help`; `ariane --help` li
 | `people` | Declare the people items wait for |
 | `connect`, `sync` | Store a tracker's token, and send the items' statuses to it |
 | `focus`, `hook`, `links` | Tie an agent session's branches and pull requests to an item |
+| `claim`, `next`, `unclaim` | *Coming.* Take an available task, or the next one, and give it back; the only commands that commit and push |
 | `proxy` | Reach the interface and the dev servers by name |
 
 ## How it works

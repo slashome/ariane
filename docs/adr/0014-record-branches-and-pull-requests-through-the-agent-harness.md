@@ -34,6 +34,8 @@ The owner's rule is that a discussion about work is attached to its item first â
 - The hook must never get in the way: it always exits `0` and speaks only through `additionalContext`.
 - The focus is per session and per machine. Two sessions on two items do not interfere; a session resumed elsewhere starts without a focus.
 
+> **Amended 2026-12-24: a claim sets the focus, and is shared** ([ADR-0042](0042-claim-tasks-in-their-header-and-lock-them-by-a-push.md)). `ariane claim <ref>` and `ariane next --claim` focus the claiming agent on the task, with the same key; the hook recognises them as it recognises `ariane focus`, and reads the task `next --claim` printed from its output. The focus stays machine state; the claim is written in the item and pushed, so another machine sees it. The hook itself still never commits.
+
 ## Alternatives considered
 
 ### Git hooks (`post-checkout`, a `pre-push` reading the branch)

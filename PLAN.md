@@ -98,12 +98,13 @@ Core commands:
 - **`ariane update`** — re-syncs an existing setup: refreshes links for new nodes and updates skill packs to their registered versions.
 - **`ariane tasks`** — the one read command: every item of the tree in a single cross-cutting view, which no `INDEX.md` can give. Each index answers for its own node — that is §2 working as designed — but *"what is on my plate, everywhere at once"* crosses them all, and nothing in the method answers it today. A throwaway prototype lives in [`tools/`](tools/) until this ships, and it is deleted when it does.
 - **`ariane migrate`** — brings items and configuration to the current schema version through ordered, idempotent migrations; dry-run by default ([ADR-0009](docs/adr/0009-migrate-content-with-versioned-migrations.md)).
-- **`ariane serve`** — serves the interface (dashboard, task list, kanban, size × impact matrix, roadmap Gantt) on `127.0.0.1:27317`; it writes items, never commits, and pulls the content once as it starts, fast-forward only (`ariane pull` does it on demand). **`ariane service install | uninstall | status | logs`** keeps it running through a launchd agent or a systemd user unit ([ADR-0012](docs/adr/0012-serve-the-interface-from-the-binary.md)).
+- **`ariane serve`** — serves the interface (dashboard, task list, kanban, size × impact matrix, roadmap Gantt) on `127.0.0.1:27317`; it writes items, never commits — except through the *Unclaim* button, which runs `ariane unclaim` —, and pulls the content once as it starts, fast-forward only (`ariane pull` does it on demand). **`ariane service install | uninstall | status | logs`** keeps it running through a launchd agent or a systemd user unit ([ADR-0012](docs/adr/0012-serve-the-interface-from-the-binary.md)).
 - **`ariane proxy`** — names the interface and the projects' development servers, `http://ariane.local` or `http://<project>.local`, through a front door that `ariane serve` opens; `setup`, `status` and `teardown` handle the root part: a loopback alias per address family, a `pf` redirect of their port 80, the names in `/etc/hosts` under both ([ADR-0016](docs/adr/0016-name-local-servers-through-a-front-door.md)).
 - **`ariane config`** — `path`, `init`, `get`, `set`, `edit` and `example` on `config.toml`, whose schema is defined in code; `config.example.toml` is generated from it ([ADR-0013](docs/adr/0013-define-the-configuration-schema-in-code.md)).
 - **`ariane settings`** — reads and sets `settings.toml`, the preferences versioned with the content: the interface's theme and the dashboard pins (ADR-0013, amended 2026-10-23).
 - **`ariane status`** — renames or removes a workflow status in `node.toml` and rewrites the items that use it ([ADR-0008](docs/adr/0008-give-every-item-a-versioned-front-matter.md)).
 - **`ariane sync <connector>`** — bidirectional sync with an external tracker; conflicts are reported, never guessed ([ADR-0011](docs/adr/0011-sync-external-trackers-through-connectors.md)).
+- **`ariane claim`**, **`ariane next [--claim]`**, **`ariane unclaim [--force]`** — let several agents, on one machine or several, each take an available task without two of them holding one task or two concurrent ones. They are the only commands that commit: one item file, pushed to the content repository's default branch, the push being the lock ([ADR-0042](docs/adr/0042-claim-tasks-in-their-header-and-lock-them-by-a-push.md)). Not implemented yet (`slashome/ariane#T191`).
 
 ### 11. `HANDOFF.md` — passing the work on
 
@@ -175,7 +176,7 @@ Each step is one reviewable PR:
 6. Walkthrough — a documented bootstrap of a user's `ariane-content` repository
 7. `ariane` CLI (Rust, single static binary, [ADR-0005](docs/adr/0005-write-ariane-in-rust.md)) — the item header and `migrate` first ([ADR-0008](docs/adr/0008-give-every-item-a-versioned-front-matter.md), [ADR-0009](docs/adr/0009-migrate-content-with-versioned-migrations.md)), then `serve` ([ADR-0012](docs/adr/0012-serve-the-interface-from-the-binary.md)), then `doctor`, `init`, `update`, `config` and `service`, then tracker sync ([ADR-0011](docs/adr/0011-sync-external-trackers-through-connectors.md))
 
-Later: more CLI commands (`ariane link` to materialize a new node), more adapters (AGENTS.md, Cursor, subagents), multi-user projects, migration guides.
+Later: more CLI commands (`ariane link` to materialize a new node), more adapters (AGENTS.md, Cursor, subagents), multi-user projects — several agents on one tree come first, through claims (ADR-0042) —, migration guides.
 
 ## Positioning vs BMAD
 
