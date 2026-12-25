@@ -86,6 +86,10 @@ pub enum Command {
     )]
     Unclaim(UnclaimArgs),
     #[command(
+        about = "Change an item's status in one gesture: closing date, holder, waiting keys, the question a drop asks of its dependents, then its tracker; or rename or remove a status of a workflow"
+    )]
+    Status(StatusArgs),
+    #[command(
         about = "Record in each item the pull requests that name it (monday id or <node>#<id>), from GitHub"
     )]
     Links(LinksArgs),
@@ -909,6 +913,106 @@ pub struct NextArgs {
 
     #[arg(long)]
     pub json: bool,
+}
+
+/// Arguments of `ariane status`: the item and the status it takes, whom it
+/// waits for, the answers to the question of a drop, or a subcommand that
+/// changes the workflow itself.
+#[derive(Args)]
+#[command(args_conflicts_with_subcommands = true, subcommand_negates_reqs = true)]
+pub struct StatusArgs {
+    #[command(subcommand)]
+    pub command: Option<StatusCommand>,
+
+    #[arg(
+        required = true,
+        help = "The item: `<node>#<id>`, or a bare id within the node of the current directory"
+    )]
+    pub reference: Option<String>,
+
+    #[arg(
+        required = true,
+        help = "The status it takes, a status id of its node's workflow"
+    )]
+    pub status: Option<String>,
+
+    #[arg(
+        long = "for",
+        value_name = "HANDLE",
+        help = "Whom the item waits for, a handle of the node's [people]; repeat for several. Required to enter a status of the `waiting` category"
+    )]
+    pub waiting_for: Vec<String>,
+
+    #[arg(
+        long = "on",
+        value_name = "REASON",
+        value_parser = ["review", "validation", "answer", "other"],
+        help = "Why the item waits"
+    )]
+    pub waiting_on: Option<String>,
+
+    #[command(flatten)]
+    pub dependents: DependentsArgs,
+
+    #[arg(long, help = "Do not send the new status to the item's tracker ticket")]
+    pub no_sync: bool,
+
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// The answers to the question a drop asks of the dependents of the dropped
+/// work (SPEC.md §1.3 *Dropping*): one for all, or one per dependent.
+#[derive(Args, Clone, Default)]
+pub struct DependentsArgs {
+    #[arg(
+        long = "dependents",
+        value_enum,
+        value_name = "ANSWER",
+        help = "What becomes of every dependent of dropped work: `remove` the dependency, `drop` the dependent too, `keep` the dependency"
+    )]
+    pub all: Option<crate::status::change::Answer>,
+
+    #[arg(
+        long = "dependent",
+        value_name = "REF=ANSWER",
+        help = "What becomes of one dependent, `<node>#<id>=remove|drop|keep`; repeat for several; wins over `--dependents`"
+    )]
+    pub each: Vec<String>,
+}
+
+/// The subcommands of `ariane status` that change a node's workflow (SPEC.md
+/// §1.5 *Changing a workflow*). Each names the node whose `node.toml`
+/// declares it.
+#[derive(Subcommand)]
+pub enum StatusCommand {
+    #[command(
+        about = "Rename a status id of a node's workflow, in its node.toml and in every item using it, archives included"
+    )]
+    Rename {
+        node: String,
+        old: String,
+        new: String,
+        #[arg(long)]
+        json: bool,
+    },
+    #[command(
+        about = "Remove a status of a node's workflow, moving every item using it, archives included, into another status"
+    )]
+    Remove {
+        node: String,
+        status: String,
+        #[arg(
+            long,
+            value_name = "STATUS",
+            help = "The status the items using it move to"
+        )]
+        into: Option<String>,
+        #[command(flatten)]
+        dependents: DependentsArgs,
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 /// Arguments of `ariane unclaim`: the task, `force` to release someone

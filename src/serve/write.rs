@@ -10,7 +10,8 @@
 //! date in `closed`, leaving that category removes it ([`closed::settle`],
 //! ADR-0027). A task's status entering the `backlog`, `todo`, `done` or
 //! `dropped` category removes its `claimed_by` ([`crate::claim::settle`],
-//! ADR-0042 §4), the kanban's drop included. Every change carries the value the browser
+//! ADR-0042 §4), the kanban's drop included. These rules are those of
+//! `ariane status`, in [`crate::status`]. Every change carries the value the browser
 //! last saw (`from`) next to the value it wants (`to`): when the file on disk no
 //! longer holds `from`, the whole edit is refused with the current values, and
 //! nothing is merged. Values are checked against the schema vocabularies and,
@@ -33,10 +34,10 @@ use yaml_serde::{Mapping, Value};
 
 use crate::closed;
 use crate::estimate::sizes_list;
-use crate::item::{self, Document, Header, Kind};
-use crate::node::Category;
+use crate::item::{self, Document, Header};
 use crate::rank;
-use crate::schema::{self, LEVELS, REFLEXION_STATUSES, SIZES, WAITING_REASONS};
+use crate::schema::{self, LEVELS, SIZES, WAITING_REASONS};
+use crate::status;
 use crate::tree::{Item, Tree};
 
 /// The keys the interface is allowed to change.
@@ -51,9 +52,6 @@ pub const EDITABLE: [&str; 9] = [
     "waiting_on",
     "waiting_since",
 ];
-
-/// The keys that only mean something while the item waits.
-const WAITING_KEYS: [&str; 3] = ["waiting_for", "waiting_on", "waiting_since"];
 
 /// One requested change: the value the client saw and the value it wants.
 /// `null` on either side means "absent".
@@ -123,7 +121,7 @@ pub fn apply(tree: &Tree, patch: &Patch) -> Result<std::path::PathBuf, Refusal> 
         ));
     };
     check_fresh(&header, &document.body, &patch.changes)?;
-    let before = category(tree, item, &header);
+    let before = status::category(tree, item, &header);
     let mut body = document.body.clone();
     for (key, change) in &patch.changes {
         if key == "body" {
@@ -137,15 +135,9 @@ pub fn apply(tree: &Tree, patch: &Patch) -> Result<std::path::PathBuf, Refusal> 
         validate(tree, item, key, wanted.as_ref())?;
         item::set_key(&mut header, key, wanted);
     }
-    settle_waiting(tree, item, &mut header)?;
+    status::settle_waiting(tree, item, &mut header).map_err(Refusal::Invalid)?;
     if patch.changes.contains_key("status") {
-        let after = category(tree, item, &header);
-        if closed::applies_to(item.kind) {
-            closed::settle(&mut header, before, after, &closed::today());
-        }
-        if item.kind == Kind::Task {
-            crate::claim::settle(&mut header, after);
-        }
+        status::settle(tree, item, &mut header, before, &closed::today());
     }
     let rewritten = item::render(&header, &body)
         .map_err(|error| Refusal::Failed(format!("rendering {}: {error}", patch.path)))?;
@@ -306,42 +298,6 @@ fn check_fresh(
     }
 }
 
-/// The category of the status `header` carries, in the item's node workflow.
-fn category(tree: &Tree, item: &Item, header: &Mapping) -> Option<Category> {
-    let effective = tree.configs.effective(&item.node);
-    header
-        .get("status")
-        .and_then(Value::as_str)
-        .and_then(|status| effective.status(status))
-        .map(|status| status.category)
-}
-
-/// After the changes: an item whose status is in the `waiting` category must
-/// name someone in `waiting_for`; an item whose status is in another category
-/// loses the keys of waiting, which no longer mean anything.
-fn settle_waiting(tree: &Tree, item: &Item, header: &mut Mapping) -> Result<(), Refusal> {
-    if item.kind == Kind::Reflexion {
-        return Ok(());
-    }
-    let category = category(tree, item, header);
-    if category == Some(Category::Waiting) {
-        let named = header
-            .get("waiting_for")
-            .and_then(Value::as_sequence)
-            .is_some_and(|list| !list.is_empty());
-        if !named {
-            return Err(Refusal::Invalid(
-                "a waiting item needs `waiting_for`: who does it wait for?".to_owned(),
-            ));
-        }
-    } else if category.is_some() {
-        for key in WAITING_KEYS {
-            header.shift_remove(key);
-        }
-    }
-    Ok(())
-}
-
 /// The value a header key holds, as JSON: a string, a list of strings, a
 /// size as the number it stands for, as `/api/items` gives it, or `null` when
 /// absent.
@@ -457,51 +413,13 @@ fn validate(tree: &Tree, item: &Item, key: &str, wanted: Option<&Value>) -> Resu
             .iter()
             .map(|value| (*value).to_owned())
             .collect(),
-        _ => return validate_status(tree, item, wanted),
+        _ => return status::check(tree, item, wanted).map_err(Refusal::Invalid),
     };
     match wanted {
         Some(value) if !allowed.iter().any(|allowed| allowed == value) => Err(Refusal::Invalid(
             format!("`{key}: {value}` is outside {}", allowed.join(", ")),
         )),
         _ => Ok(()),
-    }
-}
-
-/// Checks a wanted `status` for the item's kind and node.
-fn validate_status(tree: &Tree, item: &Item, wanted: Option<&str>) -> Result<(), Refusal> {
-    let requirement = schema::core_key("status").map(|key| key.requirement_for(item.kind));
-    let Some(status) = wanted else {
-        return match requirement {
-            Some(schema::Requirement::Must) => Err(Refusal::Invalid(
-                "a status is required on this kind of item".to_owned(),
-            )),
-            _ => Ok(()),
-        };
-    };
-    if requirement == Some(schema::Requirement::MustNot) {
-        return Err(Refusal::Invalid("a ressource carries no status".to_owned()));
-    }
-    let allowed: Vec<String> = if item.kind == Kind::Reflexion {
-        REFLEXION_STATUSES
-            .iter()
-            .map(|value| (*value).to_owned())
-            .collect()
-    } else {
-        tree.configs
-            .effective(&item.node)
-            .workflow
-            .into_iter()
-            .map(|status| status.id)
-            .collect()
-    };
-    if allowed.iter().any(|allowed| allowed == status) {
-        Ok(())
-    } else {
-        Err(Refusal::Invalid(format!(
-            "`status: {status}` is not in the workflow of `{}` ({})",
-            item.node,
-            allowed.join(", ")
-        )))
     }
 }
 

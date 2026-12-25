@@ -23,7 +23,7 @@ The tasks of a node moving across its workflow, one column per status.
 
 ## From the command line
 
-Ariane has no dedicated board command: the columns are the node's `[[workflow]]` entries, and `ariane tasks` lists the same tasks with the status each card shows.
+Ariane has no dedicated board command: the columns are the node's `[[workflow]]` entries, and `ariane tasks` lists the same tasks with the status each card shows. `ariane status` moves a card from the command line, with the same rules as a drag.
 
 ```sh
 ariane demo
@@ -35,7 +35,22 @@ ariane tasks --repo <path> --node hermes/express --kind task
 #   ...
 ```
 
-Moving a card writes its `status` the same way `ariane rank` places it: both end up editing the task's header, and the interface and the CLI agree on the result.
+```sh
+ariane status hermes/express#T002 in_progress
+#   hermes/express#T002  todo → in_progress
+ariane status hermes/express#T002 waiting --for hermes --on review
+#   hermes/express#T002  in_progress → waiting
+ariane status hermes/express#T001 dropped
+#   ariane: refused: dropping leaves one dependent without an answer: ...
+#     hermes/express#T002  ETA on the tracking page  (waiting) depends on hermes/express#T001
+ariane status hermes/express#T001 dropped --dependent hermes/express#T002=remove
+#   hermes/express#T001  in_progress → dropped
+#   hermes/express#T002  no longer depends on hermes/express#T001
+```
+
+`ariane status <node>#<id> <status>` changes a status in one gesture: it writes `closed` entering a `done` status and removes it leaving one, removes `claimed_by` entering a `backlog`, `todo`, `done` or `dropped` status, writes `waiting_for`, `waiting_on` and `waiting_since` from `--for` and `--on` entering a `waiting` status and removes them leaving it, then sends the new status to the item's monday ticket (`--no-sync` to skip). Dropping work others depend on asks what becomes of each dependent — `remove` the dependency, `drop` it too, `keep` it waiting — and writes nothing until each has an answer, `--dependents` for all and `--dependent <ref>=<answer>` for one. It writes at once and never commits.
+
+Moving a card writes its `status` through the same code, and places it the way `ariane rank` does: the interface and the CLI agree on the result.
 
 ## See also
 
