@@ -17,7 +17,7 @@ Settings › Node: everything a node declares in its `node.toml` and inherits fr
   - **People**: who the node's items may wait for, its own and those it inherits, with where each comes from; edited in [People](people.md).
   - **Roles**, only where `stories.roles` is on: the same editor as [Stories › Roles](roles.md) — roles with their rights, personas with their role, and rights.
   - **Routes**: the local names of the node's development servers, whether each is listening, with a link to open it; edited in [Proxy](proxy.md).
-  - **Workflow**, **Tracker**, **Fields**, **Changelog**: the statuses, the tracker binding, the custom header keys and how a release's changelog is written, with where each comes from; read-only for now.
+  - **Workflow**, **Tracker**, **Fields**, **Changelog**: the statuses, the tracker binding, the custom header keys and how a release's changelog is written, with where each comes from; read-only for now. A status's `label` is edited in `node.toml`; its id is renamed or removed with `ariane status rename` and `ariane status remove`, below.
 
 On the demo, `hermes/express` turns `stories.roles` and `stories.personas` on in its own file, so its Features table shows them `on`, `own`, and its roles, rights and two personas, Courier and Sender, appear in the Roles tab; `hermes/express/courier-app` turns personas off again for itself, keeping the roles it inherits. `daedalus/workshop-site` turns `epics`, `stories` and `reflexions` off: the sidebar hides those screens while it is the node in the header.
 
@@ -102,6 +102,13 @@ ariane estimates hermes/express
 ariane estimates set daedalus/icarus-wings 5 30
 ariane estimates unset daedalus/icarus-wings 5
 ```
+
+```sh
+ariane status rename daedalus/talos stuck jammed
+ariane status remove daedalus/talos jammed --into forging
+```
+
+`ariane status rename <node> <old> <new>` renames a status id in the `[[workflow]]` the node's own `node.toml` declares, comments kept, and in every task, story and epic that uses it under that workflow, archives included. `ariane status remove <node> <status> --into <other>` removes it and moves those items into `<other>` as `ariane status` would ([Kanban](kanban.md#from-the-command-line)); it is refused without `--into` while an item uses the status, and for a node that inherits its workflow, naming the node to change.
 
 `ariane node` prints the node's description (its first line), each feature with its result and origin, then where the node inherits its workflow, releases, tracker, people, rights, roles and personas from; `--json` gives the same, with `features`, `features_from` and `inherited`. `ariane node set` writes the node's own `node.toml` at once, never committing, keeping its comments; `inherit` removes the key so the node takes its parent's value again. `ariane estimates` reads and sets the Sizes tab the same way. `ariane migrate` turns `stories.personas` on in a node that declares `[personas]` but inherits the feature off, so content written before features keeps its personas, and `stories.roles` on beside it, once every persona holds a role ([Roles and personas](roles.md#migrating-a-node-that-used-personas)).
 

@@ -666,6 +666,52 @@ pub fn sync(
     })
 }
 
+/// Sends the statuses of `items` to their monday tickets, as
+/// `ariane sync monday --item <ref> --apply` does for each, conflicts listed
+/// and never forced; `None` when none of them is bound to a ticket.
+///
+/// # Errors
+///
+/// As [`sync`].
+pub fn push(tree: &Tree, items: &[&Item]) -> Result<Option<Report>> {
+    let bound: Vec<&Item> = items
+        .iter()
+        .copied()
+        .filter(|item| !tickets(tree, None, Some(item)).is_empty())
+        .collect();
+    if bound.is_empty() {
+        return Ok(None);
+    }
+    let mut steps = Vec::new();
+    for item in bound {
+        let report = sync(
+            tree,
+            None,
+            Some(item),
+            true,
+            &crate::secrets::file(),
+            &state_file(),
+            &|token| Box::new(Http::new(token)),
+        )?;
+        steps.extend(report.steps);
+    }
+    Ok(Some(Report {
+        applied: true,
+        steps,
+    }))
+}
+
+/// Tells whether a sync left a ticket for the owner to settle: a conflict,
+/// or a category without a label.
+pub fn undecided(report: &Report) -> bool {
+    report.steps.iter().any(|step| {
+        matches!(
+            step.action,
+            Action::Conflict { .. } | Action::Refused { .. }
+        )
+    })
+}
+
 /// The monday accounts the nodes' `[tracker]` tables name, to catch a
 /// mistyped account before a token is stored under it.
 pub fn accounts(tree: &Tree) -> Vec<String> {
@@ -757,20 +803,15 @@ pub fn run(tree: &Tree, args: &SyncArgs, scope: Option<&NodePath>) -> Result<Exi
     } else {
         print_report(&report);
     }
-    let undecided = report.steps.iter().any(|step| {
-        matches!(
-            step.action,
-            Action::Conflict { .. } | Action::Refused { .. }
-        )
-    });
-    Ok(if undecided {
+    Ok(if undecided(&report) {
         ExitCode::from(2)
     } else {
         ExitCode::SUCCESS
     })
 }
 
-fn print_report(report: &Report) {
+/// Prints what a sync did or would do, one ticket per line.
+pub fn print_report(report: &Report) {
     let verb = if report.applied {
         "moved"
     } else {

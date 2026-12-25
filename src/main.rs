@@ -118,6 +118,8 @@ mod service;
 mod settings;
 /// `ariane show`: one item with its header, body and relations.
 mod show;
+/// `ariane status`: one gesture to change a status, and the workflow's renames and removals.
+mod status;
 /// `ariane tasks`: the list of items.
 mod tasks;
 /// The whole content repository loaded in memory.
@@ -248,6 +250,12 @@ fn run() -> Result<ExitCode> {
         cli::Command::Unclaim(args) => claim::run_unclaim(
             &location.root,
             cli.claimant.as_deref(),
+            &args,
+            here.filter(|node| !node.is_home()),
+        ),
+        cli::Command::Status(args) => status::command::run(
+            &location.root,
+            &tree,
             &args,
             here.filter(|node| !node.is_home()),
         ),
