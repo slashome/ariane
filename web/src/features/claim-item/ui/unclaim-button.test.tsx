@@ -5,7 +5,7 @@ import { makeItem, type Item } from '@/shared/api'
 import { UnclaimButton } from './unclaim-button'
 
 function renderButton(item: Item) {
-  const fetch = vi.fn(async (_url: string, _init?: RequestInit) =>
+  const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () =>
     new Response(JSON.stringify({ unclaimed: { ...item, claimed_by: null }, held_by: item.claimed_by }), {
       headers: { 'Content-Type': 'application/json' },
     }),
