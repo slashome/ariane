@@ -6,8 +6,9 @@
 //! the item's file, never rebase, never force a push, and leave the clone as
 //! they found it when they fail: a commit that could not be pushed is undone
 //! and the file given back its committed text. Every step runs through
-//! [`Clone`], so that a lock shared with `ariane serve` (`slashome/ariane#T203`)
-//! has one place to be taken.
+//! [`Clone`], which holds the clone's lock ([`crate::clone_lock`]) from the
+//! moment it opens until it is dropped: `ariane serve` and any other claim on
+//! the same clone wait until the claim's push is settled.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -15,6 +16,7 @@ use std::process::{Command, Output};
 use anyhow::{Context, Result, bail};
 
 use super::Refusal;
+use crate::clone_lock::{self, Busy, Held};
 
 /// The only remote a claim reads and pushes to.
 const REMOTE: &str = "origin";
@@ -26,6 +28,8 @@ pub struct Clone {
     root: PathBuf,
     /// The default branch, checked out.
     branch: String,
+    /// The clone's lock, held as long as the clone is open.
+    _held: Held,
 }
 
 /// What a push came to.
@@ -40,12 +44,25 @@ pub enum Pushed {
 impl Clone {
     /// Checks that `root` stands on its default branch — the branch
     /// `origin/HEAD` names, else `origin/main`, else `origin/master` —,
-    /// tracks it on `origin`, and holds no commit the remote lacks.
+    /// tracks it on `origin`, and holds no commit the remote lacks, after
+    /// taking the clone's lock within [`clone_lock::CLI_WAIT`], or
+    /// `ARIANE_LOCK_WAIT` seconds.
     ///
     /// # Errors
     ///
-    /// Fails with a [`Refusal`] naming what is wrong, or when git cannot run.
+    /// Fails with a [`Refusal`] naming what is wrong — the lock held by
+    /// another process past the wait included —, or when git cannot run.
     pub fn open(root: &Path) -> Result<Clone> {
+        Clone::open_waiting(root, clone_lock::wait(clone_lock::CLI_WAIT))
+    }
+
+    /// [`Clone::open`], waiting at most `wait` for the clone's lock.
+    fn open_waiting(root: &Path, wait: std::time::Duration) -> Result<Clone> {
+        let held =
+            clone_lock::hold(root, wait).map_err(|error| match error.downcast::<Busy>() {
+                Ok(busy) => anyhow::Error::new(Refusal::new(busy.to_string())),
+                Err(error) => error,
+            })?;
         let Some(branch) = optional(root, &["symbolic-ref", "--quiet", "--short", "HEAD"])? else {
             bail!(Refusal::new(
                 "the content repository is not on a branch: check out its default branch to claim"
@@ -74,6 +91,7 @@ impl Clone {
         let clone = Clone {
             root: root.to_path_buf(),
             branch,
+            _held: held,
         };
         clone.refuse_unpushed()?;
         Ok(clone)
@@ -389,6 +407,19 @@ mod tests {
         std::fs::write(root.join("tree/b.md"), "local\n").unwrap();
         git_in(root, &["commit", "-q", "-am", "local"]);
         assert!(format!("{:#}", Clone::open(root).unwrap_err()).contains("not pushed yet"));
+    }
+
+    #[test]
+    fn an_open_clone_holds_the_lock_until_it_is_dropped() {
+        let remote = remote(1);
+        let root = remote.clones[0].path();
+        let clone = Clone::open(root).unwrap();
+        let busy = Clone::open_waiting(root, std::time::Duration::from_millis(100)).unwrap_err();
+        assert!(busy.downcast_ref::<Refusal>().is_some(), "{busy:#}");
+        assert!(format!("{busy:#}").contains("busy"), "{busy:#}");
+        assert!(clone_lock::hold(root, std::time::Duration::ZERO).is_err());
+        drop(clone);
+        clone_lock::hold(root, std::time::Duration::ZERO).unwrap();
     }
 
     #[test]

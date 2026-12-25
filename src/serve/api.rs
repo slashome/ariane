@@ -21,8 +21,9 @@
 //! `PATCH /api/estimates` (`ariane estimates set|unset`),
 //! `POST /api/questions/answer` (`ariane answer`),
 //! `POST /api/commit`, `POST /api/push`, `POST /api/pull`, `POST /api/discard` — run on the
-//! blocking pool under the state's `busy` lock, one at a time, and never commit
-//! unless asked.
+//! blocking pool under the state's `busy` lock and the clone's lock, one at a
+//! time and never during a claim of another process, answer `423` when the
+//! clone stays busy, and never commit unless asked.
 
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -330,19 +331,29 @@ pub async fn events(
     Sse::new(stream).keep_alive(KeepAlive::new().interval(KEEP_ALIVE).text("keep-alive"))
 }
 
-/// Runs `work` on the blocking pool while holding the state's `busy` lock, so
-/// that writes and git actions never interleave, and turns a panic of the task
-/// into a `500`.
+/// Runs `work` on the blocking pool while holding the state's `busy` lock and
+/// the clone's lock ([`crate::clone_lock`]), so that writes and git actions
+/// never interleave, with each other nor with a claim of another process;
+/// answers `423` when the clone stays busy past the state's `lock_wait`, and
+/// turns a panic of the task into a `500`.
 async fn exclusive(
     state: Arc<State>,
     work: impl FnOnce(&State) -> Response + Send + 'static,
 ) -> Response {
-    let done = tokio::task::spawn_blocking(move || match state.busy.lock() {
-        Ok(_guard) => work(&state),
-        Err(_) => error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "the write lock is poisoned",
-        ),
+    let done = tokio::task::spawn_blocking(move || {
+        let Ok(_guard) = state.busy.lock() else {
+            return error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "the write lock is poisoned",
+            );
+        };
+        match crate::clone_lock::hold(&state.root, state.lock_wait) {
+            Ok(_held) => work(&state),
+            Err(failure) if failure.downcast_ref::<crate::clone_lock::Busy>().is_some() => {
+                error(StatusCode::LOCKED, &failure.to_string())
+            }
+            Err(failure) => error(StatusCode::INTERNAL_SERVER_ERROR, &format!("{failure:#}")),
+        }
     })
     .await;
     done.unwrap_or_else(|_| {

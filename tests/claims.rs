@@ -1,10 +1,11 @@
 //! End-to-end tests of `ariane claim`, `ariane next` and `ariane unclaim`
 //! (SPEC.md §1.3 *Claims and concurrency*, ADR-0042): the binary run in
 //! clones of a bare repository written to a temporary directory, racing for
-//! the same tasks.
+//! the same tasks, and against `ariane serve` in the same clone.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Child, Command, Output, Stdio};
+use std::time::{Duration, Instant};
 
 /// A bare remote holding a content repository, and clones of it, each with
 /// its own git identity, configuration and agent state.
@@ -163,6 +164,112 @@ impl Fixture {
         std::fs::write(&hook, script).unwrap();
         let status = Command::new("chmod").arg("+x").arg(&hook).status().unwrap();
         assert!(status.success());
+    }
+}
+
+impl Fixture {
+    /// Makes the next commit of clone `index` stop for `seconds` in its
+    /// `pre-commit` hook, once, after touching the returned marker: the
+    /// item's file is then written and not committed yet.
+    fn pause_before_commit(&self, index: usize, seconds: u32) -> PathBuf {
+        let marker = self.home.join(format!("paused{index}"));
+        std::fs::create_dir_all(&self.home).unwrap();
+        let script = format!(
+            "#!/bin/sh\n[ -e '{marker}' ] && exit 0\ntouch '{marker}'\nsleep {seconds}\nexit 0\n",
+            marker = marker.display(),
+        );
+        let hook = self.clones[index].join(".git/hooks/pre-commit");
+        std::fs::write(&hook, script).unwrap();
+        let status = Command::new("chmod").arg("+x").arg(&hook).status().unwrap();
+        assert!(status.success());
+        marker
+    }
+
+    /// Runs `ariane serve` in clone `index` on free ports, with `wait` as
+    /// `ARIANE_LOCK_WAIT` when given, and returns once it answers.
+    fn serve(&self, index: usize, wait: Option<&str>) -> Server {
+        let config = self.home.join("config/ariane");
+        std::fs::create_dir_all(&config).unwrap();
+        let port = free_port();
+        std::fs::write(
+            config.join("config.toml"),
+            format!(
+                "[server]\nport = {port}\n\n[proxy]\nport = {}\n",
+                free_port()
+            ),
+        )
+        .unwrap();
+        let mut command = self.command(index, &["serve", "--port", &port.to_string()]);
+        command.stdout(Stdio::null()).stderr(Stdio::null());
+        if let Some(wait) = wait {
+            command.env("ARIANE_LOCK_WAIT", wait);
+        }
+        let server = Server {
+            child: command.spawn().unwrap(),
+            base: format!("http://127.0.0.1:{port}"),
+            agent: ureq::Agent::config_builder()
+                .http_status_as_error(false)
+                .build()
+                .into(),
+        };
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while server
+            .agent
+            .get(format!("{}/api/repo", server.base))
+            .call()
+            .is_err()
+        {
+            assert!(Instant::now() < deadline, "ariane serve never answered");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        server
+    }
+}
+
+/// A running `ariane serve`, stopped when dropped.
+struct Server {
+    child: Child,
+    base: String,
+    agent: ureq::Agent,
+}
+
+impl Server {
+    /// Posts `body` to `path` and returns the status and the JSON answer.
+    fn post(&self, path: &str, body: &serde_json::Value) -> (u16, serde_json::Value) {
+        let mut response = self
+            .agent
+            .post(format!("{}{path}", self.base))
+            .send_json(body)
+            .unwrap();
+        let status = response.status().as_u16();
+        let text = response.body_mut().read_to_string().unwrap();
+        (status, serde_json::from_str(&text).unwrap_or_default())
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// A port of `127.0.0.1` nothing listens on.
+fn free_port() -> u16 {
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    listener.local_addr().unwrap().port()
+}
+
+/// Waits until `marker` exists.
+fn wait_for(marker: &Path) {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !marker.exists() {
+        assert!(
+            Instant::now() < deadline,
+            "{} never appeared",
+            marker.display()
+        );
+        std::thread::sleep(Duration::from_millis(20));
     }
 }
 
@@ -483,4 +590,102 @@ fn next_without_anything_available_exits_two() {
     let output = fixture.run(0, &["next", "hermes", "--json"]);
     assert_eq!(output.status.code(), Some(2));
     assert_eq!(stdout(&output).trim(), "null");
+}
+
+/// The owner's edit of the second task, beside the claim of the first.
+fn owners_edit(fixture: &Fixture) {
+    std::fs::write(
+        fixture.clones[0].join("tree/hermes/tasks/T2-b.md"),
+        task("T2", "todo", "touches: [src/api]\npriority: high\n"),
+    )
+    .unwrap();
+}
+
+/// Starts `ariane claim hermes#T1` in clone 0, and returns once it has written
+/// the task's file and stopped before committing it.
+fn claim_paused(fixture: &Fixture, seconds: u32) -> Child {
+    let marker = fixture.pause_before_commit(0, seconds);
+    let claim = fixture
+        .command(0, &["claim", "hermes#T1", "--as", "daedalus"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    wait_for(&marker);
+    claim
+}
+
+#[test]
+fn a_serve_commit_during_a_claim_waits_for_it_and_never_sweeps_its_file() {
+    let fixture = Fixture::usual(1);
+    let server = fixture.serve(0, None);
+    owners_edit(&fixture);
+    let claim = claim_paused(&fixture, 2);
+    let (status, body) = server.post(
+        "/api/commit",
+        &serde_json::json!({ "message": "Owner's work" }),
+    );
+    let claim = claim.wait_with_output().unwrap();
+    assert!(claim.status.success(), "{}", stderr(&claim));
+    assert_eq!(status, 200, "{body}");
+    let clone = &fixture.clones[0];
+    assert_eq!(fixture.last_message(), "Claim hermes#T1 for daedalus");
+    assert_eq!(git(clone, &["log", "-1", "--format=%s"]), "Owner's work");
+    assert_eq!(
+        git(clone, &["show", "--name-only", "--format=", "HEAD"]),
+        "tree/hermes/tasks/T2-b.md"
+    );
+    assert_eq!(
+        git(clone, &["show", "--name-only", "--format=", "HEAD~1"]),
+        "tree/hermes/tasks/T1-a.md"
+    );
+    assert_eq!(git(clone, &["status", "--porcelain"]), "");
+}
+
+#[test]
+fn a_serve_discard_during_a_claim_waits_for_it_and_never_reverts_it() {
+    let fixture = Fixture::usual(1);
+    let server = fixture.serve(0, None);
+    owners_edit(&fixture);
+    let claim = claim_paused(&fixture, 2);
+    let (status, body) = server.post("/api/discard", &serde_json::json!({}));
+    let claim = claim.wait_with_output().unwrap();
+    assert!(claim.status.success(), "{}", stderr(&claim));
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(
+        body["discarded"],
+        serde_json::json!(["tree/hermes/tasks/T2-b.md"])
+    );
+    let text = fixture.read(0, "hermes/tasks/T1-a.md");
+    assert!(text.contains("claimed_by: daedalus\n"), "{text}");
+    assert_eq!(fixture.last_message(), "Claim hermes#T1 for daedalus");
+    fixture.assert_clean(0);
+}
+
+#[test]
+fn a_write_that_waits_past_the_bound_is_told_the_clone_is_busy() {
+    let fixture = Fixture::usual(1);
+    let server = fixture.serve(0, Some("1"));
+    owners_edit(&fixture);
+    let claim = claim_paused(&fixture, 4);
+    let (status, body) = server.post(
+        "/api/commit",
+        &serde_json::json!({ "message": "Owner's work" }),
+    );
+    assert_eq!(status, 423, "{body}");
+    assert!(body["error"].as_str().unwrap().contains("busy"), "{body}");
+    let pull = fixture
+        .command(0, &["pull"])
+        .env("ARIANE_LOCK_WAIT", "1")
+        .output()
+        .unwrap();
+    assert!(!pull.status.success());
+    assert!(stderr(&pull).contains("busy"), "{}", stderr(&pull));
+    let claim = claim.wait_with_output().unwrap();
+    assert!(claim.status.success(), "{}", stderr(&claim));
+    let (status, body) = server.post(
+        "/api/commit",
+        &serde_json::json!({ "message": "Owner's work" }),
+    );
+    assert_eq!(status, 200, "{body}");
 }

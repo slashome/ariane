@@ -36,6 +36,8 @@ mod claim;
 mod claimant;
 /// Command-line arguments, declared with `clap`.
 mod cli;
+/// The lock every git write to a content clone takes, claims and `ariane serve` alike.
+mod clone_lock;
 /// The closing date `closed`: when it is written, and how it is approximated.
 mod closed;
 /// `config.toml` and `ariane config`.
@@ -369,8 +371,10 @@ fn learn_clone(tree: &tree::Tree) {
 /// # Errors
 ///
 /// Fails with git's message when there is no upstream, the remote cannot be
-/// reached, or the branch diverged.
+/// reached, or the branch diverged, and when another process holds the
+/// clone's lock past the wait (SPEC.md §1.3 *Claims and concurrency*).
 fn pull_command(root: &std::path::Path) -> Result<ExitCode> {
+    let _held = clone_lock::hold(root, clone_lock::wait(clone_lock::CLI_WAIT))?;
     match serve::git::pull(root)? {
         serve::git::Pulled::UpToDate => println!("already up to date"),
         serve::git::Pulled::Forward(count) => {
