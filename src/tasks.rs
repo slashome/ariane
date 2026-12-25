@@ -13,6 +13,7 @@ use std::process::ExitCode;
 use anyhow::Result;
 use serde::Serialize;
 
+use crate::availability::{Availability, Claims};
 use crate::cli::TasksArgs;
 use crate::closed;
 use crate::estimate::{self, Estimate};
@@ -97,6 +98,10 @@ pub struct Row<'a> {
     /// dependencies and releases that hold it back (SPEC.md §1.3 *Ready*).
     #[serde(flatten, skip_serializing_if = "Option::is_none")]
     pub readiness: Option<Readiness>,
+    /// For a task in a listing, whether it can be taken and what it is
+    /// concurrent with (SPEC.md §1.3 *Claims and concurrency*).
+    #[serde(flatten, skip_serializing_if = "Option::is_none")]
+    pub availability: Option<Availability>,
     /// Schema version of the file; `None` for a file not migrated yet.
     pub version: Option<u64>,
     /// Path of the file relative to the repository root.
@@ -139,6 +144,7 @@ pub fn rows<'a>(
     selection: &Selection,
 ) -> Vec<Row<'a>> {
     let ready = Resolver::new(tree);
+    let claims = Claims::new(tree, &ready);
     let mut rows: Vec<Row> = tree
         .items_within(scope)
         .filter(|item| selection.archived || !item.archived)
@@ -146,6 +152,7 @@ pub fn rows<'a>(
         .map(|item| {
             let mut row = row(tree, item);
             row.readiness = ready.readiness(item);
+            row.availability = claims.availability(item);
             if selection.body {
                 row.body = Some(&item.document.body);
             }
@@ -225,6 +232,7 @@ pub fn row<'a>(tree: &'a Tree, item: &'a Item) -> Row<'a> {
         touches: document.texts("touches"),
         excludes: relations::excludes(item),
         readiness: None,
+        availability: None,
         version: document.version(),
         path: item.relative.to_string_lossy().into_owned(),
         updated: None,
@@ -233,10 +241,13 @@ pub fn row<'a>(tree: &'a Tree, item: &'a Item) -> Row<'a> {
     }
 }
 
-/// The row of `item` with its readiness, for a caller that shows one item.
+/// The row of `item` with its readiness and its availability, for a caller
+/// that shows one item.
 pub fn with_readiness<'a>(tree: &'a Tree, item: &'a Item) -> Row<'a> {
     let mut row = row(tree, item);
-    row.readiness = Resolver::new(tree).readiness(item);
+    let ready = Resolver::new(tree);
+    row.readiness = ready.readiness(item);
+    row.availability = Claims::new(tree, &ready).availability(item);
     row
 }
 

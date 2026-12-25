@@ -104,7 +104,7 @@ Core commands:
 - **`ariane settings`** — reads and sets `settings.toml`, the preferences versioned with the content: the interface's theme and the dashboard pins (ADR-0013, amended 2026-10-23).
 - **`ariane status`** — renames or removes a workflow status in `node.toml` and rewrites the items that use it ([ADR-0008](docs/adr/0008-give-every-item-a-versioned-front-matter.md)).
 - **`ariane sync <connector>`** — bidirectional sync with an external tracker; conflicts are reported, never guessed ([ADR-0011](docs/adr/0011-sync-external-trackers-through-connectors.md)).
-- **`ariane claim`**, **`ariane next [--claim]`**, **`ariane unclaim [--force]`** — let several agents, on one machine or several, each take an available task without two of them holding one task or two concurrent ones. They are the only commands that commit: one item file, pushed to the content repository's default branch, the push being the lock ([ADR-0042](docs/adr/0042-claim-tasks-in-their-header-and-lock-them-by-a-push.md)). Not implemented yet (`slashome/ariane#T191`).
+- **`ariane claim`**, **`ariane next [--claim]`**, **`ariane unclaim [--force]`** — let several agents, on one machine or several, each take an available task without two of them holding one task or two concurrent ones. They are the only commands that commit: one item file, pushed to the content repository's default branch, the push being the lock ([ADR-0042](docs/adr/0042-claim-tasks-in-their-header-and-lock-them-by-a-push.md)).
 
 ### 11. `HANDOFF.md` — passing the work on
 

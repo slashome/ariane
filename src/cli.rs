@@ -74,6 +74,18 @@ pub enum Command {
     )]
     Focus(FocusArgs),
     #[command(
+        about = "Claim a task for whoever is calling: commit and push its header, then focus on it; refused with the reason when it cannot be taken"
+    )]
+    Claim(ClaimArgs),
+    #[command(
+        about = "The first available task of a node in the forecast's order; `--claim` claims it, moving on when someone took it first"
+    )]
+    Next(NextArgs),
+    #[command(
+        about = "Release a claim: yours, or anyone's with `--force`; commits and pushes the task's header"
+    )]
+    Unclaim(UnclaimArgs),
+    #[command(
         about = "Record in each item the pull requests that name it (monday id or <node>#<id>), from GitHub"
     )]
     Links(LinksArgs),
@@ -864,6 +876,48 @@ pub struct SyncArgs {
         help = "Update the tracker. Without it, print what would change and send nothing"
     )]
     pub apply: bool,
+
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// Arguments of `ariane claim`: the task, and `json` to print the outcome as
+/// JSON.
+#[derive(Args)]
+pub struct ClaimArgs {
+    #[arg(help = "The task: `<node>#<id>`, or a bare id within the node of the current directory")]
+    pub reference: String,
+
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// Arguments of `ariane next`: an optional node scope, `claim` to claim the
+/// task found, and `json` to print it as JSON.
+#[derive(Args)]
+pub struct NextArgs {
+    #[arg(help = "The node to look in, with its descendants; the current directory's by default")]
+    pub node: Option<String>,
+
+    #[arg(long, conflicts_with = "node", help = "Look in the whole tree")]
+    pub all: bool,
+
+    #[arg(long, help = "Claim the task found, as `ariane claim` does")]
+    pub claim: bool,
+
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// Arguments of `ariane unclaim`: the task, `force` to release someone
+/// else's claim, and `json` to print the outcome as JSON.
+#[derive(Args)]
+pub struct UnclaimArgs {
+    #[arg(help = "The task: `<node>#<id>`, or a bare id within the node of the current directory")]
+    pub reference: String,
+
+    #[arg(long, help = "Release the claim whoever holds it, naming the holder")]
+    pub force: bool,
 
     #[arg(long)]
     pub json: bool,

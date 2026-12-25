@@ -39,7 +39,7 @@ use crate::calendar::{self, Calendar};
 use crate::estimate::{Basis, Tester};
 use crate::history::History;
 use crate::item::Kind;
-use crate::tree::{NodePath, Tree};
+use crate::tree::{Item, NodePath, Tree};
 
 pub use gather::gather;
 pub use input::Input;
@@ -388,6 +388,36 @@ pub fn load(
 ) -> Result<Forecast> {
     let overview = calendar::overview(personal, tree)?;
     Ok(build(tree, overview.calendar.as_ref(), history, node, now))
+}
+
+/// The tasks of `scope` and its descendants in the forecast's order (SPEC.md
+/// §3.3): releases in delivery order, then epic, story and the order of
+/// items, nodes by path; the tasks the forecast does not schedule follow, in
+/// the order of items. `ariane next` hands out work in this order.
+pub fn task_order<'a>(tree: &'a Tree, scope: &NodePath) -> Vec<&'a Item> {
+    let input = gather(tree, None, None, scope, now());
+    let mut indices: Vec<usize> = (0..input.units.len()).collect();
+    indices.sort_by_key(|&index| schedule::order_key(&input, index));
+    let mut ordered: Vec<&'a Item> = indices
+        .into_iter()
+        .filter(|&index| input.units[index].kind == Kind::Task)
+        .filter_map(|index| {
+            let reference = &input.units[index].reference;
+            tree.items
+                .iter()
+                .find(|item| item.reference().as_ref() == Some(reference))
+        })
+        .collect();
+    let mut rest: Vec<&'a Item> = tree
+        .items
+        .iter()
+        .filter(|item| item.node.is_within(scope))
+        .filter(|item| item.kind == Kind::Task && item.id().is_some())
+        .filter(|item| !ordered.iter().any(|known| std::ptr::eq(*known, *item)))
+        .collect();
+    gather::sort_by_place(tree, &mut rest);
+    ordered.extend(rest);
+    ordered
 }
 
 /// Now, to the second: a forecast states the moment it starts from, and one

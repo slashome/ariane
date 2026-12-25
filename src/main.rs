@@ -19,13 +19,19 @@
 //! - `ariane pull` → [`serve::git`], fast-forwards the content to its upstream;
 //! - `ariane proxy` → [`proxy`], local names for the interface and the projects (ADR-0016);
 //! - `ariane calendar` → [`calendar`], the personal work calendar (ADR-0026);
-//! - `ariane roadmap` → [`roadmap`], the forecast of a node (ADR-0028).
+//! - `ariane roadmap` → [`roadmap`], the forecast of a node (ADR-0028);
+//! - `ariane claim`, `next` and `unclaim` → [`claim`], take and give back a
+//!   task, the only commands that commit and push (ADR-0042).
 //!
 //! Exit code `3` means the command could not run at all (ADR-0004); the other
 //! codes are chosen by each command.
 
+/// Held, concurrent and available tasks: the rules of claims (ADR-0042 §2, §3).
+mod availability;
 /// `calendar.toml`: the personal work calendar, and `ariane calendar`.
 mod calendar;
+/// `ariane claim`, `next` and `unclaim`, and the git lock they publish through.
+mod claim;
 /// Who is calling: the claimant of a claim, and `ariane whoami`.
 mod claimant;
 /// Command-line arguments, declared with `clap`.
@@ -221,6 +227,28 @@ fn run() -> Result<ExitCode> {
             release::command::run(&tree, &args, here.filter(|node| !node.is_home()))
         }
         cli::Command::Focus(args) => focus::run(&tree, &args, here.filter(|node| !node.is_home())),
+        cli::Command::Claim(args) => claim::run_claim(
+            &location.root,
+            cli.claimant.as_deref(),
+            &args,
+            here.filter(|node| !node.is_home()),
+        ),
+        cli::Command::Next(args) => {
+            let scope = scope(args.node.as_deref(), args.all, here);
+            claim::run_next(
+                &location.root,
+                &tree,
+                cli.claimant.as_deref(),
+                &args,
+                scope.as_ref(),
+            )
+        }
+        cli::Command::Unclaim(args) => claim::run_unclaim(
+            &location.root,
+            cli.claimant.as_deref(),
+            &args,
+            here.filter(|node| !node.is_home()),
+        ),
         cli::Command::Links(args) => {
             let scope = scope(args.node.as_deref(), args.all, here);
             links::run(&tree, &args, scope.as_ref())

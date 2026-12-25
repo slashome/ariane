@@ -43,9 +43,9 @@ The procedure behind "Ask before dropping what others depend on" in `SKILL.md`:
 3. Write nothing before every answer; then write the drop and each answer.
 4. A dependency kept on dropped work is not met: the dependent is not ready, never available, and the forecast leaves it unscheduled (`dropped_dependency`). `ariane doctor`.
 
-## Claims and concurrency (coming)
+## Claims and concurrency
 
-**Not implemented yet.** Until `ariane claim` ships, run none of these commands and write none of these keys; if the user asks to claim a task, say it is coming. What they will do, so that you can explain it:
+Several agents may work on one tree at once, on one machine or several: claim a task before working on it, so that no other agent takes it or a concurrent one.
 
 1. **Available** means: status in the `backlog` or `todo` category; ready — every item named in the task's `depends_on`, its story's and its epic's, is `done` (for a story or an epic split into tasks, not dropped and all its work not dropped done), a question is `answered` or `dropped`, and every release its release waits for is delivered; a dependency on dropped work is not met; free — no `claimed_by`, and not in the `in_progress` category; and concurrent with no held task.
 2. **Concurrent** means: their `touches` overlap in the same repository, one path a prefix of the other segment by segment (`src/api` and `src/api/x.rs`, never `src/apix`), or an `excludes` of either task, its story or its epic names the other, its story or its epic. It is not an order: `depends_on` is.
