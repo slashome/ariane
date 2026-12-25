@@ -16,7 +16,7 @@ use super::finding::{Check, Finding, Remedy, Severity};
 use crate::availability::{Claims, Overlap, parse_touch};
 use crate::claimant::Claimant;
 use crate::item::{Kind, SCHEMA_VERSION};
-use crate::node::{Category, Effective, FILE as NODE_FILE};
+use crate::node::{Effective, FILE as NODE_FILE};
 use crate::ready::Resolver;
 use crate::relations::Index;
 use crate::tree::{Item, NodePath, Tree};
@@ -24,17 +24,6 @@ use crate::tree::{Item, NodePath, Tree};
 /// How many days a claim may be older than the content repository's last
 /// commit before `doctor` points at it (ADR-0042 §7).
 pub const OLD_CLAIM_DAYS: i64 = 14;
-
-/// The categories a claim does not survive (ADR-0042 §4).
-const UNCLAIMED: [Category; 4] = [
-    Category::Backlog,
-    Category::Todo,
-    Category::Done,
-    Category::Dropped,
-];
-
-/// The categories a claim lasts in.
-const CLAIMED: [Category; 3] = [Category::InProgress, Category::Waiting, Category::Blocked];
 
 /// Runs every check of claims on the items of `scope`, readiness and
 /// containers read from `ready`.
@@ -162,13 +151,13 @@ impl Report<'_> {
         let Some(category) = effective.status(status).map(|status| status.category) else {
             return;
         };
-        if !UNCLAIMED.contains(&category) {
+        if category.keeps_claim() {
             return;
         }
         let keeping: Vec<&str> = effective
             .workflow
             .iter()
-            .filter(|status| CLAIMED.contains(&status.category))
+            .filter(|status| status.category.keeps_claim())
             .map(|status| status.id.as_str())
             .collect();
         let reference = self.reference();

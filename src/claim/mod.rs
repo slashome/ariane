@@ -267,7 +267,22 @@ fn rewrite(tree: &Tree, item: &Item, change: impl FnOnce(&mut Mapping)) -> Resul
     if closed::applies_to(item.kind) {
         closed::settle(&mut header, before, after, &closed::today());
     }
+    if item.kind == Kind::Task {
+        settle(&mut header, after);
+    }
     item::render(&header, &document.body)
+}
+
+/// Applies the rule of SPEC.md §1.3 *Holder* to a task's `header` after a
+/// change of status into the category `after`: a category where a claim does
+/// not last ([`Category::keeps_claim`]) removes `claimed_by`, any other keeps
+/// it, and an unknown category leaves the header alone. Every writer of a
+/// task's status calls it, as it calls [`closed::settle`]; the change is never
+/// committed by them.
+pub fn settle(header: &mut Mapping, after: Option<Category>) {
+    if after.is_some_and(|category| !category.keeps_claim()) {
+        item::set_key(header, "claimed_by", None);
+    }
 }
 
 /// The header of a claimed task: its holder, its status, no waiting keys.
@@ -650,6 +665,31 @@ mod tests {
         let error = decided(repo, reference, claimant).unwrap_err();
         assert!(error.downcast_ref::<Refusal>().is_some(), "{error:#}");
         error.to_string()
+    }
+
+    #[test]
+    fn a_status_change_ends_a_claim_only_where_it_does_not_last() {
+        for category in Category::ALL {
+            let mut header = Mapping::new();
+            item::set_key(&mut header, "claimed_by", Some(Value::from("agent:s1")));
+            settle(&mut header, Some(category));
+            assert_eq!(
+                header.contains_key("claimed_by"),
+                category.keeps_claim(),
+                "{}",
+                category.id()
+            );
+        }
+        let mut header = Mapping::new();
+        item::set_key(&mut header, "claimed_by", Some(Value::from("agent:s1")));
+        settle(&mut header, None);
+        assert!(header.contains_key("claimed_by"));
+        assert!(
+            Category::ALL
+                .into_iter()
+                .filter(|category| category.keeps_claim())
+                .eq([Category::InProgress, Category::Waiting, Category::Blocked])
+        );
     }
 
     #[test]

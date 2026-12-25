@@ -8,7 +8,9 @@
 //! `waiting` category needs someone to wait for; leaving that category removes
 //! the keys of waiting. A status entering the `done` category writes today's
 //! date in `closed`, leaving that category removes it ([`closed::settle`],
-//! ADR-0027). Every change carries the value the browser
+//! ADR-0027). A task's status entering the `backlog`, `todo`, `done` or
+//! `dropped` category removes its `claimed_by` ([`crate::claim::settle`],
+//! ADR-0042 §4), the kanban's drop included. Every change carries the value the browser
 //! last saw (`from`) next to the value it wants (`to`): when the file on disk no
 //! longer holds `from`, the whole edit is refused with the current values, and
 //! nothing is merged. Values are checked against the schema vocabularies and,
@@ -136,9 +138,14 @@ pub fn apply(tree: &Tree, patch: &Patch) -> Result<std::path::PathBuf, Refusal> 
         item::set_key(&mut header, key, wanted);
     }
     settle_waiting(tree, item, &mut header)?;
-    if patch.changes.contains_key("status") && closed::applies_to(item.kind) {
+    if patch.changes.contains_key("status") {
         let after = category(tree, item, &header);
-        closed::settle(&mut header, before, after, &closed::today());
+        if closed::applies_to(item.kind) {
+            closed::settle(&mut header, before, after, &closed::today());
+        }
+        if item.kind == Kind::Task {
+            crate::claim::settle(&mut header, after);
+        }
     }
     let rewritten = item::render(&header, &body)
         .map_err(|error| Refusal::Failed(format!("rendering {}: {error}", patch.path)))?;
@@ -575,6 +582,62 @@ mod tests {
     }
 
     #[test]
+    fn a_status_change_keeps_a_claim_in_progress_waiting_or_blocked_and_ends_it_elsewhere() {
+        let repo = Repo::new();
+        repo.write("w/node.toml", "[people.apollo]\nname = \"Apollo\"\n")
+            .write(
+                "w/tasks/T1-a.md",
+                "---\nariane: 3\nnode: w\nid: T1\ntitle: A\nstatus: in_progress\nclaimed_by: agent:s1\n---\n# A\n",
+            );
+        let path = "tree/w/tasks/T1-a.md";
+        let step = |from: &str, to: &str, extra: &[(&str, Json, Json)]| {
+            let tree = Tree::load(repo.root()).unwrap();
+            let mut changes = vec![("status", json!(from), json!(to))];
+            changes.extend(extra.iter().cloned());
+            apply(&tree, &patch(path, &changes)).unwrap();
+            std::fs::read_to_string(repo.root().join(path)).unwrap()
+        };
+        let waiting = step(
+            "in_progress",
+            "waiting",
+            &[("waiting_for", json!(null), json!(["apollo"]))],
+        );
+        assert!(waiting.contains("claimed_by: agent:s1"), "{waiting}");
+        let blocked = step("waiting", "blocked", &[]);
+        assert!(blocked.contains("claimed_by: agent:s1"), "{blocked}");
+        let back = step("blocked", "in_progress", &[]);
+        assert!(back.contains("claimed_by: agent:s1"), "{back}");
+        let todo = step("in_progress", "todo", &[]);
+        assert!(!todo.contains("claimed_by"), "{todo}");
+        for category in ["backlog", "done", "dropped"] {
+            repo.write(
+                "w/tasks/T1-a.md",
+                "---\nariane: 3\nnode: w\nid: T1\ntitle: A\nstatus: in_progress\nclaimed_by: apollo\n---\n# A\n",
+            );
+            let text = step("in_progress", category, &[]);
+            assert!(!text.contains("claimed_by"), "{category}: {text}");
+        }
+    }
+
+    #[test]
+    fn an_edit_that_does_not_change_the_status_leaves_a_stale_claim_for_doctor() {
+        let repo = Repo::new();
+        repo.write(
+            "w/tasks/T1-a.md",
+            "---\nariane: 3\nnode: w\nid: T1\ntitle: A\nstatus: todo\nclaimed_by: agent:s1\n---\n# A\n",
+        );
+        let path = "tree/w/tasks/T1-a.md";
+        let tree = Tree::load(repo.root()).unwrap();
+        apply(
+            &tree,
+            &patch(path, &[("priority", json!(null), json!("high"))]),
+        )
+        .unwrap();
+        let text = std::fs::read_to_string(repo.root().join(path)).unwrap();
+        assert!(text.contains("claimed_by: agent:s1"), "{text}");
+    }
+
+    #[test]
     fn the_body_is_replaced_only_from_the_text_last_read() {
         let repo = sample();
         let tree = Tree::load(repo.root()).unwrap();
@@ -897,6 +960,25 @@ mod tests {
             "{text}"
         );
         assert_eq!(rank_in(&repo, A), Some(1500));
+    }
+
+    #[test]
+    fn a_drop_into_a_column_where_a_claim_ends_removes_the_holder() {
+        let repo = ranked();
+        repo.write(
+            "p/tasks/T001-a.md",
+            "---\nariane: 3\nnode: p\nid: T001\ntitle: A\nstatus: a-faire\nclaimed_by: agent:s1\n---\n# A\n",
+        );
+        let tree = Tree::load(repo.root()).unwrap();
+        let mut moved = request(A, Place::Bottom, None, &[(A, None)]);
+        moved.status = Some(Change {
+            from: json!("a-faire"),
+            to: json!("valide"),
+        });
+        rank(&tree, &moved).unwrap();
+        let text = std::fs::read_to_string(repo.root().join(A)).unwrap();
+        assert!(text.contains("status: valide"), "{text}");
+        assert!(!text.contains("claimed_by"), "{text}");
     }
 
     #[test]

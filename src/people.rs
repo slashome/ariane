@@ -4,9 +4,11 @@
 //! People are declared where a node binds a tracker, and inherited by its
 //! sub-nodes. This module lists them with how many items wait for each, and
 //! changes them while keeping items true to them: a renamed handle is
-//! rewritten in the `waiting_for` of every item that names it; a person still
-//! awaited is not removed — the items are listed instead, for the owner to
-//! settle. A name or a tracker id changes no item. `node.toml` is edited in
+//! rewritten in every key of an item that names a person — `waiting_for`,
+//! `asked_to`, `asked_by` and `claimed_by` ([`PERSON_KEYS`]), an agent never
+//! being a handle; a person still awaited, or still holding a task, is not
+//! removed — the items are listed instead, for the owner to settle. A name or
+//! a tracker id changes no item. `node.toml` is edited in
 //! place, comments and order kept.
 
 use std::path::{Path, PathBuf};
@@ -49,11 +51,41 @@ pub fn is_handle(handle: &str) -> bool {
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
-/// The items within `node` that wait for `handle` as declared at `node`: a
-/// sub-node that redeclares the handle has its own person.
-fn waiting_for<'a>(tree: &'a Tree, node: &'a NodePath, handle: &str) -> Vec<&'a Item> {
+/// The header keys whose values are handles of `[people]`, alone or in a
+/// list: whom an item waits for, whom a question is asked to and by, who holds
+/// a task.
+pub const PERSON_KEYS: [&str; 4] = ["waiting_for", "asked_to", "asked_by", "claimed_by"];
+
+/// The items within `node` whose `key` names `handle` as declared at `node`:
+/// a sub-node that redeclares the handle has its own person.
+fn naming<'a>(tree: &'a Tree, node: &'a NodePath, handle: &str, key: &str) -> Vec<&'a Item> {
     tree.items_within(Some(node))
-        .filter(|item| item.document.texts("waiting_for").contains(&handle))
+        .filter(|item| names(item, key, handle))
+        .filter(|item| declarer(tree, &item.node, handle).as_ref() == Some(node))
+        .collect()
+}
+
+/// Whether the header key `key` of `item` names `handle`, as a string or in a
+/// list.
+fn names(item: &Item, key: &str, handle: &str) -> bool {
+    item.document.text(key) == Some(handle) || item.document.texts(key).contains(&handle)
+}
+
+/// The items within `node` that wait for `handle` as declared at `node`.
+fn waiting_for<'a>(tree: &'a Tree, node: &'a NodePath, handle: &str) -> Vec<&'a Item> {
+    naming(tree, node, handle, "waiting_for")
+}
+
+/// The tasks within `node` that `handle`, as declared at `node`, holds.
+fn holding<'a>(tree: &'a Tree, node: &'a NodePath, handle: &str) -> Vec<&'a Item> {
+    naming(tree, node, handle, "claimed_by")
+}
+
+/// The items within `node` that name `handle`, as declared at `node`, in any
+/// of [`PERSON_KEYS`], each once, in the order of the tree.
+fn named_anywhere<'a>(tree: &'a Tree, node: &'a NodePath, handle: &str) -> Vec<&'a Item> {
+    tree.items_within(Some(node))
+        .filter(|item| PERSON_KEYS.iter().any(|key| names(item, key, handle)))
         .filter(|item| declarer(tree, &item.node, handle).as_ref() == Some(node))
         .collect()
 }
@@ -139,19 +171,48 @@ pub struct Change {
 pub enum Refusal {
     /// The request is malformed: a bad handle, an unknown node or person.
     Invalid(String),
-    /// The person is still awaited by these items.
-    Awaited(Vec<String>),
+    /// The person is still awaited by the items of `awaited`, or still holds
+    /// the tasks of `held`; at least one is not empty.
+    InUse {
+        awaited: Vec<String>,
+        held: Vec<String>,
+    },
+}
+
+impl Refusal {
+    /// Every item that keeps the person in use, awaited first, each once.
+    pub fn items(&self) -> Vec<String> {
+        match self {
+            Refusal::Invalid(_) => Vec::new(),
+            Refusal::InUse { awaited, held } => {
+                let mut items = awaited.clone();
+                items.extend(held.iter().filter(|item| !awaited.contains(item)).cloned());
+                items
+            }
+        }
+    }
 }
 
 impl std::fmt::Display for Refusal {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Refusal::Invalid(message) => f.write_str(message),
-            Refusal::Awaited(items) => write!(
-                f,
-                "still awaited by {}: take them out of waiting, or wait for someone else, first",
-                items.join(", ")
-            ),
+            Refusal::InUse { awaited, held } => {
+                let mut reasons = Vec::new();
+                if !awaited.is_empty() {
+                    reasons.push(format!(
+                        "still awaited by {}: take them out of waiting, or wait for someone else, first",
+                        awaited.join(", ")
+                    ));
+                }
+                if !held.is_empty() {
+                    reasons.push(format!(
+                        "still holds {}: `ariane unclaim <ref> --force` releases each, first",
+                        held.join(", ")
+                    ));
+                }
+                f.write_str(&reasons.join("; "))
+            }
         }
     }
 }
@@ -250,8 +311,8 @@ pub fn set(
     })
 }
 
-/// Renames a handle declared at `node`, in `node.toml` and in the
-/// `waiting_for` of every item that waits for that person; returns the items
+/// Renames a handle declared at `node`, in `node.toml` and in every
+/// [`PERSON_KEYS`] of every item that names that person; returns the items
 /// rewritten.
 ///
 /// # Errors
@@ -269,7 +330,7 @@ pub fn rename(
             "`{new}` is not a handle: lower case letters, digits and `-`, starting with a letter"
         ))));
     }
-    let items = waiting_for(tree, node, old);
+    let items = named_anywhere(tree, node, old);
     let renamed = crate::node::edit(&node_file(tree, node), |document| {
         let people = people_table(document);
         if people.contains_key(new) {
@@ -294,7 +355,8 @@ pub fn rename(
     Ok(Ok(rewritten))
 }
 
-/// Replaces `old` by `new` in the `waiting_for` of the item file `file`.
+/// Replaces `old` by `new` in every [`PERSON_KEYS`] of the item file `file`,
+/// whether the key holds a string or a list.
 fn replace_handle(file: &Path, old: &str, new: &str) -> Result<()> {
     let text =
         std::fs::read_to_string(file).with_context(|| format!("reading {}", file.display()))?;
@@ -302,32 +364,42 @@ fn replace_handle(file: &Path, old: &str, new: &str) -> Result<()> {
     let Header::Present(mut header) = document.header else {
         return Ok(());
     };
-    if let Some(Value::Sequence(list)) = header.get_mut("waiting_for") {
-        for entry in list.iter_mut() {
-            if entry.as_str() == Some(old) {
+    for key in PERSON_KEYS {
+        match header.get_mut(key) {
+            Some(Value::Sequence(list)) => {
+                for entry in list.iter_mut() {
+                    if entry.as_str() == Some(old) {
+                        *entry = Value::String(new.to_owned());
+                    }
+                }
+            }
+            Some(entry) if entry.as_str() == Some(old) => {
                 *entry = Value::String(new.to_owned());
             }
+            _ => {}
         }
     }
     std::fs::write(file, render(&header, &document.body)?)
         .with_context(|| format!("writing {}", file.display()))
 }
 
-/// Removes a person declared at `node`, unless items still wait for them and
-/// no ancestor declares the same handle to fall back on.
+/// Removes a person declared at `node`, unless items still wait for them or
+/// tasks are still held by them, and no ancestor declares the same handle to
+/// fall back on.
 ///
 /// # Errors
 ///
-/// Fails when `node.toml` cannot be read or written; refuses an unknown or
-/// still awaited person without such a fallback.
+/// Fails when `node.toml` cannot be read or written; refuses an unknown
+/// person, or one still awaited or holding a task without such a fallback.
 pub fn remove(tree: &Tree, node: &NodePath, handle: &str) -> Result<Result<(), Refusal>> {
     if !declared_above(tree, node, handle) {
-        let awaited: Vec<String> = waiting_for(tree, node, handle)
-            .into_iter()
-            .filter_map(Item::reference)
-            .collect();
-        if !awaited.is_empty() {
-            return Ok(Err(Refusal::Awaited(awaited)));
+        let references = |items: Vec<&Item>| -> Vec<String> {
+            items.into_iter().filter_map(Item::reference).collect()
+        };
+        let awaited = references(waiting_for(tree, node, handle));
+        let held = references(holding(tree, node, handle));
+        if !awaited.is_empty() || !held.is_empty() {
+            return Ok(Err(Refusal::InUse { awaited, held }));
         }
     }
     crate::node::edit(&node_file(tree, node), |document| {
@@ -502,7 +574,10 @@ mod tests {
         let hermes = NodePath::new("hermes");
         assert_eq!(
             remove(&tree, &hermes, "apollo").unwrap(),
-            Err(Refusal::Awaited(vec!["hermes/lib#T1".to_owned()]))
+            Err(Refusal::InUse {
+                awaited: vec!["hermes/lib#T1".to_owned()],
+                held: Vec::new(),
+            })
         );
         assert_eq!(
             rename(&tree, &hermes, "apollo", "aloxias")
@@ -527,6 +602,100 @@ mod tests {
         remove(&tree, &hermes, "aloxias").unwrap().unwrap();
         let tree = Tree::load(repo.root()).unwrap();
         assert!(tree.configs.effective(&hermes).people.is_empty());
+    }
+
+    #[test]
+    fn renaming_follows_questions_and_claims_and_leaves_agents_alone() {
+        let repo = sample();
+        repo.write(
+            "hermes/lib/questions/Q1-q.md",
+            "---\nariane: 3\nnode: hermes/lib\nid: Q1\ntitle: Q\nstatus: open\nasked_to:\n- apollo\nasked_by: apollo\n---\n# Q\n",
+        )
+        .write(
+            "hermes/lib/questions/Q2-q.md",
+            "---\nariane: 3\nnode: hermes/lib\nid: Q2\ntitle: Q\nstatus: open\nasked_to:\n- apollo\nasked_by: agent\n---\n# Q\n",
+        )
+        .write(
+            "hermes/lib/tasks/T3-c.md",
+            "---\nariane: 3\nnode: hermes/lib\nid: T3\ntitle: C\nstatus: in_progress\nclaimed_by: apollo\n---\n# C\n",
+        )
+        .write(
+            "hermes/lib/tasks/T4-d.md",
+            "---\nariane: 3\nnode: hermes/lib\nid: T4\ntitle: D\nstatus: in_progress\nclaimed_by: agent:apollo\n---\n# D\n",
+        );
+        let tree = Tree::load(repo.root()).unwrap();
+        let rewritten = rename(&tree, &NodePath::new("hermes"), "apollo", "aloxias")
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            rewritten,
+            [
+                "hermes/lib#Q1",
+                "hermes/lib#Q2",
+                "hermes/lib#T1",
+                "hermes/lib#T3"
+            ]
+        );
+        let read = |file: &str| {
+            std::fs::read_to_string(repo.root().join("tree/hermes/lib").join(file)).unwrap()
+        };
+        assert!(
+            read("questions/Q1-q.md").contains("asked_to:\n- aloxias\nasked_by: aloxias\n"),
+            "{}",
+            read("questions/Q1-q.md")
+        );
+        assert!(read("questions/Q2-q.md").contains("asked_by: agent\n"));
+        assert!(read("tasks/T3-c.md").contains("claimed_by: aloxias\n"));
+        assert!(read("tasks/T4-d.md").contains("claimed_by: agent:apollo\n"));
+        let tree = Tree::load(repo.root()).unwrap();
+        let errors: Vec<_> = crate::doctor::diagnose(&tree, None, false)
+            .into_iter()
+            .filter(|finding| serde_json::to_value(finding.severity).unwrap() == "error")
+            .collect();
+        assert!(errors.is_empty(), "{errors:?}");
+    }
+
+    #[test]
+    fn removing_refuses_while_the_person_holds_a_task_and_names_it() {
+        let repo = sample();
+        repo.write(
+            "hermes/lib/tasks/T1-a.md",
+            "---\nariane: 3\nnode: hermes/lib\nid: T1\ntitle: A\nstatus: in_progress\nclaimed_by: apollo\n---\n# A\n",
+        );
+        let tree = Tree::load(repo.root()).unwrap();
+        let hermes = NodePath::new("hermes");
+        let refusal = remove(&tree, &hermes, "apollo").unwrap().unwrap_err();
+        assert_eq!(
+            refusal,
+            Refusal::InUse {
+                awaited: Vec::new(),
+                held: vec!["hermes/lib#T1".to_owned()],
+            }
+        );
+        assert_eq!(refusal.items(), ["hermes/lib#T1"]);
+        assert!(
+            refusal.to_string().contains("still holds hermes/lib#T1"),
+            "{refusal}"
+        );
+        let tree = Tree::load(repo.root()).unwrap();
+        assert!(
+            tree.configs
+                .effective(&hermes)
+                .people
+                .contains_key("apollo")
+        );
+        repo.write(
+            "hermes/lib/tasks/T1-a.md",
+            "---\nariane: 3\nnode: hermes/lib\nid: T1\ntitle: A\nstatus: waiting\nwaiting_for: [apollo]\nwaiting_on: review\nclaimed_by: apollo\n---\n# A\n",
+        );
+        let tree = Tree::load(repo.root()).unwrap();
+        let both = remove(&tree, &hermes, "apollo").unwrap().unwrap_err();
+        assert_eq!(both.items(), ["hermes/lib#T1"]);
+        assert!(
+            both.to_string().contains("still awaited by")
+                && both.to_string().contains("still holds"),
+            "{both}"
+        );
     }
 
     #[test]
@@ -558,7 +727,10 @@ mod tests {
         assert_eq!(errors, 0);
         assert_eq!(
             remove(&tree, &hermes, "apollo").unwrap(),
-            Err(Refusal::Awaited(vec!["hermes/lib#T1".to_owned()]))
+            Err(Refusal::InUse {
+                awaited: vec!["hermes/lib#T1".to_owned()],
+                held: Vec::new(),
+            })
         );
     }
 }
