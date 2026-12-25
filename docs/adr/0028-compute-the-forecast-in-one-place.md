@@ -1,6 +1,6 @@
 # ADR-0028 — Compute the forecast in one place, and keep its warnings in the roadmap
 
-- **Status:** Accepted
+- **Status:** Accepted, amended by [ADR-0043](0043-keep-releases-in-their-declared-order.md)
 - **Date:** 2026-11-11
 - **Concerns:** SPEC §1.3, §1.6; reflexion `slashome/ariane#R010`; [ADR-0004](0004-write-or-judge.md), [ADR-0012](0012-serve-the-interface-from-the-binary.md), [ADR-0022](0022-order-items-by-a-sparse-rank-in-their-header.md), [ADR-0023](0023-plan-by-releases-declared-in-order-per-node.md) to [ADR-0027](0027-record-when-an-item-closes.md)
 
@@ -38,6 +38,8 @@ Deviations already have homes: `doctor` reports breaches of the file contract, o
 > **Amended 2026-11-18: releases that depend on releases (T150).** The pooled order of releases — place in their list, then path of the declaring node — is rebuilt so that a release comes after the releases its `depends_on` names, the rest unchanged; and no work of a release starts before those releases are delivered, closed or with all their work delivered. A cycle keeps the declared order, ignores the dependency that closes it and warns `dependency_cycle`; a dependency on a release the forecast does not schedule is ignored and warned `unscheduled_dependency`. `doctor` reports unknown targets and cycles, which are contract breaches, not planning gaps ([ADR-0030](0030-let-a-release-depend-on-releases-of-other-nodes.md)).
 
 > **Amended 2026-12-24: one rule for "ready", and held work** ([ADR-0042](0042-claim-tasks-in-their-header-and-lock-them-by-a-push.md)). The forecast's readiness — the `depends_on` of a story and an epic inherited, a dependency on a story or an epic meaning all its work, a question met once `answered` or `dropped` — becomes the one rule the CLI and the interface share, computed in one place (`slashome/ariane#T200`), with one change: **a dependency on a dropped task, story or epic is no longer met**. Dropping such work asks what becomes of its dependents; a dependent kept waiting on it is unscheduled with the reason `dropped_dependency`, and so is the work waiting on it. Work held by someone other than the owner is not the owner's to schedule (`slashome/ariane#T197`), and a forecast for several workers in parallel is decided separately (`slashome/ariane#E012`).
+
+> **Amended 2026-12-25: releases follow each other (T207,** [ADR-0043](0043-keep-releases-in-their-declared-order.md)**).** The declared order of a list becomes a constraint: each release waits for every release of its own list placed before it, and none of its work starts before they are delivered. "Started work first" now applies within a release only: work in progress of a later release is no longer pulled ahead of earlier ones, and is warned `started_out_of_order`. A task that cannot start yet is passed over only for ready work of its own release, or of a list that does not wait for it. Work an earlier release depends on in a later release is scheduled ahead of its release, warned `depends_on_later_release`. Across the lists of different nodes, only `depends_on` orders releases, as before.
 
 ## Consequences
 
