@@ -24,6 +24,18 @@ describe('warningCounters', () => {
     expect(counters.every((counter) => counter.hint.length > 0)).toBe(true)
   })
 
+  it('names the release order warnings with a label and a hint', () => {
+    const counters = warningCounters({
+      releases: [],
+      warnings: [warning('started_out_of_order', ['p#T1']), warning('depends_on_later_release', ['p#T2'])],
+    })
+    expect(counters.map(({ kind, label, count }) => [kind, label, count])).toEqual([
+      ['depends_on_later_release', 'Depends on a later release', 1],
+      ['started_out_of_order', 'Started out of order', 1],
+    ])
+    expect(counters[1]?.hint).toContain('scheduled where its release comes')
+  })
+
   it('has nothing to show without warnings', () => {
     expect(warningCounters({ releases: [], warnings: [] })).toEqual([])
   })

@@ -6,6 +6,8 @@ export const warningKinds: readonly ForecastWarningKind[] = [
   'contradictory_target',
   'dependency_cycle',
   'unscheduled_dependency',
+  'depends_on_later_release',
+  'started_out_of_order',
   'undeclared_release',
   'without_release',
   'without_epic',
@@ -25,6 +27,8 @@ export const warningLabels: Record<ForecastWarningKind, string> = {
   contradictory_target: 'Contradictory target',
   dependency_cycle: 'Dependency cycle',
   unscheduled_dependency: 'Unscheduled dependency',
+  started_out_of_order: 'Started out of order',
+  depends_on_later_release: 'Depends on a later release',
 }
 
 export const warningHints: Record<ForecastWarningKind, string> = {
@@ -38,6 +42,8 @@ export const warningHints: Record<ForecastWarningKind, string> = {
   contradictory_target: 'A target later than the target of the story, epic or release containing it',
   dependency_cycle: 'Work caught in a dependency cycle: left unscheduled',
   unscheduled_dependency: 'Work depending on open work that is never scheduled: the dependency is ignored',
+  started_out_of_order: 'Work in progress or in testing whose release comes after a release not delivered yet: scheduled where its release comes',
+  depends_on_later_release: 'Work depending on work of a later release: that work is scheduled ahead of its release',
 }
 
 export interface WarningCounter {

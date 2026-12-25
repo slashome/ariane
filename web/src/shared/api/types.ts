@@ -914,6 +914,8 @@ export type ForecastWarningKind =
   | 'contradictory_target'
   | 'dependency_cycle'
   | 'unscheduled_dependency'
+  | 'started_out_of_order'
+  | 'depends_on_later_release'
 
 export interface FlaggedItem {
   reference: string
