@@ -1,6 +1,6 @@
 # ADR-0030 — Let a release depend on releases of other nodes
 
-- **Status:** Accepted
+- **Status:** Accepted, amended by [ADR-0043](0043-keep-releases-in-their-declared-order.md)
 - **Date:** 2026-11-18
 - **Concerns:** SPEC §1.5, §1.6, §3.2, §3.3, §3.7; task `slashome/ariane#T150`, story `slashome/ariane#S041`; amends [ADR-0023](0023-plan-by-releases-declared-in-order-per-node.md) and [ADR-0028](0028-compute-the-forecast-in-one-place.md)
 
@@ -25,6 +25,8 @@ What the forges offer, checked before deciding: a GitHub milestone carries no de
 5. **`doctor`.** A reference to a node that does not exist, to a release the named node's list does not declare (or a node no list applies to), or to a parking release is an error, `unknown_release_dependency`; a cycle between releases, a release depending on itself included, is an error, `release_dependency_cycle`, reported once with its path (`a@1 -> b@2 -> a@1`). Both need a human (exit `2`): the fix is choosing which reference is wrong, which no command can know. A malformed reference is the existing `invalid_node_toml` error.
 6. **Writes.** `ariane release set <node> <name> --depends-on <node>@<release>` (repeatable) replaces the list and `--no-depends-on` removes it; `ariane release add` takes `--depends-on` too; `PATCH` and `POST /api/releases` take `depends_on`. They refuse what `doctor` would report. `release rename` rewrites the references to the renamed release in every `node.toml`, keeping their node part; `release remove`, and `release set --parking`, are refused on a release another one waits for.
 7. **Reading.** `/api/roadmap` and `ariane roadmap --json` give each release its `depends_on`, canonical `<node>@<release>`; the text prints `(after hermes/courier@2.0.0)` on the release's line. `/api/nodes` and `/api/releases` serve the entries with `depends_on` as written.
+
+> **Amended 2026-12-25 (T207,** [ADR-0043](0043-keep-releases-in-their-declared-order.md)**).** A release now also waits, implicitly, for every release of its own list placed before it, so `depends_on` is needed only across lists; within one it is redundant and stays valid, and a backward one still moves its release first. Work that waits through its release on work of a later release is no longer left as a cycle: that work is scheduled ahead of its release and the dependent warned `depends_on_later_release`.
 
 ## Consequences
 
