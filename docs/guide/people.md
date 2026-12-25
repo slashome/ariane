@@ -18,8 +18,8 @@ Who a story is written for — its roles and personas — is not here: see [Role
 ## What you can do
 
 - **Add a person** to a node: a name, a handle (suggested from the name, and what items write in `waiting_for`), and an optional monday id — searchable by name when the node's tracker is monday.
-- **Edit** a person's name, monday id, or handle; renaming rewrites every item that waits for them.
-- **Remove** a person; refused while any item still waits for them, which the page then lists.
+- **Edit** a person's name, monday id, or handle; renaming rewrites every item that names them: who it waits for, who a question is asked to or by, who holds a task.
+- **Remove** a person; refused while any item still waits for them or they hold a task, which the page then lists.
 
 Every change writes the node's `node.toml` in place, keeping its comments and other tables, and leaves it to commit from the Repository page.
 
@@ -29,8 +29,8 @@ Every change writes the node's `node.toml` in place, keeping its comments and ot
 ariane people                                   # list the directories, like this page
 ariane people add perso dedalus --name Dédale   # declare a handle in a node's node.toml
 ariane people set perso dedalus --monday 42
-ariane people rename perso dedalus daedalus     # rewrites node.toml and every waiting item
-ariane people remove perso dedalus              # refused while an item still waits for them
+ariane people rename perso dedalus daedalus     # rewrites node.toml and every item naming them
+ariane people remove perso dedalus              # refused while an item waits for them or they hold a task
 ariane people find --account hermes-express Pythia   # search monday users by name
 ```
 

@@ -524,13 +524,15 @@ pub enum PeopleCommand {
         #[arg(long, conflicts_with = "monday", help = "Remove the monday id")]
         no_monday: bool,
     },
-    #[command(about = "Rename a handle, in node.toml and in every item that waits for the person")]
+    #[command(
+        about = "Rename a handle, in node.toml and in every item that waits for, asks, is asked or is held by the person"
+    )]
     Rename {
         node: String,
         handle: String,
         to: String,
     },
-    #[command(about = "Remove a person no item waits for any more")]
+    #[command(about = "Remove a person no item waits for and who holds no task any more")]
     Remove { node: String, handle: String },
     #[command(about = "Find monday users by name, to get their id")]
     Find {

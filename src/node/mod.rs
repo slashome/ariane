@@ -121,6 +121,16 @@ impl Category {
     pub fn is_closed(self) -> bool {
         matches!(self, Category::Done | Category::Dropped)
     }
+
+    /// Tells whether a claim lasts in this category: `in_progress`,
+    /// `waiting` and `blocked` keep `claimed_by`, every other category ends
+    /// it (ADR-0042 §4).
+    pub fn keeps_claim(self) -> bool {
+        matches!(
+            self,
+            Category::InProgress | Category::Waiting | Category::Blocked
+        )
+    }
 }
 
 /// Where the work of a status stands within its category, for the forecast

@@ -1674,7 +1674,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_people_are_listed_added_renamed_and_kept_while_awaited() {
+    async fn the_people_are_listed_added_renamed_and_kept_while_awaited_or_holding() {
         let repo = sample();
         repo.write(
             "p/tasks/T002-b.md",
@@ -1718,13 +1718,26 @@ mod tests {
         let (status, body, _) = get(&repo, "/api/people").await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(json(&body)[0]["people"].as_array().unwrap().len(), 1);
-        let (status, _) = send(
-            &repo,
-            "DELETE",
-            "/api/people",
-            serde_json::json!({ "node": "p", "handle": "aloxias" }),
-        )
-        .await;
+        repo.write(
+            "p/tasks/T002-b.md",
+            "---\nariane: 3\nnode: p\nid: T002\ntitle: B\nstatus: a-faire\nclaimed_by: aloxias\n---\n",
+        );
+        let removal = serde_json::json!({ "node": "p", "handle": "aloxias" });
+        let (status, body) = send(&repo, "DELETE", "/api/people", removal.clone()).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(body["items"], serde_json::json!(["p#T002"]));
+        assert!(
+            body["error"]
+                .as_str()
+                .unwrap()
+                .contains("still holds p#T002"),
+            "{body}"
+        );
+        repo.write(
+            "p/tasks/T002-b.md",
+            "---\nariane: 3\nnode: p\nid: T002\ntitle: B\nstatus: a-faire\n---\n",
+        );
+        let (status, _) = send(&repo, "DELETE", "/api/people", removal).await;
         assert_eq!(status, StatusCode::OK);
     }
 

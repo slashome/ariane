@@ -999,7 +999,7 @@ fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
 
 /// Runs one change of the directory, reloads the tree and answers the new
 /// directory; `422` for a refused change, `409` with the items for a person
-/// still awaited.
+/// still awaited or holding a task.
 async fn change_people(
     state: Arc<State>,
     change: impl FnOnce(&crate::tree::Tree) -> anyhow::Result<Result<(), crate::people::Refusal>>
@@ -1009,24 +1009,35 @@ async fn change_people(
     exclusive(state, move |state| {
         let outcome = match state.tree.read() {
             Ok(tree) => change(&tree),
-            Err(_) => return error(StatusCode::INTERNAL_SERVER_ERROR, "the tree lock is poisoned"),
+            Err(_) => {
+                return error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "the tree lock is poisoned",
+                );
+            }
         };
         match outcome {
-            Err(failure) => return error(StatusCode::INTERNAL_SERVER_ERROR, &format!("{failure:#}")),
-            Ok(Err(crate::people::Refusal::Awaited(items))) => {
+            Err(failure) => {
+                return error(StatusCode::INTERNAL_SERVER_ERROR, &format!("{failure:#}"));
+            }
+            Ok(Err(refusal @ crate::people::Refusal::InUse { .. })) => {
                 return (
                     StatusCode::CONFLICT,
-                    Json(json!({ "error": crate::people::Refusal::Awaited(items.clone()).to_string(), "items": items })),
+                    Json(json!({ "error": refusal.to_string(), "items": refusal.items() })),
                 )
                     .into_response();
             }
-            Ok(Err(refusal)) => return error(StatusCode::UNPROCESSABLE_ENTITY, &refusal.to_string()),
+            Ok(Err(refusal)) => {
+                return error(StatusCode::UNPROCESSABLE_ENTITY, &refusal.to_string());
+            }
             Ok(Ok(())) => {}
         }
         if let Err(failure) = state.reload() {
             return error(StatusCode::INTERNAL_SERVER_ERROR, &format!("{failure:#}"));
         }
-        with_tree(state, |tree| serde_json::to_value(crate::people::list(tree, None)).unwrap_or(Value::Null))
+        with_tree(state, |tree| {
+            serde_json::to_value(crate::people::list(tree, None)).unwrap_or(Value::Null)
+        })
     })
     .await
 }
@@ -1077,8 +1088,8 @@ pub async fn change_person(
     .await
 }
 
-/// `DELETE /api/people`: removes a person no item waits for, as `ariane
-/// people remove`.
+/// `DELETE /api/people`: removes a person no item waits for and holding no
+/// task, as `ariane people remove`.
 pub async fn remove_person(
     Shared(state): Shared<Arc<State>>,
     Json(request): Json<PersonRequest>,
