@@ -253,7 +253,10 @@ fn releases(
 /// dependencies are all placed. When none is, the dependencies left loop: the
 /// first release left is placed anyway, and its dependencies not placed yet
 /// are ignored as closing a cycle. A dependency on a release outside
-/// `releases`, such as a parking one, is ignored too.
+/// `releases`, such as a parking one, is ignored too. Each release then also
+/// waits for every release of its own list placed before it, so that the
+/// order of a list is strict (ADR-0043): these waits always point backwards
+/// in the order, and close no cycle.
 fn after_dependencies(tree: &Tree, releases: Vec<(ReleaseSpec, Vec<String>)>) -> Vec<ReleaseSpec> {
     let keys: HashMap<Key, usize> = releases
         .iter()
@@ -303,22 +306,29 @@ fn after_dependencies(tree: &Tree, releases: Vec<(ReleaseSpec, Vec<String>)>) ->
         order.push(next);
     }
     let mut specs: Vec<Option<ReleaseSpec>> = specs.into_iter().map(Some).collect();
-    order
-        .iter()
-        .enumerate()
-        .filter_map(|(own, index)| {
-            let mut spec = specs[*index].take()?;
-            for (wait, label) in &wanted[*index] {
-                match placed[*wait] {
-                    Some(position) if position < own => spec.depends_on.push(position),
-                    _ => spec.ignored.push((label.clone(), Ignored::Cycle)),
-                }
+    let mut ordered: Vec<ReleaseSpec> = Vec::with_capacity(order.len());
+    for (own, index) in order.iter().enumerate() {
+        let Some(mut spec) = specs[*index].take() else {
+            continue;
+        };
+        for (wait, label) in &wanted[*index] {
+            match placed[*wait] {
+                Some(position) if position < own => spec.depends_on.push(position),
+                _ => spec.ignored.push((label.clone(), Ignored::Cycle)),
             }
-            spec.depends_on.sort_unstable();
-            spec.depends_on.dedup();
-            Some(spec)
-        })
-        .collect()
+        }
+        spec.depends_on.extend(
+            ordered
+                .iter()
+                .enumerate()
+                .filter(|(_, earlier)| earlier.declared_by == spec.declared_by)
+                .map(|(position, _)| position),
+        );
+        spec.depends_on.sort_unstable();
+        spec.depends_on.dedup();
+        ordered.push(spec);
+    }
+    ordered
 }
 
 /// One piece of work, `order` being its place among all of them.

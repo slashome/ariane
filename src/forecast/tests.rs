@@ -643,11 +643,11 @@ fn the_owner_tests_with_hours_and_others_validate_while_the_next_task_proceeds()
     for repo in [&owner, &others] {
         repo.write(
             "p/tasks/T1-a.md",
-            &item("T1", "todo", "release: '1.0'\nsize: 2\n"),
+            &item("T1", "todo", "release: '1.0'\nsize: 2\nrank: 1\n"),
         )
         .write(
             "p/tasks/T2-b.md",
-            &item("T2", "todo", "release: '2.0'\nsize: 2\n"),
+            &item("T2", "todo", "release: '1.0'\nsize: 2\nrank: 2\n"),
         );
     }
     let forecast = relative(&owner);
@@ -660,7 +660,7 @@ fn the_owner_tests_with_hours_and_others_validate_while_the_next_task_proceeds()
     assert_eq!(phases, [(Phase::Work, 0.0, 2.0), (Phase::Test, 2.0, 3.0)]);
     assert_eq!(first.validation, None);
     assert_eq!(moment(&work(&forecast, "p#T2").start), (3.0, None));
-    assert_eq!(hours(&release(&forecast, "2.0").summary.span).1, 6.0);
+    assert_eq!(hours(&release(&forecast, "1.0").summary.span).1, 6.0);
 
     let forecast = relative(&others);
     let first = work(&forecast, "p#T1");
@@ -669,7 +669,7 @@ fn the_owner_tests_with_hours_and_others_validate_while_the_next_task_proceeds()
     assert_eq!(hours(&first.validation), (2.0, 3.0));
     assert_eq!(moment(&first.delivered), (3.0, None));
     assert_eq!(moment(&work(&forecast, "p#T2").start), (2.0, None));
-    assert_eq!(hours(&release(&forecast, "1.0").summary.span), (0.0, 3.0));
+    assert_eq!(hours(&release(&forecast, "1.0").summary.span), (0.0, 5.0));
     assert_eq!(forecast.test_hours, 2.0);
 }
 
@@ -749,7 +749,7 @@ fn work_in_testing_by_others_is_a_validation_from_now() {
 }
 
 #[test]
-fn work_in_progress_comes_first_whatever_its_release_dependencies_kept() {
+fn work_in_progress_comes_first_within_its_release_dependencies_kept() {
     let repo = repo(&with_testing(NODE));
     repo.write(
         "p/tasks/T1-a.md",
@@ -761,11 +761,15 @@ fn work_in_progress_comes_first_whatever_its_release_dependencies_kept() {
     )
     .write(
         "p/tasks/T3-c.md",
-        &item("T3", "in_progress", "release: '2.0'\nsize: 2\nrank: 1\n"),
+        &item("T3", "in_progress", "release: '2.0'\nsize: 2\nrank: 5\n"),
     )
     .write(
         "p/tasks/T4-d.md",
-        &item("T4", "a-tester", "release: '2.0'\nsize: 2\nrank: 0\n"),
+        &item("T4", "a-tester", "release: '2.0'\nsize: 2\nrank: 4\n"),
+    )
+    .write(
+        "p/tasks/T7-g.md",
+        &item("T7", "todo", "release: '2.0'\nsize: 2\nrank: 1\n"),
     )
     .write(
         "p/tasks/T5-e.md",
@@ -782,9 +786,14 @@ fn work_in_progress_comes_first_whatever_its_release_dependencies_kept() {
     let forecast = relative(&repo);
     assert_eq!(
         sequence(&forecast),
-        ["p#T5", "p#T4", "p#T3", "p#T1", "p#T2", "p#T6"]
+        ["p#T5", "p#T1", "p#T2", "p#T6", "p#T4", "p#T3", "p#T7"]
     );
-    assert_eq!(hours(&release(&forecast, "2.0").summary.span), (2.0, 4.0));
+    assert_eq!(hours(&release(&forecast, "1.0").summary.span), (0.0, 8.0));
+    assert_eq!(hours(&release(&forecast, "2.0").summary.span), (8.0, 12.0));
+    assert_eq!(
+        flagged(&forecast, WarningKind::StartedOutOfOrder),
+        ["p#T4", "p#T3"]
+    );
     let first = release(&forecast, "1.0");
     let shown: Vec<&str> = first.epics[0].stories[0]
         .work
@@ -1217,7 +1226,7 @@ fn started_work_waits_for_the_releases_its_release_depends_on_through_an_empty_o
     assert_eq!(sequence(&forecast), ["p#T1", "p#T3"]);
     assert_eq!(moment(&work(&forecast, "p#T3").start), (2.0, None));
     repo.write("p/node.toml", &chained("", "", ""));
-    assert_eq!(sequence(&relative(&repo)), ["p#T3", "p#T1"]);
+    assert_eq!(sequence(&relative(&repo)), ["p#T1", "p#T3"]);
 }
 
 #[test]
@@ -1283,4 +1292,206 @@ fn a_dependency_outside_the_forecast_is_ignored_and_warned_about() {
         flagged(&forecast, WarningKind::UnscheduledDependency),
         ["release 1.0"]
     );
+}
+
+#[test]
+fn started_work_of_a_later_release_waits_in_its_place_and_is_warned_about() {
+    let repo = repo(NODE);
+    repo.write(
+        "p/tasks/T1-a.md",
+        &item("T1", "todo", "release: '1.0'\nsize: 2\n"),
+    )
+    .write(
+        "p/tasks/T2-b.md",
+        &item("T2", "in_progress", "release: '2.0'\nsize: 2\n"),
+    )
+    .write(
+        "p/tasks/T3-c.md",
+        &item("T3", "in_progress", "release: '1.0'\nsize: 2\nrank: 9\n"),
+    );
+    let forecast = relative(&repo);
+    assert_eq!(sequence(&forecast), ["p#T3", "p#T1", "p#T2"]);
+    assert_eq!(hours(&release(&forecast, "2.0").summary.span), (4.0, 6.0));
+    assert!(release(&forecast, "2.0").depends_on.is_empty());
+    let warning = forecast
+        .warnings
+        .iter()
+        .find(|warning| warning.kind == WarningKind::StartedOutOfOrder)
+        .unwrap();
+    assert_eq!(warning.count, 1);
+    assert_eq!(warning.items[0].reference, "p#T2");
+    assert_eq!(
+        warning.items[0].detail.as_deref(),
+        Some("started in p@2.0 before p@1.0 is delivered")
+    );
+    let json = serde_json::to_value(&forecast).unwrap();
+    assert!(
+        json["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|warning| warning["kind"] == "started_out_of_order")
+    );
+}
+
+#[test]
+fn a_gap_in_a_release_is_filled_by_another_list_not_by_the_next_release() {
+    let repo = repo(&tested_by("others"));
+    repo.write(
+        "p/tasks/T1-a.md",
+        &item("T1", "todo", "release: '1.0'\nsize: 2\nrank: 1\n"),
+    )
+    .write(
+        "p/tasks/T2-b.md",
+        &item(
+            "T2",
+            "todo",
+            "release: '1.0'\nsize: 2\nrank: 2\ndepends_on: [T1]\n",
+        ),
+    )
+    .write(
+        "p/tasks/T3-c.md",
+        &item("T3", "todo", "release: '2.0'\nsize: 2\n"),
+    );
+    let forecast = relative(&repo);
+    assert_eq!(sequence(&forecast), ["p#T1", "p#T2", "p#T3"]);
+    assert_eq!(moment(&work(&forecast, "p#T2").start), (3.0, None));
+    assert_eq!(moment(&work(&forecast, "p#T3").start), (6.0, None));
+
+    repo.write("p/r/node.toml", "[[release]]\nname = \"1.0\"\n")
+        .write(
+            "p/r/tasks/T1-a.md",
+            &item_of("p/r", "T1", "todo", "release: '1.0'\nsize: 2\n"),
+        );
+    let forecast = relative(&repo);
+    assert_eq!(sequence(&forecast), ["p#T1", "p/r#T1", "p#T2", "p#T3"]);
+    assert_eq!(moment(&work(&forecast, "p/r#T1").start), (2.0, None));
+    assert_eq!(
+        moment(&work(&forecast, "p#T3").start),
+        moment(&work(&forecast, "p#T2").delivered)
+    );
+}
+
+#[test]
+fn a_parking_release_holds_nothing_back_and_its_started_work_is_not_scheduled() {
+    let repo = repo(&format!(
+        "[[release]]\nname = \"someday\"\nparking = true\n\n{NODE}"
+    ));
+    repo.write(
+        "p/tasks/T1-a.md",
+        &item("T1", "in_progress", "release: someday\nsize: 2\n"),
+    )
+    .write(
+        "p/tasks/T2-b.md",
+        &item("T2", "in_progress", "release: '1.0'\nsize: 2\n"),
+    );
+    let forecast = relative(&repo);
+    assert_eq!(sequence(&forecast), ["p#T2"]);
+    assert_eq!(moment(&work(&forecast, "p#T2").start), (0.0, None));
+    assert_eq!(forecast.unscheduled[0].reason, Reason::Parking);
+    assert!(flagged(&forecast, WarningKind::StartedOutOfOrder).is_empty());
+}
+
+#[test]
+fn a_closed_or_delivered_earlier_release_lets_the_next_one_start() {
+    let repo = repo(&chained("closed = 2026-11-01\n", "", ""));
+    repo.write(
+        "p/tasks/T1-a.md",
+        &item("T1", "todo", "release: '1.0'\nsize: 2\n"),
+    )
+    .write(
+        "p/tasks/T2-b.md",
+        &item("T2", "in_progress", "release: '2.0'\nsize: 2\n"),
+    );
+    let forecast = relative(&repo);
+    assert_eq!(sequence(&forecast), ["p#T2"]);
+    assert_eq!(moment(&work(&forecast, "p#T2").start), (0.0, None));
+    assert!(flagged(&forecast, WarningKind::StartedOutOfOrder).is_empty());
+
+    repo.write("p/node.toml", &chained("", "", "")).write(
+        "p/tasks/T1-a.md",
+        &item(
+            "T1",
+            "done",
+            "release: '1.0'\nsize: 2\nclosed: 2026-11-10\n",
+        ),
+    );
+    let forecast = relative(&repo);
+    assert_eq!(sequence(&forecast), ["p#T2"]);
+    assert_eq!(moment(&work(&forecast, "p#T2").start), (0.0, None));
+    assert!(flagged(&forecast, WarningKind::StartedOutOfOrder).is_empty());
+}
+
+#[test]
+fn a_release_still_waits_for_a_release_of_another_list_it_depends_on() {
+    let repo = repo(NODE);
+    repo.write(
+        "p/r/node.toml",
+        "[[release]]\nname = \"1.0\"\ndepends_on = [\"p@2.0\"]\n\n[[release]]\nname = \"2.0\"\n",
+    )
+    .write(
+        "p/r/tasks/T1-a.md",
+        &item_of("p/r", "T1", "in_progress", "release: '1.0'\nsize: 2\n"),
+    )
+    .write(
+        "p/r/tasks/T2-b.md",
+        &item_of("p/r", "T2", "todo", "release: '2.0'\nsize: 2\n"),
+    )
+    .write(
+        "p/tasks/T1-a.md",
+        &item("T1", "todo", "release: '1.0'\nsize: 2\n"),
+    )
+    .write(
+        "p/tasks/T2-b.md",
+        &item("T2", "todo", "release: '2.0'\nsize: 2\n"),
+    );
+    let forecast = relative(&repo);
+    let order: Vec<(&str, &str)> = forecast
+        .releases
+        .iter()
+        .map(|release| (release.declared_by.as_str(), release.name.as_str()))
+        .collect();
+    assert_eq!(
+        order,
+        [("p", "1.0"), ("p", "2.0"), ("p/r", "1.0"), ("p/r", "2.0")]
+    );
+    assert_eq!(sequence(&forecast), ["p#T1", "p#T2", "p/r#T1", "p/r#T2"]);
+    assert_eq!(
+        flagged(&forecast, WarningKind::StartedOutOfOrder),
+        ["p/r#T1"]
+    );
+}
+
+#[test]
+fn work_an_earlier_release_needs_from_a_later_one_is_pulled_forward_and_warned_about() {
+    let repo = repo(NODE);
+    repo.write(
+        "p/tasks/T1-a.md",
+        &item(
+            "T1",
+            "todo",
+            "release: '1.0'\nsize: 2\nrank: 1\ndepends_on: [T2]\n",
+        ),
+    )
+    .write(
+        "p/tasks/T4-d.md",
+        &item("T4", "todo", "release: '1.0'\nsize: 2\nrank: 2\n"),
+    )
+    .write(
+        "p/tasks/T2-b.md",
+        &item("T2", "todo", "release: '2.0'\nsize: 2\nrank: 2\n"),
+    )
+    .write(
+        "p/tasks/T3-c.md",
+        &item("T3", "todo", "release: '2.0'\nsize: 2\nrank: 1\n"),
+    );
+    let forecast = relative(&repo);
+    assert_eq!(sequence(&forecast), ["p#T4", "p#T2", "p#T1", "p#T3"]);
+    assert!(forecast.unscheduled.is_empty());
+    assert!(flagged(&forecast, WarningKind::DependencyCycle).is_empty());
+    assert_eq!(
+        flagged(&forecast, WarningKind::DependsOnLaterRelease),
+        ["p#T1"]
+    );
+    assert_eq!(moment(&work(&forecast, "p#T3").start), (6.0, None));
 }

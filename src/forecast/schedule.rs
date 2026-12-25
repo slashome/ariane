@@ -1,21 +1,23 @@
 //! Orders the work and places it in sequence, in focused hours from now
 //! (ADR-0028 §2 and §3).
 //!
-//! The work of the declared releases is sorted once: the work the owner is on
-//! now (in progress or in testing) first, whatever its release, then release,
+//! The work of the declared releases is sorted once: by release, then, within
+//! a release, the work the owner is on now (in progress or in testing) first,
 //! then epic, then story, then the work itself, each level in its manual
-//! order, the work without epic or story after the groups. Grouping is a preference,
-//! dependencies are constraints: the scheduler always takes the first piece of
-//! work in that order whose dependencies are delivered, passing over the ones
-//! that are not, so a group can show a gap. When nothing is ready because the
-//! dependencies left loop on each other, the loop and every piece of work
-//! waiting on it stay unscheduled.
+//! order, the work without epic or story after the groups. Grouping is a
+//! preference, dependencies are constraints: the scheduler always takes the
+//! first piece of work in that order whose dependencies are delivered,
+//! passing over the ones that are not, so a group can show a gap. When
+//! nothing is ready because the dependencies left loop on each other, the
+//! loop and every piece of work waiting on it stay unscheduled.
 //!
-//! A release waits for the releases it depends on (ADR-0030): none of its
-//! work starts before they are delivered, closed or with all their work
-//! delivered, and the releases they depend on in turn, up to a closed one.
-//! Work stuck behind a release that cannot be delivered is stuck like work
-//! behind a task.
+//! A release waits for the releases placed before it in its own list, and
+//! for the releases it depends on (ADR-0030, ADR-0043): none of its work
+//! starts before they are delivered, closed or with all their work
+//! delivered, and the releases they wait for in turn, up to a closed one. So
+//! a gap in a release is filled only with work of the same release, or of a
+//! release of another list that does not wait for it. Work stuck behind a
+//! release that cannot be delivered is stuck like work behind a task.
 //!
 //! Work handed to someone takes none of the owner's hours and ignores its
 //! dependencies: work in a `waiting` status, and work in testing that others
@@ -69,6 +71,10 @@ pub struct Schedule {
     /// never scheduled while the dependency stays (SPEC.md §3.3, ADR-0042
     /// §4 bis).
     pub dropped_dependency: Vec<usize>,
+    /// Work waiting for work of a release that itself waits for the
+    /// dependent's release: (dependent, dependency). The dependency is not
+    /// held back by its release, so that the plan stays whole (ADR-0043).
+    pub later_release: Vec<(usize, usize)>,
 }
 
 /// Whether a unit is scheduled: open and planned in a declared release.
@@ -76,13 +82,11 @@ pub fn schedulable(unit: &Unit) -> bool {
     unit.state.is_open() && matches!(unit.release, Planned::Release(_))
 }
 
-/// The order the scheduler takes a unit in: started work first, then the
-/// order of [`order_key`].
-fn sequence_key(input: &Input, index: usize) -> (bool, (usize, usize, usize, usize, usize)) {
-    (
-        !input.units[index].state.is_started(),
-        order_key(input, index),
-    )
+/// The order the scheduler takes a unit in: the order of [`order_key`],
+/// except that within a release the started work comes first (ADR-0043).
+fn sequence_key(input: &Input, index: usize) -> (usize, bool, (usize, usize, usize, usize, usize)) {
+    let key = order_key(input, index);
+    (key.0, !input.units[index].state.is_started(), key)
 }
 
 /// The order of a unit as the report shows it: release, epic, story, its own
@@ -147,6 +151,9 @@ pub fn run(input: &Input) -> Schedule {
     }
     pending.retain(|index| !schedule.placed.contains_key(index));
     let mut gates = Gates::new(input, &pending, &schedule.placed);
+    let pulled = pulled_forward(input, &pending, &dependencies, &gates);
+    schedule.later_release = pulled.contradictions;
+    let pulled = pulled.units;
     let mut clock = 0.0_f64;
     let mut sequence = 0;
     while !pending.is_empty() {
@@ -163,7 +170,11 @@ pub fn run(input: &Input) -> Schedule {
                             .map(|placed| placed.delivered)
                     })
                     .try_fold(0.0_f64, |latest, delivered| Some(latest.max(delivered?)))?;
-                let opened = gates.opened(&input.units[*index])?;
+                let opened = if pulled.contains(index) {
+                    0.0
+                } else {
+                    gates.opened(&input.units[*index])?
+                };
                 Some((slot, delivered.max(opened)))
             })
             .collect();
@@ -207,7 +218,7 @@ pub fn run(input: &Input) -> Schedule {
         schedule.placed.insert(index, placed);
     }
     let stuck: HashSet<usize> = pending.iter().copied().collect();
-    let waits = waits_with_releases(input, &dependencies, &gates, &stuck);
+    let waits = waits_with_releases(input, &dependencies, &gates, &stuck, &pulled);
     for index in pending {
         if reaches(index, index, &waits, &stuck) {
             schedule.cycles.push(index);
@@ -234,21 +245,8 @@ impl Gates {
     /// the owner and `placed` the work handed to someone.
     fn new(input: &Input, pending: &[usize], placed: &HashMap<usize, Placed>) -> Gates {
         let count = input.releases.len();
-        let mut waits: Vec<Vec<usize>> = Vec::with_capacity(count);
-        for release in &input.releases {
-            let mut all = Vec::new();
-            for dependency in &release.depends_on {
-                all.push(*dependency);
-                if input.releases[*dependency].closed.is_none() {
-                    all.extend(waits[*dependency].iter().copied());
-                }
-            }
-            all.sort_unstable();
-            all.dedup();
-            waits.push(all);
-        }
         let mut gates = Gates {
-            waits,
+            waits: release_waits(input),
             remaining: vec![0; count],
             delivered: vec![0.0; count],
         };
@@ -287,13 +285,35 @@ impl Gates {
     }
 }
 
+/// The releases each release of `input` waits for, by index: those of its
+/// [`ReleaseSpec::depends_on`](super::input::ReleaseSpec::depends_on), and
+/// the ones they wait for in turn, up to a closed one.
+pub fn release_waits(input: &Input) -> Vec<Vec<usize>> {
+    let mut waits: Vec<Vec<usize>> = Vec::with_capacity(input.releases.len());
+    for release in &input.releases {
+        let mut all = Vec::new();
+        for dependency in &release.depends_on {
+            all.push(*dependency);
+            if input.releases[*dependency].closed.is_none() {
+                all.extend(waits[*dependency].iter().copied());
+            }
+        }
+        all.sort_unstable();
+        all.dedup();
+        waits.push(all);
+    }
+    waits
+}
+
 /// What each stuck unit waits for among the stuck units: its own
-/// dependencies, and the stuck work of the releases its release waits for.
+/// dependencies, and, unless it is `pulled` forward, the stuck work of the
+/// releases its release waits for.
 fn waits_with_releases(
     input: &Input,
     dependencies: &HashMap<usize, Vec<usize>>,
     gates: &Gates,
     stuck: &HashSet<usize>,
+    pulled: &HashSet<usize>,
 ) -> HashMap<usize, Vec<usize>> {
     let mut by_release: HashMap<usize, Vec<usize>> = HashMap::new();
     for index in stuck {
@@ -305,7 +325,9 @@ fn waits_with_releases(
         .iter()
         .map(|index| {
             let mut waits = dependencies[index].clone();
-            if let Planned::Release(release) = input.units[*index].release {
+            if let Planned::Release(release) = input.units[*index].release
+                && !pulled.contains(index)
+            {
                 for wait in &gates.waits[release] {
                     waits.extend(by_release.get(wait).into_iter().flatten().copied());
                 }
@@ -313,6 +335,56 @@ fn waits_with_releases(
             (*index, waits)
         })
         .collect()
+}
+
+/// The work a release's gate does not hold back, because work it waits for
+/// needs it first.
+struct Pulled {
+    /// The units exempt from their release's gate.
+    units: HashSet<usize>,
+    /// (dependent, dependency) where the dependency's release waits for the
+    /// dependent's: the contradictions that pull work forward.
+    contradictions: Vec<(usize, usize)>,
+}
+
+/// The pending units that work of an earlier release needs (ADR-0043): a
+/// dependency whose release waits for its dependent's release would never
+/// start, so it, and what it needs in turn, is scheduled without waiting for
+/// its release, in its place in the order.
+fn pulled_forward(
+    input: &Input,
+    pending: &[usize],
+    dependencies: &HashMap<usize, Vec<usize>>,
+    gates: &Gates,
+) -> Pulled {
+    let release = |index: usize| match input.units[index].release {
+        Planned::Release(release) => Some(release),
+        _ => None,
+    };
+    let mut contradictions = Vec::new();
+    let mut stack = Vec::new();
+    for dependent in pending {
+        let Some(own) = release(*dependent) else {
+            continue;
+        };
+        for dependency in &dependencies[dependent] {
+            let gated = release(*dependency).is_some_and(|other| gates.waits[other].contains(&own));
+            if gated {
+                contradictions.push((*dependent, *dependency));
+                stack.push(*dependency);
+            }
+        }
+    }
+    let mut units = HashSet::new();
+    while let Some(index) = stack.pop() {
+        if units.insert(index) {
+            stack.extend(dependencies.get(&index).into_iter().flatten().copied());
+        }
+    }
+    Pulled {
+        units,
+        contradictions,
+    }
 }
 
 /// Tells whether a unit is with someone else, taking none of the owner's

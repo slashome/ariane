@@ -18,7 +18,7 @@ use crate::item::Kind;
 use crate::tree::NodePath;
 
 use super::input::{GroupSpec, Ignored, Input, Planned, State, Unit};
-use super::schedule::{Placed, Schedule, order_key};
+use super::schedule::{Placed, Schedule, order_key, release_waits};
 use super::timeline::Timeline;
 use super::{
     ClosedDate, DateRange, EpicPlan, Flagged, Forecast, Moment, Phase, Reason, ReleasePlan,
@@ -531,6 +531,29 @@ fn warnings(
         );
     }
     release_dependencies(input, &mut found);
+    started_out_of_order(input, &order, &mut found);
+    for (dependent, dependency) in &schedule.later_release {
+        let (dependent, dependency) = (&input.units[*dependent], &input.units[*dependency]);
+        let (Planned::Release(own), Planned::Release(other)) =
+            (&dependent.release, &dependency.release)
+        else {
+            continue;
+        };
+        let label = |release: usize| {
+            let spec = &input.releases[release];
+            format!("{}@{}", spec.declared_by, spec.name)
+        };
+        found.flag(
+            WarningKind::DependsOnLaterRelease,
+            &dependent.reference,
+            Some(format!(
+                "in {} but depends on {} of {}, which comes after it: scheduled ahead of its release",
+                label(*own),
+                dependency.reference,
+                label(*other)
+            )),
+        );
+    }
     let ends = Ends::new(input, schedule, clock);
     missed_targets(input, groups, &ends, &order, &mut found);
     contradictory_targets(input, groups, &order, &mut found);
@@ -570,6 +593,51 @@ fn release_dependencies(input: &Input, found: &mut Warnings) {
                 Some(format!(
                     "waiting for {} would close a cycle of releases",
                     cycle.join(", ")
+                )),
+            );
+        }
+    }
+}
+
+/// Flags the work in progress or in testing whose release waits for a
+/// release that is not delivered yet: not closed, with open work (ADR-0043).
+fn started_out_of_order(input: &Input, order: &[usize], found: &mut Warnings) {
+    let waits = release_waits(input);
+    let undelivered: Vec<bool> = (0..input.releases.len())
+        .map(|release| {
+            input.releases[release].closed.is_none()
+                && input
+                    .units
+                    .iter()
+                    .any(|unit| unit.state.is_open() && unit.release == Planned::Release(release))
+        })
+        .collect();
+    for index in order {
+        let unit = &input.units[*index];
+        let Planned::Release(release) = unit.release else {
+            continue;
+        };
+        if !unit.state.is_started() {
+            continue;
+        }
+        let before: Vec<String> = waits[release]
+            .iter()
+            .filter(|wait| undelivered[**wait])
+            .map(|wait| {
+                let spec = &input.releases[*wait];
+                format!("{}@{}", spec.declared_by, spec.name)
+            })
+            .collect();
+        if !before.is_empty() {
+            let own = &input.releases[release];
+            found.flag(
+                WarningKind::StartedOutOfOrder,
+                &unit.reference,
+                Some(format!(
+                    "started in {}@{} before {} is delivered",
+                    own.declared_by,
+                    own.name,
+                    before.join(", ")
                 )),
             );
         }

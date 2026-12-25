@@ -51,7 +51,9 @@ pub struct ReleaseSpec {
     /// Every release it waits for, as `<node>@<release>` (ADR-0030).
     pub after: Vec<String>,
     /// The releases of [`Input::releases`] it waits for, by index, all
-    /// earlier in the list: none of its work starts before they are delivered.
+    /// earlier in the list: the ones it names in `depends_on`, and every
+    /// release of its own list placed before it (ADR-0043). None of its work
+    /// starts before they are delivered.
     pub depends_on: Vec<usize>,
     /// The releases it names in `depends_on` that the forecast cannot wait
     /// for, and why.
@@ -134,7 +136,7 @@ impl State {
     }
 
     /// Tells whether the owner is on it now: in progress or in testing, which
-    /// comes before the rest of the work.
+    /// comes before the rest of the work of its release.
     pub fn is_started(self) -> bool {
         matches!(self, State::InProgress | State::Testing)
     }

@@ -331,6 +331,13 @@ pub enum WarningKind {
     /// A dependency on open work that is never scheduled, or on a release
     /// the forecast does not schedule, ignored.
     UnscheduledDependency,
+    /// Open work in progress or in testing whose release waits for a release
+    /// not delivered yet: an earlier release of its list, or one it depends
+    /// on (ADR-0043). The forecast schedules it in its release's place.
+    StartedOutOfOrder,
+    /// Work depending on work of a release that waits for its own release:
+    /// that work is scheduled ahead of its release (ADR-0043).
+    DependsOnLaterRelease,
 }
 
 /// One item a warning is about.
