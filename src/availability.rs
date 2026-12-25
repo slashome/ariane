@@ -296,7 +296,7 @@ impl<'t, 'r> Claims<'t, 'r> {
 /// Reads one `touches` entry: `<path>` or `<owner>/<repo>:<path>`, the path
 /// without a leading `/`, an empty, `.` or `..` segment, nor a `\`; a
 /// trailing `/` is allowed. `None` for anything else.
-fn parse_touch(raw: &str) -> Option<(Option<&str>, Vec<String>)> {
+pub fn parse_touch(raw: &str) -> Option<(Option<&str>, Vec<String>)> {
     let (repository, path) = match raw.split_once(':') {
         Some((repository, path)) if crate::host::is_repository(repository) => {
             (Some(repository), path)

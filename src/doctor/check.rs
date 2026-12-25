@@ -42,6 +42,10 @@ use crate::schema::{
 };
 use crate::tree::{Item, LEFTOVER_INDEX, NodePath, Tree, parse_reference};
 
+/// The keys of claims, reported as `misplaced_claim_key` rather than
+/// `discouraged_key` on an item that cannot carry them (ADR-0042 §7).
+const CLAIM_KEYS: [&str; 3] = ["claimed_by", "touches", "excludes"];
+
 /// Runs every check on the items of `scope` (the whole tree when `None`) and
 /// returns the findings in report order.
 ///
@@ -58,6 +62,9 @@ pub fn findings(tree: &Tree, scope: Option<&NodePath>) -> Vec<Finding> {
     epic_parents(tree, scope, &mut found);
     closed_releases(tree, scope, &mut found);
     release_dependencies(tree, scope, &mut found);
+    let ready = crate::ready::Resolver::new(tree);
+    super::claims::claims(tree, scope, &ready, &mut found);
+    super::dependencies::dependencies(tree, scope, &ready, &mut found);
     calendar(
         tree,
         scope,
@@ -583,10 +590,36 @@ impl Reporter<'_> {
             self.forbidden(key.name);
             return;
         }
+        if requirement == Requirement::ShouldNot && CLAIM_KEYS.contains(&key.name) {
+            self.misplaced_claim_key(key);
+            return;
+        }
         if requirement == Requirement::ShouldNot {
             self.discouraged(key);
         }
         self.value(key, value, known);
+    }
+
+    /// Warns about a key of claims on an item that cannot carry it: a claim
+    /// and its zones belong to a task, a pair to a task, a story or an epic
+    /// (ADR-0042 §1). Its value is not checked further.
+    fn misplaced_claim_key(&mut self, key: &CoreKey) {
+        let kind = kind_label(self.item);
+        let name = key.name;
+        let meant = if name == "excludes" {
+            "a task, a story or an epic"
+        } else {
+            "a task"
+        };
+        self.push(
+            Check::MisplacedClaimKey,
+            Severity::Warning,
+            format!("a {kind} carries `{name}`, which only {meant} carries"),
+            Remedy::human([
+                format!("remove `{name}` from the front-matter"),
+                format!("move `{name}` to {meant} this {kind} stands for"),
+            ]),
+        );
     }
 
     /// Warns about a key meant for other kinds than this item's, such as
@@ -2073,7 +2106,7 @@ fn non_empty(value: &Value) -> Option<&str> {
 }
 
 /// The item's kind as a word, for messages.
-fn kind_label(item: &Item) -> String {
+pub(super) fn kind_label(item: &Item) -> String {
     kind_word(item.kind)
 }
 
@@ -2103,7 +2136,7 @@ fn display(value: &Value) -> String {
 }
 
 /// A path relative to the repository root, for messages.
-fn relative(tree: &Tree, path: &Path) -> String {
+pub(super) fn relative(tree: &Tree, path: &Path) -> String {
     path.strip_prefix(&tree.root)
         .unwrap_or(path)
         .to_string_lossy()

@@ -122,6 +122,49 @@ impl History {
     }
 }
 
+/// When a commit was made: seconds since the epoch, and its date.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Moment {
+    /// The commit time, in seconds since the Unix epoch.
+    pub seconds: i64,
+    /// The commit date, `YYYY-MM-DD`.
+    pub date: String,
+}
+
+/// The last commit of the repository at `root`; `None` without one, outside
+/// a git repository, or when git cannot run.
+pub fn last_commit(root: &Path) -> Option<Moment> {
+    last_matching(root, &[])
+}
+
+/// The last commit that added or removed a line starting with `<key>:` in
+/// the file at `path`, relative to `root`, through its moves; `None` when no
+/// commit did.
+pub fn last_change_of_key(root: &Path, path: &Path, key: &str) -> Option<Moment> {
+    let pattern = format!("-G^{key}:");
+    let path = path.to_string_lossy();
+    last_matching(root, &["--follow", &pattern, "--", &path])
+}
+
+/// The newest commit `git log` gives with `filters`.
+fn last_matching(root: &Path, filters: &[&str]) -> Option<Moment> {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["log", "-1", "--format=%ct %cs"])
+        .args(filters)
+        .stderr(Stdio::null())
+        .output()
+        .ok()
+        .filter(|output| output.status.success())?;
+    let text = String::from_utf8_lossy(&output.stdout);
+    let (seconds, date) = text.trim().split_once(' ')?;
+    Some(Moment {
+        seconds: seconds.parse().ok()?,
+        date: date.to_owned(),
+    })
+}
+
 /// The changes of `commit` that leave a file behind.
 fn surviving(commit: &Commit) -> impl Iterator<Item = &Change> {
     commit.changes.iter().filter(|change| change.kind != 'D')
