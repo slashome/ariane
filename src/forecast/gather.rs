@@ -160,6 +160,21 @@ pub fn gather(
     }
 }
 
+/// Sorts `items` by the order of their node paths, a parent before its
+/// children, then by the manual order of ADR-0022, as the forecast orders the
+/// work it schedules.
+pub fn sort_by_place(tree: &Tree, items: &mut [&Item]) {
+    let mut paths: Vec<&NodePath> = tree.nodes.iter().map(|node| &node.path).collect();
+    paths.sort();
+    let node_rank = |path: &NodePath| {
+        paths
+            .iter()
+            .position(|known| *known == path)
+            .unwrap_or(usize::MAX)
+    };
+    items.sort_by(|a, b| by_place(a, b, &node_rank));
+}
+
 /// Compares two items by the order of their node paths, a parent before its
 /// children, then by the manual order of ADR-0022.
 fn by_place(a: &Item, b: &Item, node_rank: &impl Fn(&NodePath) -> usize) -> Ordering {

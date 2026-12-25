@@ -35,7 +35,7 @@ ariane pull --repo ~/ariane-content
 
 To commit your own changes outside the interface, use `git` directly from the content repository.
 
-One exception is coming: `ariane claim`, `ariane next --claim` and `ariane unclaim` commit and push the one item file they change, on the default branch, so that a claim holds across machines ([ADR-0042](../adr/0042-claim-tasks-in-their-header-and-lock-them-by-a-push.md)). Their commits show up in the history, not as uncommitted files here; they refuse to run while that file has uncommitted changes or the branch has commits to push.
+One exception: `ariane claim`, `ariane next --claim` and `ariane unclaim` commit and push the one item file they change, on the default branch, so that a claim holds across machines ([ADR-0042](../adr/0042-claim-tasks-in-their-header-and-lock-them-by-a-push.md)). Their commits show up in the history, not as uncommitted files here; they refuse to run while that file has uncommitted changes or the branch has commits to push.
 
 ## See also
 
