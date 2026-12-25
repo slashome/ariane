@@ -45,6 +45,15 @@ export interface Unmet {
   reason: UnmetReason
 }
 
+export type Availability = 'closed' | 'claimed' | 'in_progress' | 'not_open' | 'not_ready' | 'concurrent' | 'available'
+
+export type Overlap = 'zone' | 'pair'
+
+export interface Concurrence {
+  reference: string
+  reason: Overlap
+}
+
 export interface Item {
   node: string
   id: string | null
@@ -80,6 +89,8 @@ export interface Item {
   excludes: string[]
   ready?: boolean
   unmet?: Unmet[]
+  availability?: Availability
+  concurrent_with?: Concurrence[]
   version: number | null
   path: string
   updated?: string | null
@@ -93,11 +104,16 @@ export interface SearchHit extends Item {
   highlights: [number, number][]
 }
 
+export interface ConcurrentItem extends Item {
+  reason: Overlap
+}
+
 export interface Relations {
   parent: Item | null
   children: Item[]
   depends_on: Item[]
   dependents: Item[]
+  concurrent: ConcurrentItem[]
   unresolved: string[]
 }
 
@@ -601,9 +617,36 @@ export interface FieldChange {
 
 export type ItemChanges = Partial<Record<EditableField, FieldChange>>
 
+export type DropAnswer = 'remove' | 'drop' | 'keep'
+
+export interface DropAnswers {
+  all?: DropAnswer
+  each?: Record<string, DropAnswer>
+}
+
+export interface Dependent {
+  reference: string
+  title: string | null
+  status: string | null
+  depends_on: string
+  inherited_by: string[]
+}
+
 export interface ItemPatch {
   path: string
   changes: ItemChanges
+  dependents?: DropAnswers
+}
+
+export interface UnclaimRequest {
+  path: string
+  from: string
+}
+
+export interface UnclaimResult {
+  unclaimed: Item | null
+  held_by: string
+  items: Item[]
 }
 
 export type Place = 'before' | 'after' | 'top' | 'bottom' | 'clear'
@@ -614,6 +657,7 @@ export interface RankRequest {
   other?: string
   seen: Record<string, number | null>
   status?: FieldChange
+  dependents?: DropAnswers
 }
 
 export interface RankResult {
@@ -625,6 +669,7 @@ export interface PersonEntry {
   name: string
   monday: number | null
   awaited_by: string[]
+  holds: string[]
 }
 
 export interface Directory {

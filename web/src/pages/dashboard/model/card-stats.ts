@@ -8,6 +8,8 @@ export interface CardStats {
   total: number
   quickWins: Item[]
   blockers: Item[]
+  held: number
+  available: number
   lastChange: string | null
 }
 
@@ -35,6 +37,8 @@ export function cardStats(items: Item[], nodes: NodeSummary[], path: string): Ca
     total: Object.values(counts).reduce((sum, count) => sum + count, 0),
     quickWins,
     blockers,
+    held: live.filter((item) => item.claimed_by !== null).length,
+    available: live.filter((item) => item.availability === 'available').length,
     lastChange,
   }
 }

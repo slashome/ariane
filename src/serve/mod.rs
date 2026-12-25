@@ -17,8 +17,9 @@
 //! ([`crate::estimate::declare`]), its description and `[features]`
 //! ([`crate::node::settings`]), the personal `calendar.toml`
 //! ([`crate::calendar::write`]), answers or drops a question
-//! ([`crate::question::answer::apply`], ADR-0031), and commits or pushes
-//! only when the owner asks ([`git`]). Writes and git actions
+//! ([`crate::question::answer::apply`], ADR-0031), releases a claim as
+//! `ariane unclaim --force` does ([`crate::claim::unclaim`], ADR-0042), and
+//! otherwise commits or pushes only when the owner asks ([`git`]). Writes and git actions
 //! are serialized, one at a time.
 //!
 //! As it starts, the server pulls the content once, fast-forward only, in the
@@ -185,6 +186,7 @@ pub fn router(state: Arc<State>) -> Router {
     Router::new()
         .route("/api/items", get(api::items).patch(api::patch_item))
         .route("/api/items/rank", post(api::rank_item))
+        .route("/api/items/unclaim", post(api::unclaim_item))
         .route("/api/search", get(api::search))
         .route("/api/show", get(api::show))
         .route("/api/dashboard", get(api::dashboard).put(api::pin))
@@ -1736,6 +1738,11 @@ mod tests {
             "p/tasks/T002-b.md",
             "---\nariane: 3\nnode: p\nid: T002\ntitle: B\nstatus: a-faire\nclaimed_by: aloxias\n---\n",
         );
+        let (_, body, _) = get(&repo, "/api/people").await;
+        assert_eq!(
+            json(&body)[0]["people"][0]["holds"],
+            serde_json::json!(["p#T002"])
+        );
         let removal = serde_json::json!({ "node": "p", "handle": "aloxias" });
         let (status, body) = send(&repo, "DELETE", "/api/people", removal.clone()).await;
         assert_eq!(status, StatusCode::CONFLICT);
@@ -2433,6 +2440,294 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
+    }
+
+    /// A content repository with a bare remote it tracks on `main`, task
+    /// `p#T1` held by an agent and in progress, `p#T2` concurrent with it by
+    /// zone, everything committed and pushed.
+    fn claimed() -> (Repo, tempfile::TempDir) {
+        let repo = Repo::new();
+        repo.write("p/node.toml", "[people.apollo]\nname = \"Apollo\"\n")
+            .write(
+                "p/tasks/T1-a.md",
+                "---\nariane: 3\nnode: p\nid: T1\ntitle: A\nstatus: in_progress\nclaimed_by: agent:s1\ntouches: [src/api/]\n---\n# A\n",
+            )
+            .write(
+                "p/tasks/T2-b.md",
+                "---\nariane: 3\nnode: p\nid: T2\ntitle: B\nstatus: todo\ntouches: [src/api/routes.rs]\n---\n# B\n",
+            );
+        reinit_git(&repo);
+        let remote = tempfile::tempdir().unwrap();
+        let url = remote.path().to_str().unwrap().to_owned();
+        for (root, args) in [
+            (remote.path(), &["init", "-q", "--bare"][..]),
+            (repo.root(), &["checkout", "-q", "-B", "main"]),
+            (repo.root(), &["add", "-A"]),
+            (repo.root(), &["commit", "-q", "-m", "import"]),
+            (repo.root(), &["remote", "add", "origin", &url]),
+            (repo.root(), &["push", "-q", "-u", "origin", "main"]),
+        ] {
+            let ok = std::process::Command::new("git")
+                .arg("-C")
+                .arg(root)
+                .args(args)
+                .status()
+                .unwrap()
+                .success();
+            assert!(ok, "git {args:?}");
+        }
+        (repo, remote)
+    }
+
+    /// The output of `git` run with `args` in `root`.
+    fn git_output(root: &Path, args: &[&str]) -> String {
+        let output = std::process::Command::new("git")
+            .arg("-C")
+            .arg(root)
+            .args(args)
+            .output()
+            .unwrap();
+        String::from_utf8(output.stdout).unwrap()
+    }
+
+    #[tokio::test]
+    async fn unclaiming_runs_unclaim_force_on_the_lock_the_write_already_holds() {
+        let (repo, remote) = claimed();
+        let mut state = state(&repo);
+        Arc::get_mut(&mut state).unwrap().lock_wait = std::time::Duration::from_millis(200);
+        let call = |body: serde_json::Value| {
+            Request::builder()
+                .method("POST")
+                .uri("/api/items/unclaim")
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap()
+        };
+        let unclaim =
+            |from: &str| serde_json::json!({ "path": "tree/p/tasks/T1-a.md", "from": from });
+        let answer = |response: axum::response::Response| async move {
+            let status = response.status();
+            let bytes = response.into_body().collect().await.unwrap().to_bytes();
+            (
+                status,
+                serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(),
+            )
+        };
+
+        let (status, body) = answer(
+            router(state.clone())
+                .oneshot(call(unclaim("apollo")))
+                .await
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(body["current"], "agent:s1");
+
+        let held = crate::clone_lock::hold(repo.root(), std::time::Duration::ZERO).unwrap();
+        let (status, _) = answer(
+            router(state.clone())
+                .oneshot(call(unclaim("agent:s1")))
+                .await
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::LOCKED);
+        drop(held);
+
+        let (status, body) = answer(
+            router(state.clone())
+                .oneshot(call(unclaim("agent:s1")))
+                .await
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["held_by"], "agent:s1");
+        assert_eq!(body["unclaimed"]["status"], "todo");
+        assert!(body["unclaimed"]["claimed_by"].is_null());
+        let text = std::fs::read_to_string(repo.root().join("tree/p/tasks/T1-a.md")).unwrap();
+        assert!(!text.contains("claimed_by"), "{text}");
+        assert!(text.contains("status: todo"), "{text}");
+        assert_eq!(
+            git_output(remote.path(), &["log", "-1", "--format=%s", "main"]).trim(),
+            "Unclaim p#T1 (held by agent:s1)"
+        );
+        assert_eq!(git_output(repo.root(), &["status", "--porcelain"]), "");
+        let row = state
+            .tree
+            .read()
+            .unwrap()
+            .items
+            .iter()
+            .find(|item| item.relative == Path::new("tree/p/tasks/T2-b.md"))
+            .map(|item| {
+                crate::tasks::with_readiness(&state.tree.read().unwrap(), item).availability
+            })
+            .unwrap();
+        assert_eq!(
+            serde_json::to_value(row).unwrap()["availability"],
+            "available"
+        );
+        let changed: Vec<&str> = body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["reference"].as_str().unwrap())
+            .collect();
+        assert_eq!(changed, ["p#T1", "p#T2"]);
+
+        let (status, body) = answer(
+            router(state)
+                .oneshot(call(unclaim("agent:s1")))
+                .await
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert!(body["current"].is_null());
+    }
+
+    #[tokio::test]
+    async fn unclaiming_a_task_with_uncommitted_changes_is_refused_and_writes_nothing() {
+        let (repo, remote) = claimed();
+        let path = repo.root().join("tree/p/tasks/T1-a.md");
+        let changed = std::fs::read_to_string(&path)
+            .unwrap()
+            .replace("# A", "# A, edited");
+        std::fs::write(&path, &changed).unwrap();
+        let (status, body) = send(
+            &repo,
+            "POST",
+            "/api/items/unclaim",
+            serde_json::json!({ "path": "tree/p/tasks/T1-a.md", "from": "agent:s1" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+        assert!(
+            body["error"].as_str().unwrap().contains("uncommitted"),
+            "{body}"
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), changed);
+        assert_eq!(
+            git_output(remote.path(), &["log", "-1", "--format=%s", "main"]).trim(),
+            "import"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_page_of_a_task_lists_the_tasks_concurrent_with_it_and_why() {
+        let (repo, _remote) = claimed();
+        repo.write(
+            "p/tasks/T3-c.md",
+            "---\nariane: 3\nnode: p\nid: T3\ntitle: C\nstatus: todo\nexcludes: [T1]\n---\n# C\n",
+        );
+        let (status, body, _) = get(&repo, "/api/show?ref=p%23T1").await;
+        assert_eq!(status, StatusCode::OK);
+        let concurrent = &json(&body)["relations"]["concurrent"];
+        assert_eq!(concurrent[0]["reference"], "p#T2");
+        assert_eq!(concurrent[0]["reason"], "zone");
+        assert_eq!(concurrent[1]["reference"], "p#T3");
+        assert_eq!(concurrent[1]["reason"], "pair");
+        let (_, body, _) = get(&repo, "/api/show?ref=p%23T2").await;
+        let concurrent = &json(&body)["relations"]["concurrent"];
+        assert_eq!(concurrent[0]["reference"], "p#T1");
+        assert_eq!(concurrent[0]["claimed_by"], "agent:s1");
+        assert_eq!(json(&body)["availability"], "concurrent");
+    }
+
+    #[tokio::test]
+    async fn dropping_work_with_dependents_asks_about_each_and_writes_the_answers() {
+        let repo = Repo::new();
+        repo.write(
+            "p/tasks/T1-a.md",
+            "---\nariane: 3\nnode: p\nid: T1\ntitle: A\nstatus: todo\n---\n# A\n",
+        )
+        .write(
+            "p/tasks/T2-b.md",
+            "---\nariane: 3\nnode: p\nid: T2\ntitle: B\nstatus: todo\ndepends_on: [T1]\n---\n# B\n",
+        )
+        .write(
+            "p/tasks/T3-c.md",
+            "---\nariane: 3\nnode: p\nid: T3\ntitle: C\nstatus: todo\ndepends_on: [T2]\n---\n# C\n",
+        );
+        let read = |name: &str| {
+            std::fs::read_to_string(repo.root().join("tree/p/tasks").join(name)).unwrap()
+        };
+        let drop = |dependents: serde_json::Value| {
+            serde_json::json!({
+                "path": "tree/p/tasks/T1-a.md",
+                "changes": { "status": { "from": "todo", "to": "dropped" } },
+                "dependents": dependents,
+            })
+        };
+        let (status, body) = send(&repo, "PATCH", "/api/items", drop(serde_json::json!({}))).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(body["dependents"][0]["reference"], "p#T2");
+        assert_eq!(body["dependents"][0]["depends_on"], "p#T1");
+        assert!(read("T1-a.md").contains("status: todo"));
+
+        let (status, body) = send(
+            &repo,
+            "PATCH",
+            "/api/items",
+            drop(serde_json::json!({ "each": { "p#T2": "drop" } })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(body["dependents"][0]["reference"], "p#T3");
+        assert!(read("T2-b.md").contains("status: todo"));
+
+        let (status, body) = send(
+            &repo,
+            "PATCH",
+            "/api/items",
+            drop(serde_json::json!({ "all": "remove", "each": { "p#T2": "drop" } })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["status"], "dropped");
+        assert!(read("T1-a.md").contains("status: dropped"));
+        assert!(read("T2-b.md").contains("status: dropped"));
+        assert!(!read("T3-c.md").contains("depends_on"));
+
+        repo.write(
+            "p/tasks/T4-d.md",
+            "---\nariane: 3\nnode: p\nid: T4\ntitle: D\nstatus: todo\n---\n# D\n",
+        )
+        .write(
+            "p/tasks/T5-e.md",
+            "---\nariane: 3\nnode: p\nid: T5\ntitle: E\nstatus: todo\ndepends_on: [T4]\n---\n# E\n",
+        );
+        let moved = |dependents: serde_json::Value| {
+            serde_json::json!({
+                "path": "tree/p/tasks/T4-d.md",
+                "place": "top",
+                "seen": {},
+                "status": { "from": "todo", "to": "dropped" },
+                "dependents": dependents,
+            })
+        };
+        let (status, body) = send(
+            &repo,
+            "POST",
+            "/api/items/rank",
+            moved(serde_json::json!({})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(body["dependents"][0]["reference"], "p#T5");
+        assert!(read("T4-d.md").contains("status: todo"));
+        let (status, body) = send(
+            &repo,
+            "POST",
+            "/api/items/rank",
+            moved(serde_json::json!({ "all": "keep" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(read("T4-d.md").contains("status: dropped"));
+        assert!(read("T5-e.md").contains("depends_on: [T4]") || read("T5-e.md").contains("- T4"));
     }
 
     #[tokio::test]

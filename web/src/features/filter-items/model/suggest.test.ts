@@ -22,7 +22,7 @@ describe('suggest', () => {
   it('then the known values of the key, after a comma or a comparison too', () => {
     expect(labels('status:')).toEqual(['a-faire', 'fait', 'open', 'settled'])
     expect(labels('status:a-faire,f')).toEqual(['fait'])
-    expect(labels('is:')).toEqual(['open', 'closed'])
+    expect(labels('is:')).toEqual(['open', 'closed', 'available', 'claimed'])
     expect(labels('size:')).toEqual(['1', '2', '3', '5', '8', '13', 'size:<=', 'size:>='])
     expect(labels('-size:<=1')).toEqual(['1', '13'])
     expect(labels('category:fai')).toEqual([])

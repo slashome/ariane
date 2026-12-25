@@ -42,6 +42,19 @@ function isItemClosed(item: Item): boolean {
   return item.archived || (item.category !== null && isClosed(item.category))
 }
 
+function isState(item: Item, value: string): boolean {
+  if (same('closed', value)) {
+    return isItemClosed(item)
+  }
+  if (same('open', value)) {
+    return !isItemClosed(item)
+  }
+  if (same('available', value)) {
+    return item.availability === 'available'
+  }
+  return same('claimed', value) && item.claimed_by !== null
+}
+
 function isStillBeingTyped(clause: Clause): boolean {
   return (
     (clause.type === 'filter' && clause.values.length === 0) ||
@@ -56,7 +69,7 @@ function holds(clause: Clause, item: Item, orders: RankOrders, text: () => strin
     case 'unknown':
       return text().includes(foldText(clause.text))
     case 'person':
-      return item.waiting_for.some((handle) => same(handle, clause.handle))
+      return item.waiting_for.some((handle) => same(handle, clause.handle)) || same(item.claimed_by, clause.handle)
     case 'filter': {
       switch (clause.key) {
         case 'status':
@@ -66,7 +79,7 @@ function holds(clause: Clause, item: Item, orders: RankOrders, text: () => strin
         case 'epic':
           return clause.values.some((value) => matchesEpicReference(item.epic, value))
         case 'is':
-          return clause.values.some((value) => (same('closed', value) ? isItemClosed(item) : same('open', value) && !isItemClosed(item)))
+          return clause.values.some((value) => isState(item, value))
         case 'size': {
           const size = item.size
           return size !== null && clause.values.some((value) => isSizeNumber(value) && compare(size, Number(value), clause.comparator))

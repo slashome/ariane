@@ -212,6 +212,41 @@ impl<'t, 'r> Claims<'t, 'r> {
             .collect()
     }
 
+    /// Every open task of the tree other than `item`, held or not and not
+    /// archived, that is concurrent with it, in tree order, with the reason:
+    /// what the page of a task shows, where [`Claims::concurrent_with`]
+    /// keeps only the held ones that stop it. Empty for an item that is not a
+    /// task.
+    pub fn concurrences(&self, item: &'t Item) -> Vec<(&'t Item, Overlap)> {
+        if item.kind != Kind::Task {
+            return Vec::new();
+        }
+        let zones = self.zones(item);
+        self.tree
+            .items
+            .iter()
+            .filter(|other| {
+                other.kind == Kind::Task
+                    && !other.archived
+                    && !std::ptr::eq(*other, item)
+                    && !self.category(other).is_some_and(Category::is_closed)
+            })
+            .filter_map(|other| {
+                let other_zones = self.zones(other);
+                if zones
+                    .iter()
+                    .any(|zone| other_zones.iter().any(|theirs| zone.overlaps(theirs)))
+                {
+                    Some((other, Overlap::Zone))
+                } else if self.paired(item, other) {
+                    Some((other, Overlap::Pair))
+                } else {
+                    None
+                }
+            })
+            .collect()
+    }
+
     /// The category of `item`'s status in its node's workflow, if known.
     fn category(&self, item: &Item) -> Option<Category> {
         self.tree

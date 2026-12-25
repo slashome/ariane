@@ -45,6 +45,28 @@ const crtPages = [
   ['settings', '/settings/display'],
 ]
 
+const heldTask = '/tasks/hermes/express/T001'
+
+const scenes = [
+  ['item', heldTask, async () => {}],
+  [
+    'item-unclaim',
+    heldTask,
+    async (page) => {
+      await page.getByRole('button', { name: 'Unclaim' }).first().click()
+      await page.getByRole('alertdialog').waitFor()
+    },
+  ],
+  [
+    'item-drop',
+    heldTask,
+    async (page) => {
+      await page.getByRole('combobox', { name: 'Status' }).first().selectOption('dropped')
+      await page.getByRole('dialog', { name: /Drop it with/ }).waitFor()
+    },
+  ],
+]
+
 function binary() {
   if (process.env.ARIANE_BIN) return process.env.ARIANE_BIN
   const built = ['release', 'debug']
@@ -175,6 +197,13 @@ async function capture(browser, theme) {
     await page.waitForTimeout(800)
     shots[name] = await page.screenshot()
     await toWebp(browser, shots[name], join(output, `${name}-${theme}.webp`))
+  }
+  for (const [name, path, act] of scenes) {
+    await page.goto(`http://127.0.0.1:${port}${path}`, { waitUntil: 'networkidle' })
+    await page.waitForTimeout(800)
+    await act(page)
+    await page.waitForTimeout(400)
+    await toWebp(browser, await page.screenshot(), join(output, `${name}-${theme}.webp`))
   }
   if (theme === 'crt') {
     await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' })

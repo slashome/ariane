@@ -32,14 +32,20 @@ const items = [
   makeItem({ id: 'T3', title: 'Third', status: 'waiting', category: 'waiting', waiting_for: ['apollo'], waiting_since: '2026-10-20' }),
 ]
 
-function renderAt(url: string) {
+const held = [
+  makeItem({ id: 'T4', title: 'Held by a person', claimed_by: 'apollo', availability: 'claimed' }),
+  makeItem({ id: 'T5', title: 'Held by an agent', claimed_by: 'agent:3f2a9c1e77b0/a7f3', availability: 'claimed' }),
+  makeItem({ id: 'T6', title: 'Concurrent', availability: 'concurrent', concurrent_with: [{ reference: 'p#T4', reason: 'zone' }] }),
+]
+
+function renderAt(url: string, listed = items) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: string) => {
       const body = input.startsWith('/api/nodes')
         ? nodes
         : input.startsWith('/api/items')
-          ? items
+          ? listed
           : input.startsWith('/api/schema')
             ? schema
             : {}
@@ -64,6 +70,13 @@ describe('KanbanPage', () => {
   it('shows who a waiting card waits for', async () => {
     renderAt('/tasks/kanban?node=p')
     expect(await screen.findByText(/Apollo Loxias · \d+ d/)).toBeInTheDocument()
+  })
+
+  it('shows who holds a card, a person by name and an agent shortened, and the held tasks a card is concurrent with', async () => {
+    renderAt('/tasks/kanban?node=p', held)
+    expect(await screen.findByTitle('Held by apollo')).toHaveTextContent('Apollo Loxias')
+    expect(screen.getByTitle('Held by agent:3f2a9c1e77b0/a7f3')).toHaveTextContent('agent 3f2a9c1e…/a7f3')
+    expect(screen.getByTitle('Concurrent with p#T4 (zone)')).toHaveTextContent('Concurrent with T4')
   })
 
   it('keeps the preview in the URL and steps through the cards', async () => {

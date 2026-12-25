@@ -1,8 +1,8 @@
 import { ArrowRightToLine, Inbox } from 'lucide-react'
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useNavigate, useLocation } from 'react-router'
-import { changesFor, idColumn, itemHref, sortByManualOrder, titleColumn, useItems, useMoveItem, useUpdateItem } from '@/entities/item'
-import { firstStatusOf, workflowOf, useNodes } from '@/entities/node'
+import { changesFor, HolderChip, idColumn, itemHref, sortByManualOrder, titleColumn, useItems, useMoveItem, useUpdateItem } from '@/entities/item'
+import { firstStatusOf, peopleOf, workflowOf, useNodes } from '@/entities/node'
 import { enumValues, sizeValues, useSchema } from '@/entities/schema'
 import { QueryField, useFilteredItems, useItemFilters } from '@/features/filter-items'
 import type { Item } from '@/shared/api'
@@ -108,6 +108,7 @@ export function BacklogPage() {
         return (
           <>
             {item.node !== filters.node && <span className="font-mono">{displayNode(item.node)}</span>}
+            {item.claimed_by !== null && <HolderChip holder={item.claimed_by} people={peopleOf(nodes, item.node)} />}
             {missing.length > 0 && <span className="text-amber-700 dark:text-amber-300">to estimate: {missing.join(', ')}</span>}
           </>
         )

@@ -7,7 +7,7 @@ import { cn, displayNode } from '@/shared/lib'
 import { Markdown } from '@/shared/ui'
 import type { CardStats } from '../model/card-stats'
 import { waitingQuestionsLink, type QuestionTally } from '../model/waiting-questions'
-import { CategoryBar } from '@/entities/item'
+import { CategoryBar, HolderChip } from '@/entities/item'
 
 function QuestionsBadge({ path, tally }: { path: string; tally: QuestionTally }) {
   const blocking = tally.blocking > 0
@@ -42,9 +42,10 @@ function Section({ title, items, empty }: { title: string; items: Item[]; empty:
           {items.map((item) => (
             <li key={item.path} className="flex gap-2">
               <span className="shrink-0 font-mono text-xs text-muted-foreground">{item.id ?? '—'}</span>
-              <span className="truncate" title={item.title ?? item.path}>
+              <span className="min-w-0 truncate" title={item.title ?? item.path}>
                 {item.title ?? item.path}
               </span>
+              {item.claimed_by !== null && <HolderChip holder={item.claimed_by} people={{}} className="ml-auto shrink-0" />}
             </li>
           ))}
         </ul>
@@ -85,7 +86,9 @@ export function NodeCard({
             {questions && questions.waiting > 0 && <QuestionsBadge path={path} tally={questions} />}
           </div>
           <p className="text-xs text-muted-foreground">
-            {stats.total} live items · last movement {stats.lastChange ?? 'unknown'}
+            {stats.total} live items
+            {stats.held > 0 && <> · {stats.held} held</>}
+            {stats.available > 0 && <> · {stats.available} available</>} · last movement {stats.lastChange ?? 'unknown'}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1">

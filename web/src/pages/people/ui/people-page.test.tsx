@@ -10,7 +10,7 @@ const directories: Directory[] = [
     node: 'hermes',
     tracker: 'monday',
     account: 'acme',
-    people: [{ handle: 'apollo', name: 'Apollo Loxias', monday: 42, awaited_by: ['hermes/lib#T1'] }],
+    people: [{ handle: 'apollo', name: 'Apollo Loxias', monday: 42, awaited_by: ['hermes/lib#T1'], holds: ['hermes/lib#T2'] }],
   },
 ]
 
@@ -25,6 +25,7 @@ function renderPage(url = '/people') {
           : url.startsWith('/api/items')
           ? [
               makeItem({ node: 'hermes/lib', id: 'T1', title: 'Relire la PR', waiting_for: ['apollo'] }),
+              makeItem({ node: 'hermes/lib', id: 'T2', title: 'Brancher la recherche', claimed_by: 'apollo' }),
               makeItem({ node: 'hermes/lib', id: 'S1', kind: 'story', title: 'Exporter les résultats', personas: ['user:rh'] }),
             ]
           : []
@@ -48,6 +49,8 @@ describe('PeoplePage', () => {
     renderPage()
     expect(await screen.findByText('Apollo Loxias')).toBeInTheDocument()
     expect(screen.getByText('hermes/lib#T1')).toBeInTheDocument()
+    expect(screen.getByText('hermes/lib#T2')).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: /Holds/ })).toBeInTheDocument()
     expect(screen.getByText('monday · acme')).toBeInTheDocument()
   })
 

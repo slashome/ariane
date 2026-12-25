@@ -1,7 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ApiError, queryKeys, rankItem, type Category, type Item, type Place } from '@/shared/api'
+import { ApiError, queryKeys, rankItem, type Category, type DropAnswers, type Item, type Place } from '@/shared/api'
 import { toast } from '@/shared/ui'
+import { dependentsOf } from '../model/dependents'
 import { placeInOrder } from '../model/manual-order'
+import { statusOptimism } from '../model/status-change'
 import { followMonday } from './follow-monday'
 
 export interface ItemMove {
@@ -9,6 +11,7 @@ export interface ItemMove {
   place: Place
   other?: Item
   status?: { to: string; category: Category | null }
+  dependents?: DropAnswers
 }
 
 function seenOf({ item, other }: ItemMove): Record<string, number | null> {
@@ -16,15 +19,7 @@ function seenOf({ item, other }: ItemMove): Record<string, number | null> {
 }
 
 function changedBy({ item, status }: ItemMove): Partial<Item> {
-  if (status === undefined) {
-    return {}
-  }
-  const leavesWaiting = item.category === 'waiting' && status.category !== 'waiting'
-  return {
-    status: status.to,
-    category: status.category,
-    ...(leavesWaiting ? { waiting_for: [], waiting_on: null, waiting_since: null } : {}),
-  }
+  return status === undefined ? {} : statusOptimism(item, status.to, status.category)
 }
 
 export function useRankItem() {
@@ -37,6 +32,7 @@ export function useRankItem() {
         other: move.other?.path,
         seen: seenOf(move),
         status: move.status === undefined ? undefined : { from: move.item.status, to: move.status.to },
+        dependents: move.dependents,
       }),
     onMutate: async (move) => {
       await queryClient.cancelQueries({ queryKey: queryKeys.items })
@@ -49,6 +45,9 @@ export function useRankItem() {
     onError: (error, _move, context) => {
       if (context?.previous) {
         queryClient.setQueryData(queryKeys.items, context.previous)
+      }
+      if (dependentsOf(error) !== null) {
+        return
       }
       if (error instanceof ApiError && error.status === 409) {
         toast.warning('Changed on disk, reloaded')

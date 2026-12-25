@@ -316,6 +316,24 @@ fn print_text(shown: &Shown) {
             println!("{label} {}", list(rows));
         }
     }
+    if !relations.concurrent.is_empty() {
+        let concurrent: Vec<String> = relations
+            .concurrent
+            .iter()
+            .map(|concurrent| {
+                let reason = match concurrent.reason {
+                    crate::availability::Overlap::Zone => "zone",
+                    crate::availability::Overlap::Pair => "pair",
+                };
+                let reference = concurrent.row.reference.as_deref().unwrap_or("?");
+                match concurrent.row.claimed_by {
+                    Some(holder) => format!("{reference} ({reason}, held by {holder})"),
+                    None => format!("{reference} ({reason})"),
+                }
+            })
+            .collect();
+        println!("concurrent: {}", concurrent.join(", "));
+    }
     if !relations.unresolved.is_empty() {
         println!("unresolved: {}", relations.unresolved.join(", "));
     }

@@ -50,6 +50,8 @@ import type {
   Settings,
   SyncReport,
   Theme,
+  UnclaimRequest,
+  UnclaimResult,
 } from './types'
 
 export class ApiError extends Error {
@@ -126,6 +128,7 @@ export const fetchDiff = (path: string) =>
 
 export const patchItem = (patch: ItemPatch) => request<Item>('PATCH', '/api/items', patch)
 export const rankItem = (move: RankRequest) => request<RankResult>('POST', '/api/items/rank', move)
+export const unclaimItem = (unclaim: UnclaimRequest) => request<UnclaimResult>('POST', '/api/items/unclaim', unclaim)
 export const saveDashboard = (dashboard: Dashboard) => request<Dashboard>('PUT', '/api/dashboard', dashboard)
 export const fetchPeople = () => request<Directory[]>('GET', '/api/people')
 export const addPerson = (person: PersonChange) => request<Directory[]>('POST', '/api/people', person)

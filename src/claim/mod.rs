@@ -553,6 +553,111 @@ fn is_taken(root: &Path, raw: &str) -> Result<bool> {
         .is_some_and(|availability| availability.availability != State::Available))
 }
 
+/// The holder of a task is not the one the caller saw: the interface's
+/// *Unclaim* names the holder it showed, and refuses to release another's
+/// claim (ADR-0012, amended).
+#[derive(Debug)]
+pub struct HolderChanged {
+    /// The task's reference.
+    pub reference: String,
+    /// Its holder now; `None` when nobody holds it any more.
+    pub current: Option<String>,
+}
+
+impl fmt::Display for HolderChanged {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.current {
+            Some(holder) => write!(formatter, "{} is now held by {holder}", self.reference),
+            None => write!(formatter, "{} is no longer claimed", self.reference),
+        }
+    }
+}
+
+impl std::error::Error for HolderChanged {}
+
+/// Who may release a claim.
+#[derive(Debug, Clone, Copy)]
+pub enum Releaser<'a> {
+    /// Only the holder, `ariane unclaim` without `--force`.
+    Holder(&'a Claimant),
+    /// Anyone, `ariane unclaim --force`.
+    Anyone,
+    /// Anyone, if the holder is still the one named: the interface's
+    /// *Unclaim*, which is `--force` on what the owner saw.
+    Expecting(&'a str),
+}
+
+/// A claim released and pushed.
+#[derive(Debug)]
+pub struct Unclaimed {
+    /// The task's reference.
+    pub reference: String,
+    /// Who held it.
+    pub holder: String,
+}
+
+/// Releases the claim on the task `raw` names, in the clone at `root`, for
+/// `releaser`: removes `claimed_by` and, for a task in progress, writes the
+/// first status of the `todo` category, then commits that file alone and
+/// pushes it (ADR-0042 §5, §6). `ariane unclaim` and the interface's
+/// *Unclaim* both run it, each on a clone it opened.
+///
+/// # Errors
+///
+/// Fails with a [`Refusal`] when the task is not claimed, is held by another
+/// than [`Releaser::Holder`], or its file has uncommitted changes; with
+/// [`HolderChanged`] when the holder is not the one [`Releaser::Expecting`]
+/// names; or when git fails, the push included.
+pub fn unclaim(
+    root: &Path,
+    clone: &Clone<'_>,
+    raw: &str,
+    here: Option<&NodePath>,
+    releaser: Releaser<'_>,
+) -> Result<Unclaimed> {
+    for _ in 0..ATTEMPTS {
+        let first = Tree::load(root)?;
+        let relative = crate::show::find(&first, raw, here)?.relative.clone();
+        clone.refuse_dirty(&relative)?;
+        clone.sync()?;
+        let tree = Tree::load(root)?;
+        let item = crate::show::find(&tree, raw, here)?;
+        let reference = reference(item);
+        let current = item.document.text("claimed_by").map(str::to_owned);
+        if let Releaser::Expecting(expected) = releaser
+            && current.as_deref() != Some(expected)
+        {
+            bail!(HolderChanged { reference, current });
+        }
+        let Some(holder) = current else {
+            bail!(Refusal::new(format!("{reference} is not claimed")));
+        };
+        if let Releaser::Holder(claimant) = releaser
+            && claimant.to_string() != holder
+        {
+            bail!(Refusal::new(format!(
+                "{reference} is held by {holder}, not by {claimant}: `ariane unclaim {reference} --force` releases it"
+            )));
+        }
+        let status = if category(&tree, item) == Some(Category::InProgress) {
+            Some(first_status(&tree, &item.node, Category::Todo)?)
+        } else {
+            None
+        };
+        let text = rewrite(&tree, item, |header| {
+            if let Some(status) = status {
+                item::set_key(header, "status", Some(Value::String(status)));
+            }
+            item::set_key(header, "claimed_by", None);
+        })?;
+        let message = format!("Unclaim {reference} (held by {holder})");
+        if clone.publish(&item.relative, &text, &message)? == Pushed::Done {
+            return Ok(Unclaimed { reference, holder });
+        }
+    }
+    bail!("lost the race for `{raw}` {ATTEMPTS} times in a row: try again")
+}
+
 /// Runs `ariane unclaim`: releases the caller's claim, or with `--force`
 /// anyone's.
 ///
@@ -573,63 +678,26 @@ pub fn run_unclaim(
     };
     let outcome = (|| -> Result<ExitCode> {
         let clone = Clone::open(root)?;
-        for _ in 0..ATTEMPTS {
-            let first = Tree::load(root)?;
-            let relative = crate::show::find(&first, &args.reference, here)?
-                .relative
-                .clone();
-            clone.refuse_dirty(&relative)?;
-            clone.sync()?;
-            let tree = Tree::load(root)?;
-            let item = crate::show::find(&tree, &args.reference, here)?;
-            let reference = reference(item);
-            let Some(holder) = item.document.text("claimed_by").map(str::to_owned) else {
-                bail!(Refusal::new(format!("{reference} is not claimed")));
-            };
-            if let Some(claimant) = &claimant
-                && claimant.to_string() != holder
-            {
-                bail!(Refusal::new(format!(
-                    "{reference} is held by {holder}, not by {claimant}: `ariane unclaim {reference} --force` releases it"
-                )));
-            }
-            let status = if category(&tree, item) == Some(Category::InProgress) {
-                Some(first_status(&tree, &item.node, Category::Todo)?)
-            } else {
-                None
-            };
-            let text = rewrite(&tree, item, |header| {
-                if let Some(status) = status {
-                    item::set_key(header, "status", Some(Value::String(status)));
-                }
-                item::set_key(header, "claimed_by", None);
-            })?;
-            let message = format!("Unclaim {reference} (held by {holder})");
-            if clone.publish(&item.relative, &text, &message)? == Pushed::Done {
-                let tree = Tree::load(root)?;
-                let item = crate::show::find(&tree, &reference, None)?;
-                let row = tasks::with_readiness(&tree, item);
-                if args.json {
-                    println!(
-                        "{}",
-                        serde_json::to_string_pretty(
-                            &json!({ "unclaimed": row, "held_by": holder })
-                        )?
-                    );
-                } else {
-                    println!(
-                        "unclaimed {reference}  {}  (held by {holder}, now {})",
-                        row.title.unwrap_or_default(),
-                        row.status.unwrap_or_default()
-                    );
-                }
-                return Ok(ExitCode::SUCCESS);
-            }
+        let releaser = claimant.as_ref().map_or(Releaser::Anyone, Releaser::Holder);
+        let unclaimed = unclaim(root, &clone, &args.reference, here, releaser)?;
+        let tree = Tree::load(root)?;
+        let item = crate::show::find(&tree, &unclaimed.reference, None)?;
+        let row = tasks::with_readiness(&tree, item);
+        let holder = &unclaimed.holder;
+        if args.json {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&json!({ "unclaimed": row, "held_by": holder }))?
+            );
+        } else {
+            println!(
+                "unclaimed {}  {}  (held by {holder}, now {})",
+                unclaimed.reference,
+                row.title.unwrap_or_default(),
+                row.status.unwrap_or_default()
+            );
         }
-        bail!(
-            "lost the race for `{}` {ATTEMPTS} times in a row: try again",
-            args.reference
-        )
+        Ok(ExitCode::SUCCESS)
     })();
     refused(outcome, args.json, root, Some(&args.reference), here)
 }

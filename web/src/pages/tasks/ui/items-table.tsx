@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { EstimateChip, idColumn, statusColumn, titleColumn, useMoveItem } from '@/entities/item'
-import { statusLabel, useNodes } from '@/entities/node'
+import { EstimateChip, holderColumn, idColumn, statusColumn, titleColumn, useMoveItem } from '@/entities/item'
+import { peopleOf, statusLabel, useNodes } from '@/entities/node'
 import { enumValues, kindLabel, useSchema } from '@/entities/schema'
 import type { Item, NodeSummary, Schema } from '@/shared/api'
 import { displayNode } from '@/shared/lib'
@@ -53,6 +53,7 @@ function buildColumns(schema: Schema | undefined, nodes: NodeSummary[], order: M
     titleColumn(itself, { link: false }),
     { id: 'kind', header: 'Kind', sortValue: (item) => kindLabel(item.kind), cell: (item) => kindLabel(item.kind) },
     statusColumn(itself, (item) => statusLabel(nodes, item.node, item.status)),
+    holderColumn(itself, (item) => peopleOf(nodes, item.node)),
     ranked('priority', 'Priority'),
     {
       ...ranked('size', 'Size'),

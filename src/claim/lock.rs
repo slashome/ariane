@@ -10,6 +10,7 @@
 //! moment it opens until it is dropped: `ariane serve` and any other claim on
 //! the same clone wait until the claim's push is settled.
 
+use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -23,13 +24,16 @@ const REMOTE: &str = "origin";
 
 /// A content repository checked out on its default branch, tracking it.
 #[derive(Debug)]
-pub struct Clone {
+pub struct Clone<'h> {
     /// The repository's root.
     root: PathBuf,
     /// The default branch, checked out.
     branch: String,
-    /// The clone's lock, held as long as the clone is open.
-    _held: Held,
+    /// The clone's lock, held as long as the clone is open; `None` when the
+    /// caller already holds it ([`Clone::open_held`]).
+    _held: Option<Held>,
+    /// The lock the caller holds, borrowed for as long as the clone is open.
+    _borrowed: PhantomData<&'h Held>,
 }
 
 /// What a push came to.
@@ -41,7 +45,7 @@ pub enum Pushed {
     Rejected,
 }
 
-impl Clone {
+impl<'h> Clone<'h> {
     /// Checks that `root` stands on its default branch — the branch
     /// `origin/HEAD` names, else `origin/main`, else `origin/master` —,
     /// tracks it on `origin`, and holds no commit the remote lacks, after
@@ -52,17 +56,34 @@ impl Clone {
     ///
     /// Fails with a [`Refusal`] naming what is wrong — the lock held by
     /// another process past the wait included —, or when git cannot run.
-    pub fn open(root: &Path) -> Result<Clone> {
+    pub fn open(root: &Path) -> Result<Clone<'static>> {
         Clone::open_waiting(root, clone_lock::wait(clone_lock::CLI_WAIT))
     }
 
+    /// [`Clone::open`] for a caller that already holds the clone's lock, such
+    /// as a write of `ariane serve`: the lock is not taken a second time,
+    /// which would wait on itself. `_held` is the proof that it is held, and
+    /// the clone cannot outlive it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Clone::open`], the wait for the lock aside.
+    pub fn open_held(root: &Path, _held: &'h Held) -> Result<Clone<'h>> {
+        Clone::checked(root, None)
+    }
+
     /// [`Clone::open`], waiting at most `wait` for the clone's lock.
-    fn open_waiting(root: &Path, wait: std::time::Duration) -> Result<Clone> {
+    fn open_waiting(root: &Path, wait: std::time::Duration) -> Result<Clone<'static>> {
         let held =
             clone_lock::hold(root, wait).map_err(|error| match error.downcast::<Busy>() {
                 Ok(busy) => anyhow::Error::new(Refusal::new(busy.to_string())),
                 Err(error) => error,
             })?;
+        Clone::checked(root, Some(held))
+    }
+
+    /// The clone at `root`, once its branch is checked, keeping `held`.
+    fn checked(root: &Path, held: Option<Held>) -> Result<Clone<'h>> {
         let Some(branch) = optional(root, &["symbolic-ref", "--quiet", "--short", "HEAD"])? else {
             bail!(Refusal::new(
                 "the content repository is not on a branch: check out its default branch to claim"
@@ -92,6 +113,7 @@ impl Clone {
             root: root.to_path_buf(),
             branch,
             _held: held,
+            _borrowed: PhantomData,
         };
         clone.refuse_unpushed()?;
         Ok(clone)

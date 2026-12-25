@@ -1,10 +1,23 @@
 import { CircleAlert } from 'lucide-react'
 import { isClosed, ItemLink, StatusBadge } from '@/entities/item'
 import { statusLabel, useNodes } from '@/entities/node'
+import type { ReactNode } from 'react'
 import type { Item } from '@/shared/api'
 import { cn, displayNode } from '@/shared/lib'
 
-export function RelatedList({ title, items, scope, empty }: { title: string; items: Item[]; scope: string; empty?: string }) {
+export function RelatedList<Entry extends Item>({
+  title,
+  items,
+  scope,
+  empty,
+  note,
+}: {
+  title: string
+  items: Entry[]
+  scope: string
+  empty?: string
+  note?: (item: Entry) => ReactNode
+}) {
   const { data: nodes = [] } = useNodes()
   if (items.length === 0 && empty === undefined) {
     return null
@@ -26,6 +39,7 @@ export function RelatedList({ title, items, scope, empty }: { title: string; ite
                 {item.node !== scope && (
                   <span className="ml-1 font-mono text-[10px] text-muted-foreground">{displayNode(item.node)}</span>
                 )}
+                {note && <span className="mt-0.5 flex flex-wrap items-center gap-1">{note(item)}</span>}
               </span>
               <StatusBadge status={item.status} category={item.category} label={statusLabel(nodes, item.node, item.status)} />
             </li>

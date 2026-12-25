@@ -32,6 +32,8 @@ pub struct Entry {
     pub monday: Option<i64>,
     /// References of the items that wait for this person.
     pub awaited_by: Vec<String>,
+    /// References of the tasks this person holds (`claimed_by`).
+    pub holds: Vec<String>,
 }
 
 /// A node that declares a tracker, with the people it declares.
@@ -148,6 +150,10 @@ pub fn list(tree: &Tree, scope: Option<&NodePath>) -> Vec<Directory> {
                         name: person.name.clone(),
                         monday: person.ids.get("monday").and_then(toml::Value::as_integer),
                         awaited_by: waiting_for(tree, node, handle)
+                            .into_iter()
+                            .filter_map(Item::reference)
+                            .collect(),
+                        holds: holding(tree, node, handle)
                             .into_iter()
                             .filter_map(Item::reference)
                             .collect(),
