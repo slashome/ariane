@@ -70,6 +70,10 @@ pub struct State {
     /// Held for the whole of a write or a git action, so that two of them never
     /// interleave.
     pub busy: Mutex<()>,
+    /// How long a write or a git action waits for the clone's lock, held by
+    /// a claim of another process, before answering that the repository is
+    /// busy ([`crate::clone_lock`]).
+    pub lock_wait: std::time::Duration,
     /// Sends one message per reload; each `/api/events` stream subscribes to it.
     pub changes: broadcast::Sender<()>,
     /// Turns `true` when the server stops, which ends every `/api/events`
@@ -113,6 +117,7 @@ impl State {
             last_change,
             dates,
             busy: Mutex::new(()),
+            lock_wait: crate::clone_lock::wait(crate::clone_lock::SERVE_WAIT),
             changes,
             stopping,
             config,
@@ -351,15 +356,24 @@ async fn serve(
         .context("serving")
 }
 
-/// Pulls the content once, on the blocking pool and under the `busy` lock, so
-/// that no write of the interface interleaves with it.
+/// Pulls the content once, on the blocking pool, under the `busy` lock and
+/// the clone's lock, so that no write of the interface nor claim of another
+/// process interleaves with it.
 ///
 /// The outcome is printed and never stops the server: offline, without an
-/// upstream or on a diverged branch, the interface serves what is on disk.
+/// upstream, on a diverged branch or with the clone busy past the wait, the
+/// interface serves what is on disk.
 fn pull_at_start(state: Arc<State>) {
     tokio::task::spawn_blocking(move || {
         let Ok(_guard) = state.busy.lock() else {
             return;
+        };
+        let _held = match crate::clone_lock::hold(&state.root, state.lock_wait) {
+            Ok(held) => held,
+            Err(error) => {
+                eprintln!("ariane serve: no pull: {error:#}");
+                return;
+            }
         };
         match git::pull(&state.root) {
             Ok(git::Pulled::UpToDate) => eprintln!("ariane serve: the content is up to date"),
@@ -2358,6 +2372,67 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
         let (status, _) = send(&repo, "POST", "/api/discard", serde_json::json!({})).await;
         assert_eq!(status, StatusCode::CONFLICT);
+    }
+
+    #[tokio::test]
+    async fn every_write_waits_for_the_clone_lock_and_answers_locked_past_the_wait() {
+        let repo = sample();
+        reinit_git(&repo);
+        let path = repo.root().join("tree/p/tasks/T001-a.md");
+        let original = std::fs::read_to_string(&path).unwrap();
+        std::fs::write(&path, original.replace("title: A", "title: Changed")).unwrap();
+        let held = crate::clone_lock::hold(repo.root(), std::time::Duration::ZERO).unwrap();
+        let mut state = state(&repo);
+        Arc::get_mut(&mut state).unwrap().lock_wait = std::time::Duration::from_millis(200);
+        let call = |method: &str, uri: &str, body: serde_json::Value| {
+            Request::builder()
+                .method(method)
+                .uri(uri)
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap()
+        };
+        for (method, uri, body) in [
+            (
+                "POST",
+                "/api/commit",
+                serde_json::json!({ "message": "mine" }),
+            ),
+            ("POST", "/api/discard", serde_json::json!({})),
+            ("POST", "/api/pull", serde_json::json!({})),
+            ("POST", "/api/push", serde_json::json!({})),
+            (
+                "PATCH",
+                "/api/items",
+                serde_json::json!({ "path": "tree/p/tasks/T001-a.md", "changes": { "status": { "from": "a-faire", "to": "fait" } } }),
+            ),
+        ] {
+            let response = router(state.clone())
+                .oneshot(call(method, uri, body))
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::LOCKED, "{method} {uri}");
+            let bytes = response.into_body().collect().await.unwrap().to_bytes();
+            let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            assert!(
+                body["error"].as_str().unwrap().contains("busy"),
+                "{method} {uri}: {body}"
+            );
+        }
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            original.replace("title: A", "title: Changed")
+        );
+        drop(held);
+        let response = router(state)
+            .oneshot(call(
+                "POST",
+                "/api/commit",
+                serde_json::json!({ "message": "mine" }),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
     }
 
     #[tokio::test]
