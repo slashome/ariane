@@ -1,5 +1,17 @@
 import { useMemo, useState } from 'react'
-import { changesFor, dropBeside, ItemCard, today, useItems, useRankConfirmation, useRankItem, useUpdateItem, waitingSummary } from '@/entities/item'
+import {
+  changesFor,
+  dropBeside,
+  ItemCard,
+  statusOptimism,
+  today,
+  useDropQuestion,
+  useItems,
+  useRankConfirmation,
+  useRankItem,
+  useUpdateItem,
+  waitingSummary,
+} from '@/entities/item'
 import { peopleOf, useNodes } from '@/entities/node'
 import { useSchema } from '@/entities/schema'
 import { QueryField, useFilteredItems, useItemFilters } from '@/features/filter-items'
@@ -21,6 +33,7 @@ export function KanbanPage() {
   const update = useUpdateItem()
   const rank = useRankItem()
   const ranking = useRankConfirmation(items)
+  const dropping = useDropQuestion()
   const [toggled, toggle] = useStoredSet('ariane.kanban.toggled')
   const [opened, setOpened] = useSearchParam('item')
   const [moving, setMoving] = useState<{ item: Item; status: string } | null>(null)
@@ -49,27 +62,29 @@ export function KanbanPage() {
     const { place, other } = drop
     if (place !== null && other !== null) {
       ranking.confirm(item, place, other, () =>
-        rank.mutate({
-          item,
-          place,
-          other,
-          status: moves ? { to: target.status, category: target.category } : undefined,
-        }),
+        dropping.run((dependents) =>
+          rank.mutateAsync({
+            item,
+            place,
+            other,
+            status: moves ? { to: target.status, category: target.category } : undefined,
+            dependents,
+          }),
+        ),
       )
       return
     }
     if (!moves) {
       return
     }
-    update.mutate({
-      item,
-      changes: changesFor(item, { status: target.status }),
-      optimistic: {
-        status: target.status,
-        category: target.category,
-        ...(item.category === 'waiting' ? { waiting_for: [], waiting_on: null, waiting_since: null } : {}),
-      },
-    })
+    dropping.run((dependents) =>
+      update.mutateAsync({
+        item,
+        changes: changesFor(item, { status: target.status }),
+        optimistic: statusOptimism(item, target.status, target.category),
+        dependents,
+      }),
+    )
   }
 
   const wait = ({ waiting_for, waiting_on }: Waiting) => {
@@ -81,7 +96,7 @@ export function KanbanPage() {
     update.mutate({
       item,
       changes: changesFor(item, { status, waiting_for, waiting_on, waiting_since: since }),
-      optimistic: { status, category: 'waiting', waiting_for, waiting_on, waiting_since: since },
+      optimistic: { ...statusOptimism(item, status, 'waiting'), waiting_for, waiting_on, waiting_since: since },
     })
     setMoving(null)
   }
@@ -112,7 +127,9 @@ export function KanbanPage() {
         onDragEnd={onDragEnd}
         renderOverlay={(id) => {
           const item = scoped.find((entry) => entry.path === id)
-          return item ? <ItemCard item={item} showNode={item.node !== filters.node} className="shadow-lg" /> : null
+          return item ? (
+            <ItemCard item={item} showNode={item.node !== filters.node} people={peopleOf(nodes, item.node)} className="shadow-lg" />
+          ) : null
         }}
       >
         <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto pb-2">
@@ -126,6 +143,7 @@ export function KanbanPage() {
               onOpen={(item) => setOpened(item.path)}
               previewedPath={opened}
               waitingOf={waitingOf}
+              peopleOf={(item) => peopleOf(nodes, item.node)}
             />
           ))}
         </div>
@@ -152,6 +170,7 @@ export function KanbanPage() {
         onCancel={() => setMoving(null)}
       />
       {ranking.dialog}
+      {dropping.dialog}
     </div>
   )
 }

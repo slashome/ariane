@@ -9,9 +9,9 @@ The People page lists who items wait for, declared per node and inherited by eve
 
 ## What it shows
 
-- One section per node that declares its own `[people.<handle>]` entries or binds a tracker, each with its name, handle, monday id (when it has one) and the items currently waiting for it. A node bound to monday also shows its tracker and account.
+- One section per node that declares its own `[people.<handle>]` entries or binds a tracker, each with its name, handle, monday id (when it has one), the items currently waiting for it (**Awaited by**) and the tasks they hold (**Holds**). A node bound to monday also shows its tracker and account.
 
-In Delphi's `oracle-api`, for instance, Pythia, Apollo and Croesus are declared there directly; in Hermes's `express`, Hermes himself is declared with a monday id, next to the node's `[tracker]`. The node filter and search apply: searching narrows people to those awaited by a matching item.
+In Delphi's `oracle-api`, for instance, Pythia, Apollo and Croesus are declared there directly; in Hermes's `express`, Hermes himself is declared with a monday id, next to the node's `[tracker]`. The node filter and search apply: searching narrows people to those awaited by, or holding, a matching item.
 
 Who a story is written for — its roles and personas — is not here: see [Roles and personas](roles.md), under Stories; the former `/people?tab=personas` address leads there. Which people apply to one node, its own and inherited, with where each comes from, is also in the People tab of [Settings › Node](node-settings.md).
 

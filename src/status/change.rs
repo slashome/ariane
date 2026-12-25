@@ -14,11 +14,11 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use anyhow::{Context, Result};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use yaml_serde::{Mapping, Value};
 
 use crate::item::{self, Document, Header, Kind};
@@ -28,7 +28,7 @@ use crate::relations::Index;
 use crate::tree::{Item, NodePath, Tree};
 
 /// What becomes of a dependent of dropped work.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, clap::ValueEnum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, clap::ValueEnum)]
 #[serde(rename_all = "snake_case")]
 pub enum Answer {
     /// Take the dropped item out of the dependent's `depends_on`.
@@ -54,7 +54,8 @@ impl FromStr for Answer {
 
 /// The answers given to the question of a drop: one for every dependent,
 /// one per dependent by `<node>#<id>`, or both, the one per dependent winning.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
 pub struct Answers {
     /// The answer for every dependent not named in `each`.
     pub all: Option<Answer>,
@@ -201,6 +202,21 @@ impl Plan {
             std::fs::write(file, text).with_context(|| format!("writing {}", file.display()))?;
         }
         Ok(())
+    }
+
+    /// Writes every file of the plan but `kept`, which the caller writes
+    /// itself with more than a status, and returns the files written.
+    ///
+    /// # Errors
+    ///
+    /// Fails when a file cannot be written.
+    pub fn write_except(&self, kept: &Path) -> Result<Vec<PathBuf>> {
+        let mut written = Vec::new();
+        for (file, text) in self.files.iter().filter(|(file, _)| file.as_path() != kept) {
+            std::fs::write(file, text).with_context(|| format!("writing {}", file.display()))?;
+            written.push(file.clone());
+        }
+        Ok(written)
     }
 }
 
@@ -518,7 +534,7 @@ impl<'a> Planner<'a> {
 
 /// Tells whether `item` is work whose drop asks about its dependents: a task,
 /// a story or an epic.
-fn is_work(item: &Item) -> bool {
+pub fn is_work(item: &Item) -> bool {
     matches!(item.kind, Kind::Task | Kind::Story | Kind::Epic)
 }
 

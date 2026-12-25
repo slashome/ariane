@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight, ExternalLink, Maximize2 } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { ItemLink, waitingSummary } from '@/entities/item'
+import { availabilityLabel, HolderChip, ItemLink, waitingSummary } from '@/entities/item'
+import { UnclaimButton } from '@/features/claim-item'
 import { ItemEditors } from '@/features/edit-item'
 import { SyncItemButton } from '@/features/sync-item'
 import { externalUrl, peopleOf, trackerOf, useNodes } from '@/entities/node'
@@ -71,6 +72,27 @@ export function ItemDetails({ item, onClose, stepper }: { item: Item | null; onC
       {item && (
         <dl className="space-y-2 border-t border-border pt-3">
           <Field label="Kind" value={kindLabel(item.kind)} />
+          {item.claimed_by !== null && (
+            <Field
+              label="Held by"
+              value={
+                <span className="flex flex-wrap items-center gap-2">
+                  <HolderChip holder={item.claimed_by} people={peopleOf(nodes, item.node)} />
+                  <UnclaimButton item={item} people={peopleOf(nodes, item.node)} />
+                </span>
+              }
+            />
+          )}
+          {item.availability && item.availability !== 'closed' && (
+            <Field
+              label="Availability"
+              value={
+                item.availability === 'concurrent'
+                  ? `${availabilityLabel(item.availability)}: ${(item.concurrent_with ?? []).map((entry) => entry.reference).join(', ')}`
+                  : availabilityLabel(item.availability)
+              }
+            />
+          )}
           <Field label="Archived" value={item.archived ? 'yes' : 'no'} />
           {item.waiting_for.length > 0 && (
             <Field

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { changesFor, formatHours, ItemCard, matrixColumn, useItems, useUpdateItem } from '@/entities/item'
-import { useNodes } from '@/entities/node'
+import { peopleOf, useNodes } from '@/entities/node'
 import { useSchema } from '@/entities/schema'
 import { QueryField, useFilteredItems } from '@/features/filter-items'
 import { DragArea, Draggable, Switch, toast, type DragEndEvent } from '@/shared/ui'
@@ -56,7 +56,7 @@ export function MatrixPage() {
         onDragEnd={onDragEnd}
         renderOverlay={(id) => {
           const item = scoped.find((entry) => entry.path === id)
-          return item ? <ItemCard item={item} showNode className="shadow-lg" /> : null
+          return item ? <ItemCard item={item} showNode people={peopleOf(nodes, item.node)} className="shadow-lg" /> : null
         }}
       >
         <div
@@ -81,7 +81,7 @@ export function MatrixPage() {
           <div className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-2">
             {matrix.unestimated.map((item) => (
               <Draggable key={item.path} id={item.path}>
-                <ItemCard item={item} showNode />
+                <ItemCard item={item} showNode people={peopleOf(nodes, item.node)} />
               </Draggable>
             ))}
           </div>

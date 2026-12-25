@@ -1,16 +1,17 @@
 import { ChevronRight, ExternalLink, FileQuestion, GitBranch, GitPullRequest, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
-import { StatusBadge, useItem, useItems, waitingSummary } from '@/entities/item'
+import { availabilityLabel, HolderChip, StatusBadge, useItem, useItems, waitingSummary } from '@/entities/item'
 import { externalUrl, peopleOf, statusLabel, trackerOf, useNodes } from '@/entities/node'
 import { kindLabel } from '@/entities/schema'
-import type { ItemDetail, NodeSummary } from '@/shared/api'
+import type { ConcurrentItem, ItemDetail, NodeSummary, Person } from '@/shared/api'
 import { scopeSearch, sectionOf } from '@/shared/config'
 import { displayNode } from '@/shared/lib'
 import { Badge, EmptyState, ErrorState, LoadingState } from '@/shared/ui'
 import { branchLink, pullRequestLink, type CodeLink } from '../model/code-links'
 import { customEntries, refsOf } from '../model/header-keys'
 import { BodyEditor } from './body-editor'
+import { UnclaimButton } from '@/features/claim-item'
 import { ItemEditors } from '@/features/edit-item'
 import { RelatedList, Unresolved } from './related-list'
 
@@ -46,6 +47,32 @@ function Externals({ detail, nodes }: { detail: ItemDetail; nodes: NodeSummary[]
         )
       })}
     </ul>
+  )
+}
+
+function Zones({ zones }: { zones: string[] }) {
+  return (
+    <ul className="space-y-0.5">
+      {zones.map((zone) => (
+        <li key={zone} className="font-mono text-xs break-all">
+          {zone}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+const overlapLabels = { zone: 'same zone', pair: 'excluded pair' } as const
+
+function concurrenceNote(people: (item: ConcurrentItem) => Record<string, Person>) {
+  return (item: ConcurrentItem) => (
+    <>
+      <span className="rounded bg-orange-500/15 px-1.5 py-0.5 text-[11px] text-orange-700 dark:text-orange-300">{overlapLabels[item.reason]}</span>
+      {item.claimed_by !== null && <HolderChip holder={item.claimed_by} people={people(item)} />}
+      {item.reason === 'zone' && item.touches.length > 0 && (
+        <span className="font-mono text-[10px] break-all text-muted-foreground">{item.touches.join(', ')}</span>
+      )}
+    </>
   )
 }
 
@@ -130,6 +157,23 @@ export function ItemView({
         <aside className="space-y-5 xl:border-l xl:border-border xl:pl-6">
           <ItemEditors item={detail} />
           <dl className="space-y-1.5 border-t border-border pt-3">
+            {detail.claimed_by !== null && (
+              <Field label="Held by">
+                <span className="flex flex-wrap items-center gap-2">
+                  <HolderChip holder={detail.claimed_by} people={peopleOf(nodes, detail.node)} />
+                  <UnclaimButton item={detail} people={peopleOf(nodes, detail.node)} />
+                </span>
+              </Field>
+            )}
+            {detail.availability && detail.availability !== 'closed' && (
+              <Field label="Availability">{availabilityLabel(detail.availability)}</Field>
+            )}
+            {detail.touches.length > 0 && (
+              <Field label="Touches">
+                <Zones zones={detail.touches} />
+              </Field>
+            )}
+            {detail.excludes.length > 0 && <Field label="Excludes">{detail.excludes.join(', ')}</Field>}
             {detail.waiting_for.length > 0 && (
               <Field label="Waiting for">
                 <span className="text-violet-700 dark:text-violet-300">{waitingSummary(detail, peopleOf(nodes, detail.node))}</span>
@@ -167,6 +211,12 @@ export function ItemView({
           <RelatedList title="Children" items={relations.children} scope={detail.node} />
           <RelatedList title="Depends on" items={relations.depends_on} scope={detail.node} />
           <RelatedList title="Needed by" items={relations.dependents} scope={detail.node} />
+          <RelatedList
+            title="Concurrent with"
+            items={relations.concurrent}
+            scope={detail.node}
+            note={concurrenceNote((item) => peopleOf(nodes, item.node))}
+          />
           <Unresolved references={relations.unresolved} />
         </aside>
       </div>

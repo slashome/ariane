@@ -4,7 +4,7 @@ export type FilterKey = (typeof filterKeys)[number]
 export const rankedKeys = ['size', 'impact', 'priority'] as const
 export type RankedKey = (typeof rankedKeys)[number]
 
-export const isValues = ['open', 'closed'] as const
+export const isValues = ['open', 'closed', 'available', 'claimed'] as const
 
 export type Comparator = '=' | '<' | '<=' | '>' | '>='
 

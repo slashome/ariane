@@ -36,8 +36,12 @@ export function PeoplePage() {
         ...directory,
         people: searching
           ? directory.people
-              .map((person) => ({ ...person, awaited_by: person.awaited_by.filter((reference) => found.has(reference)) }))
-              .filter((person) => person.awaited_by.length > 0)
+              .map((person) => ({
+                ...person,
+                awaited_by: person.awaited_by.filter((reference) => found.has(reference)),
+                holds: person.holds.filter((reference) => found.has(reference)),
+              }))
+              .filter((person) => person.awaited_by.length > 0 || person.holds.length > 0)
           : directory.people,
       }))
   }, [directories, matching, scope, searching])
@@ -88,6 +92,12 @@ export function PeoplePage() {
       header: 'Awaited by',
       sortValue: (person) => person.awaited_by.length || null,
       cell: (person) => <ItemReferences references={person.awaited_by} relativeTo={scope} />,
+    },
+    {
+      id: 'holds',
+      header: 'Holds',
+      sortValue: (person) => person.holds.length || null,
+      cell: (person) => <ItemReferences references={person.holds} relativeTo={scope} />,
     },
     {
       id: 'actions',

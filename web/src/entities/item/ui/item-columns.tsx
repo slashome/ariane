@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react'
-import type { Category, Item } from '@/shared/api'
+import type { Category, Item, Person } from '@/shared/api'
 import { cn } from '@/shared/lib'
 import { Highlight, type Column } from '@/shared/ui'
 import { categoryOrder, isClosed } from '../model/categories'
+import { availabilityLabel } from '../model/holder'
 import type { Progress } from '../model/progress'
+import { HolderChip } from './holder-chip'
 import { ItemLink } from './item-link'
 import { ProgressMeter } from './progress-meter'
 import { StatusBadge } from './status-badge'
@@ -57,6 +59,32 @@ export function statusColumn<Row>(itemOf: (row: Row) => Item, labelOf: (item: It
     cell: (row) => {
       const item = itemOf(row)
       return <StatusBadge status={item.status} category={item.category} label={labelOf(item)} />
+    },
+  }
+}
+
+export function holderColumn<Row>(itemOf: (row: Row) => Item, peopleOf: (item: Item) => Record<string, Person>): Column<Row> {
+  return {
+    id: 'holder',
+    header: 'Held by',
+    sortValue: (row) => itemOf(row).claimed_by ?? (itemOf(row).availability === 'available' ? '' : null),
+    className: 'whitespace-nowrap',
+    cell: (row) => {
+      const item = itemOf(row)
+      if (item.claimed_by !== null) {
+        return <HolderChip holder={item.claimed_by} people={peopleOf(item)} />
+      }
+      if (item.availability === 'available' || item.availability === 'concurrent') {
+        return (
+          <span
+            className={cn('text-xs', item.availability === 'available' ? 'text-green-700 dark:text-green-300' : 'text-orange-700 dark:text-orange-300')}
+            title={item.concurrent_with?.map((entry) => `${entry.reference} (${entry.reason})`).join(', ')}
+          >
+            {item.availability === 'available' ? 'available' : 'concurrent'}
+          </span>
+        )
+      }
+      return <span className="text-muted-foreground" title={item.availability ? availabilityLabel(item.availability) : undefined}>—</span>
     },
   }
 }

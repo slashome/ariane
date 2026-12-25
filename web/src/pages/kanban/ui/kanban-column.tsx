@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { categoryTone, ItemCard } from '@/entities/item'
-import type { Item } from '@/shared/api'
+import type { Item, Person } from '@/shared/api'
 import { cn } from '@/shared/lib'
 import { DropZone, Sortable, SortableList } from '@/shared/ui'
 import type { KanbanColumn as Column } from '../model/columns'
@@ -13,6 +13,7 @@ export function KanbanColumn({
   onOpen,
   previewedPath,
   waitingOf,
+  peopleOf,
 }: {
   column: Column
   collapsed: boolean
@@ -21,6 +22,7 @@ export function KanbanColumn({
   onOpen: (item: Item) => void
   previewedPath: string | null
   waitingOf: (item: Item) => string | undefined
+  peopleOf: (item: Item) => Record<string, Person>
 }) {
   return (
     <DropZone
@@ -61,6 +63,7 @@ export function KanbanColumn({
                   showNode={item.node !== scope}
                   selected={item.path === previewedPath}
                   waiting={waitingOf(item)}
+                  people={peopleOf(item)}
                 />
               </Sortable>
             ))}

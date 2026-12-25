@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ApiError, patchItem, queryKeys, type Item, type ItemChanges, type ItemDetail } from '@/shared/api'
+import { ApiError, patchItem, queryKeys, type DropAnswers, type Item, type ItemChanges, type ItemDetail } from '@/shared/api'
 import { toast } from '@/shared/ui'
+import { dependentsOf } from '../model/dependents'
 import { followMonday } from './follow-monday'
 
 const fieldsMondayFollows = ['status', 'waiting_for', 'waiting_on']
@@ -9,12 +10,14 @@ export interface ItemUpdate {
   item: Item
   changes: ItemChanges
   optimistic: Partial<Item>
+  dependents?: DropAnswers
 }
 
 export function useUpdateItem() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ item, changes }: ItemUpdate) => patchItem({ path: item.path, changes }),
+    mutationFn: ({ item, changes, dependents }: ItemUpdate) =>
+      patchItem(dependents === undefined ? { path: item.path, changes } : { path: item.path, changes, dependents }),
     onMutate: async ({ item, optimistic }) => {
       await queryClient.cancelQueries({ queryKey: queryKeys.items })
       await queryClient.cancelQueries({ queryKey: queryKeys.itemDetails })
@@ -35,6 +38,9 @@ export function useUpdateItem() {
       for (const [key, detail] of context?.previousDetails ?? []) {
         queryClient.setQueryData(key, detail)
       }
+      if (dependentsOf(error) !== null) {
+        return
+      }
       if (error instanceof ApiError && error.status === 409) {
         toast.warning('Changed on disk, reloaded')
         void queryClient.invalidateQueries({ queryKey: queryKeys.items })
@@ -49,6 +55,7 @@ export function useUpdateItem() {
       queryClient.setQueriesData<ItemDetail>({ queryKey: queryKeys.itemDetails }, (detail) =>
         detail?.path === updated.path ? { ...detail, ...updated } : detail,
       )
+      void queryClient.invalidateQueries({ queryKey: queryKeys.items })
       void queryClient.invalidateQueries({ queryKey: queryKeys.repo })
       void queryClient.invalidateQueries({ queryKey: queryKeys.itemDetails })
       if (!Object.keys(changes).some((key) => fieldsMondayFollows.includes(key))) {

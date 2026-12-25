@@ -10,8 +10,10 @@
 //! date in `closed`, leaving that category removes it ([`closed::settle`],
 //! ADR-0027). A task's status entering the `backlog`, `todo`, `done` or
 //! `dropped` category removes its `claimed_by` ([`crate::claim::settle`],
-//! ADR-0042 §4), the kanban's drop included. These rules are those of
-//! `ariane status`, in [`crate::status`]. Every change carries the value the browser
+//! ADR-0042 §4), the kanban's drop included. A status that drops a task, a
+//! story or an epic others depend on is refused until the request answers,
+//! for each dependent, `remove`, `drop` or `keep` (SPEC.md §1.3 *Dropping*).
+//! These rules are those of `ariane status`, in [`crate::status`]. Every change carries the value the browser
 //! last saw (`from`) next to the value it wants (`to`): when the file on disk no
 //! longer holds `from`, the whole edit is refused with the current values, and
 //! nothing is merged. Values are checked against the schema vocabularies and,
@@ -26,7 +28,7 @@
 //! browser saw are compared with the files, as `from` is for an edit.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 use serde_json::Value as Json;
@@ -35,9 +37,11 @@ use yaml_serde::{Mapping, Value};
 use crate::closed;
 use crate::estimate::sizes_list;
 use crate::item::{self, Document, Header};
+use crate::node::Category;
 use crate::rank;
 use crate::schema::{self, LEVELS, SIZES, WAITING_REASONS};
 use crate::status;
+use crate::status::change::{Answers, Dependent, Plan};
 use crate::tree::{Item, Tree};
 
 /// The keys the interface is allowed to change.
@@ -70,6 +74,10 @@ pub struct Patch {
     pub path: String,
     /// The changes, keyed by header key.
     pub changes: BTreeMap<String, Change>,
+    /// The answers to the question a drop asks of its dependents
+    /// (SPEC.md §1.3 *Dropping*), `{"all": …, "each": {"<ref>": …}}`.
+    #[serde(default)]
+    pub dependents: Answers,
 }
 
 /// Why an edit was refused, each variant mapping to one HTTP status.
@@ -82,22 +90,29 @@ pub enum Refusal {
     Conflict(BTreeMap<String, Json>),
     /// The requested value is not allowed: `422`.
     Invalid(String),
+    /// The status drops work whose dependents have no answer yet: `422`,
+    /// with the dependents to ask about.
+    Unanswered(Vec<Dependent>),
     /// The file could not be read or written: `500`.
     Failed(String),
 }
 
-/// Applies `patch` to the item file it names and returns that file's path.
+/// Applies `patch` to the item file it names and returns the paths of the
+/// files written, that item's first.
 ///
 /// The file is read again from disk rather than trusted from `tree`, so the
 /// concurrency check compares against what is really there. `tree` only says
-/// which files are items, their kind and their node's workflow.
+/// which files are items, their kind and their node's workflow. A status that
+/// drops a task, a story or an epic asks what becomes of its dependents, as
+/// `ariane status` does ([`status::change::plan`]): without an answer for
+/// each, nothing is written; with them, the dependents are written too.
 ///
 /// # Errors
 ///
 /// Returns a [`Refusal`] and writes nothing when the item is unknown, a key is
-/// not editable, a `from` is stale, a `to` is invalid, or the file cannot be
-/// read or rewritten.
-pub fn apply(tree: &Tree, patch: &Patch) -> Result<std::path::PathBuf, Refusal> {
+/// not editable, a `from` is stale, a `to` is invalid, a dependent of dropped
+/// work has no answer, or the file cannot be read or rewritten.
+pub fn apply(tree: &Tree, patch: &Patch) -> Result<Vec<PathBuf>, Refusal> {
     let item = find(tree, &patch.path)?;
     if patch.changes.is_empty() {
         return Err(Refusal::BadRequest("no change requested".to_owned()));
@@ -139,11 +154,56 @@ pub fn apply(tree: &Tree, patch: &Patch) -> Result<std::path::PathBuf, Refusal> 
     if patch.changes.contains_key("status") {
         status::settle(tree, item, &mut header, before, &closed::today());
     }
+    let dependents = plan_dependents(tree, item, before, &header, &patch.dependents)?;
     let rewritten = item::render(&header, &body)
         .map_err(|error| Refusal::Failed(format!("rendering {}: {error}", patch.path)))?;
+    let mut written = match &dependents {
+        Some(plan) => plan
+            .write_except(&item.file)
+            .map_err(|error| Refusal::Failed(format!("{error:#}")))?,
+        None => Vec::new(),
+    };
     std::fs::write(&item.file, rewritten)
         .map_err(|error| Refusal::Failed(format!("writing {}: {error}", patch.path)))?;
-    Ok(item.file.clone())
+    written.insert(0, item.file.clone());
+    Ok(written)
+}
+
+/// When `header` drops `item`, a task, a story or an epic, that was not
+/// dropped in the category `before`: the plan of `ariane status` for that
+/// drop, which settles its dependents by `answers`; `None` for any other
+/// change.
+fn plan_dependents(
+    tree: &Tree,
+    item: &Item,
+    before: Option<Category>,
+    header: &Mapping,
+    answers: &Answers,
+) -> Result<Option<Plan>, Refusal> {
+    let after = status::category(tree, item, header);
+    let drops = after == Some(Category::Dropped)
+        && before != Some(Category::Dropped)
+        && status::change::is_work(item);
+    let Some(wanted) = header
+        .get("status")
+        .and_then(Value::as_str)
+        .filter(|_| drops)
+    else {
+        return Ok(None);
+    };
+    let moves = vec![status::change::Move {
+        item,
+        status: wanted.to_owned(),
+        wait: None,
+    }];
+    match status::change::plan(tree, moves, answers, &closed::today()) {
+        Ok(Ok(plan)) => Ok(Some(plan)),
+        Ok(Err(status::change::Refusal::Unanswered(dependents))) => {
+            Err(Refusal::Unanswered(dependents))
+        }
+        Ok(Err(status::change::Refusal::Invalid(message))) => Err(Refusal::Invalid(message)),
+        Err(error) => Err(Refusal::Failed(format!("{error:#}"))),
+    }
 }
 
 /// Where `POST /api/items/rank` places an item.
@@ -180,6 +240,10 @@ pub struct Move {
     /// kanban column.
     #[serde(default)]
     pub status: Option<Change>,
+    /// The answers to the question a drop asks of its dependents, as for
+    /// [`Patch`].
+    #[serde(default)]
+    pub dependents: Answers,
 }
 
 /// Places the item `request` names in the manual order of its node and kind,
@@ -196,7 +260,7 @@ pub struct Move {
 /// stale `seen` or `status.from` (`409`), a move across nodes or kinds, onto
 /// an archive or a ressource, or a status outside the workflow (`422`), a file
 /// that cannot be read or written (`500`).
-pub fn rank(tree: &Tree, request: &Move) -> Result<Vec<std::path::PathBuf>, Refusal> {
+pub fn rank(tree: &Tree, request: &Move) -> Result<Vec<PathBuf>, Refusal> {
     let moved = find(tree, &request.path)?;
     let other = match (request.place, &request.other) {
         (Place::Before | Place::After, Some(path)) => Some(find(tree, path)?),
@@ -228,8 +292,9 @@ pub fn rank(tree: &Tree, request: &Move) -> Result<Vec<std::path::PathBuf>, Refu
                     to: status.to.clone(),
                 },
             )]),
+            dependents: request.dependents.clone(),
         };
-        written.push(apply(tree, &patch)?);
+        written.extend(apply(tree, &patch)?);
     }
     rank::write(&changes).map_err(|error| Refusal::Failed(format!("{error:#}")))?;
     written.extend(changes.iter().map(|change| change.item.file.clone()));
@@ -592,6 +657,7 @@ mod tests {
                     )
                 })
                 .collect(),
+            dependents: Answers::default(),
         }
     }
 
@@ -817,6 +883,7 @@ mod tests {
                 .map(|(path, rank)| ((*path).to_owned(), *rank))
                 .collect(),
             status: None,
+            dependents: Answers::default(),
         }
     }
 

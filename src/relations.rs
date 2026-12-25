@@ -1,6 +1,7 @@
 //! The links between items: `parent` and `depends_on` as their headers write
 //! them (SPEC.md §1.3, §1.4), and their inverses, the children of an item and
-//! the items that depend on it.
+//! the items that depend on it, and for a task the open tasks concurrent with
+//! it ([`crate::availability`]).
 //!
 //! A reference is written `T022` inside its node and `<node>#T022` across
 //! nodes. Here every reference is resolved against the whole tree and given
@@ -11,7 +12,9 @@ use std::collections::HashMap;
 
 use serde::Serialize;
 
+use crate::availability::{Claims, Overlap};
 use crate::item::Kind;
+use crate::ready::Resolver;
 use crate::tasks::{self, Row};
 use crate::tree::{Item, NodePath, Tree, full_reference, parse_reference};
 
@@ -107,8 +110,21 @@ pub struct Relations<'a> {
     pub depends_on: Vec<Row<'a>>,
     /// The items whose `depends_on` names this one.
     pub dependents: Vec<Row<'a>>,
+    /// For a task, the open tasks concurrent with it, held or not, each with
+    /// why (SPEC.md §1.3 *Claims and concurrency*).
+    pub concurrent: Vec<Concurrent<'a>>,
     /// The references of its `parent` and `depends_on` that point to no item.
     pub unresolved: Vec<String>,
+}
+
+/// A task concurrent with another, as its row and the reason.
+#[derive(Debug, Serialize)]
+pub struct Concurrent<'a> {
+    /// The task's `ariane tasks` row, its holder in `claimed_by`.
+    #[serde(flatten)]
+    pub row: Row<'a>,
+    /// Why they are concurrent: overlapping zones, else an `excludes` pair.
+    pub reason: Overlap,
 }
 
 /// Resolves the relations of `item` against the whole tree, archived items
@@ -163,11 +179,21 @@ pub fn of<'a>(tree: &'a Tree, item: &'a Item) -> Relations<'a> {
         })
         .map(|dependent| tasks::row(tree, dependent))
         .collect();
+    let ready = Resolver::new(tree);
+    let concurrent = Claims::new(tree, &ready)
+        .concurrences(item)
+        .into_iter()
+        .map(|(other, reason)| Concurrent {
+            row: tasks::row(tree, other),
+            reason,
+        })
+        .collect();
     Relations {
         parent,
         children,
         depends_on,
         dependents,
+        concurrent,
         unresolved,
     }
 }

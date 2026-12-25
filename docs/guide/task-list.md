@@ -11,12 +11,12 @@ Every task of a node, in one sortable, searchable table — the flat view behind
 
 - The node picker and the "Sub-nodes" toggle at the top: scoped to one node by default, its descendants included only when the toggle is on.
 - A count ("16 of 72 tasks"), a **Status** filter and the search field, which also counts what it matches.
-- One row per task: a manual **Order** within its node, the **Node**, **Id**, **Title**, **Kind**, **Status** (colored by category), **Priority**, **Size** (with its hours when the node prices sizes), **Impact** and **Created** date.
+- One row per task: a manual **Order** within its node, the **Node**, **Id**, **Title**, **Kind**, **Status** (colored by category), **Held by** (who holds it, else `available` when anyone may take it, or `concurrent` when a held task stops it), **Priority**, **Size** (with its hours when the node prices sizes), **Impact** and **Created** date.
 
 ## What you can do
 
 - Filter by **Status**: pick one or several categories (backlog, to do, in progress, waiting, blocked, done, dropped).
-- Search, or type a filter: `status:`, `size:`, `impact:`, `priority:`, `epic:`, `is:open`/`is:closed`, `@handle` for who an item waits for, `"quoted text"`, a leading `-` to negate, and comparators on size, impact and priority (`size:<=3`, sizes compared as numbers). Suggestions and a vocabulary list open as you type.
+- Search, or type a filter: `status:`, `size:`, `impact:`, `priority:`, `epic:`, `is:open`/`is:closed`, `is:available` (anyone may take it) and `is:claimed`, `@handle` for who an item waits for or who holds it, `"quoted text"`, a leading `-` to negate, and comparators on size, impact and priority (`size:<=3`, sizes compared as numbers). Suggestions and a vocabulary list open as you type.
 - Click a column header to sort by it, ascending then descending then back to unsorted.
 - Drag a row by its handle to reorder it manually — only while the table is sorted by **Order**, ascending or unsorted.
 - Click a row to open its details: edit its status, priority, size and impact, open its full page, or sync it to its tracker.

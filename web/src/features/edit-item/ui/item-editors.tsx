@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { changesFor, EstimateDetail, resizedEstimate, today, useUpdateItem } from '@/entities/item'
+import { changesFor, EstimateDetail, resizedEstimate, statusOptimism, today, useDropQuestion, useUpdateItem } from '@/entities/item'
 import { findNode, peopleOf, useNodes, workflowOf } from '@/entities/node'
 import { enumValues, sizeValues, useSchema } from '@/entities/schema'
 import type { Item } from '@/shared/api'
@@ -19,6 +19,7 @@ export function ItemEditors({ item }: { item: Item }) {
   const { data: nodes = [] } = useNodes()
   const { data: schema } = useSchema()
   const update = useUpdateItem()
+  const dropping = useDropQuestion()
   const [waitingFor, setWaitingFor] = useState<string | null>(null)
 
   const statuses =
@@ -34,15 +35,14 @@ export function ItemEditors({ item }: { item: Item }) {
       setWaitingFor(status)
       return
     }
-    update.mutate({
-      item,
-      changes: changesFor(item, { status }),
-      optimistic: {
-        status,
-        category: chosen?.category ?? item.category,
-        ...(item.category === 'waiting' ? { waiting_for: [], waiting_on: null, waiting_since: null } : {}),
-      },
-    })
+    dropping.run((dependents) =>
+      update.mutateAsync({
+        item,
+        changes: changesFor(item, { status }),
+        optimistic: statusOptimism(item, status, chosen?.category ?? item.category),
+        dependents,
+      }),
+    )
   }
 
   const wait = ({ waiting_for, waiting_on }: Waiting) => {
@@ -53,7 +53,7 @@ export function ItemEditors({ item }: { item: Item }) {
     update.mutate({
       item,
       changes: changesFor(item, { status: waitingFor, waiting_for, waiting_on, waiting_since: since }),
-      optimistic: { status: waitingFor, category: 'waiting', waiting_for, waiting_on, waiting_since: since },
+      optimistic: { ...statusOptimism(item, waitingFor, 'waiting'), waiting_for, waiting_on, waiting_since: since },
     })
     setWaitingFor(null)
   }
@@ -103,6 +103,7 @@ export function ItemEditors({ item }: { item: Item }) {
         onConfirm={wait}
         onCancel={() => setWaitingFor(null)}
       />
+      {dropping.dialog}
     </div>
   )
 }

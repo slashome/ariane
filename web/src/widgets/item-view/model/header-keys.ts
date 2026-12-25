@@ -21,6 +21,9 @@ const keysShownByItemView = new Set([
   'waiting_for',
   'waiting_on',
   'waiting_since',
+  'claimed_by',
+  'touches',
+  'excludes',
 ])
 
 export function customEntries(header: Record<string, unknown> | null): [string, string][] {

@@ -8,6 +8,7 @@ import {
   fetchRoadmap,
   removeCalendarNode,
   removeRelease,
+  unclaimItem,
 } from './client'
 import type { CalendarOverview, CalendarRefusal, EstimatesReport, ReleaseList, Roadmap } from './types'
 
@@ -171,5 +172,27 @@ describe('estimates writes', () => {
     expect(await changeEstimates(change)).toEqual(report)
     const [url, init] = fetch.mock.calls[0] ?? []
     expect([url, init?.method, JSON.parse(String(init?.body))]).toEqual(['/api/estimates', 'PATCH', change])
+  })
+})
+
+describe('unclaimItem', () => {
+  it('posts the task and the holder it showed, and returns the row and the former holder', async () => {
+    const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(
+      async () => new Response(JSON.stringify({ unclaimed: null, held_by: 'apollo', items: [] }), { status: 200 }),
+    )
+    vi.stubGlobal('fetch', fetch)
+    const answer = await unclaimItem({ path: 'tree/p/tasks/T1.md', from: 'apollo' })
+    expect(fetch.mock.calls[0]?.[0]).toBe('/api/items/unclaim')
+    expect(fetch.mock.calls[0]?.[1]?.method).toBe('POST')
+    expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toEqual({ path: 'tree/p/tasks/T1.md', from: 'apollo' })
+    expect(answer.held_by).toBe('apollo')
+  })
+
+  it('fails with the current holder when it changed', async () => {
+    answering(409, { error: 'p#T1 is now held by agent:s2', current: 'agent:s2' })
+    const failure = await unclaimItem({ path: 'tree/p/tasks/T1.md', from: 'apollo' }).catch((error: unknown) => error)
+    expect(failure).toBeInstanceOf(ApiError)
+    expect((failure as ApiError).status).toBe(409)
+    expect((failure as ApiError).body).toEqual({ error: 'p#T1 is now held by agent:s2', current: 'agent:s2' })
   })
 })

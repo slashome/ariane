@@ -14,7 +14,8 @@
 //! are built under a short read lock on the tree, released before anything
 //! is sent.
 //!
-//! The writing endpoints — `PATCH /api/items`, `PUT /api/dashboard`,
+//! The writing endpoints — `PATCH /api/items`, `POST /api/items/rank`,
+//! `POST /api/items/unclaim` (`ariane unclaim --force`), `PUT /api/dashboard`,
 //! `PUT /api/settings/theme`, `PUT` and `DELETE /api/proxy/routes`,
 //! `POST`, `PATCH` and `DELETE /api/releases` (`ariane release`),
 //! `PATCH` and `DELETE /api/calendar` (`ariane calendar set|unset`),
@@ -23,7 +24,8 @@
 //! `POST /api/commit`, `POST /api/push`, `POST /api/pull`, `POST /api/discard` — run on the
 //! blocking pool under the state's `busy` lock and the clone's lock, one at a
 //! time and never during a claim of another process, answer `423` when the
-//! clone stays busy, and never commit unless asked.
+//! clone stays busy, and never commit unless asked — save the *Unclaim*,
+//! which commits and pushes the one file it changes, as the command does.
 
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -340,6 +342,16 @@ async fn exclusive(
     state: Arc<State>,
     work: impl FnOnce(&State) -> Response + Send + 'static,
 ) -> Response {
+    exclusive_held(state, |state, _held| work(state)).await
+}
+
+/// [`exclusive`] for a write that runs a command needing the proof that the
+/// clone's lock is held, such as `ariane unclaim` ([`crate::claim::lock::Clone::open_held`]):
+/// the lock is taken once, here, and lent to `work`.
+async fn exclusive_held(
+    state: Arc<State>,
+    work: impl FnOnce(&State, &crate::clone_lock::Held) -> Response + Send + 'static,
+) -> Response {
     let done = tokio::task::spawn_blocking(move || {
         let Ok(_guard) = state.busy.lock() else {
             return error(
@@ -348,7 +360,7 @@ async fn exclusive(
             );
         };
         match crate::clone_lock::hold(&state.root, state.lock_wait) {
-            Ok(_held) => work(&state),
+            Ok(held) => work(&state, &held),
             Err(failure) if failure.downcast_ref::<crate::clone_lock::Busy>().is_some() => {
                 error(StatusCode::LOCKED, &failure.to_string())
             }
@@ -438,9 +450,128 @@ pub async fn rank_item(Shared(state): Shared<Arc<State>>, Json(request): Json<Mo
     .await
 }
 
-/// The response to a refused edit: its message, and for a conflict the current values.
+/// The body of `POST /api/items/unclaim`.
+#[derive(Debug, Deserialize)]
+pub struct Unclaim {
+    /// Repository-relative path of the task, as `/api/items` gives it.
+    pub path: String,
+    /// The holder the client showed: the claim is released only if it is
+    /// still theirs.
+    pub from: String,
+}
+
+/// `POST /api/items/unclaim`: the *Unclaim* button, `ariane unclaim --force`
+/// on the holder the owner saw (ADR-0012 and ADR-0042, amended). It removes
+/// `claimed_by`, writes the first `todo` status of a task in progress,
+/// commits that file alone and pushes it, on the clone's lock this write
+/// already holds.
+///
+/// Answers the task's row, its former holder, and in `items` every row of
+/// `GET /api/items` whose `availability` changed, the task's included;
+/// `409` with the current holder when it is not `from` any more, `422` when the command refuses
+/// (the task's file has uncommitted changes, the clone is not on its pushed
+/// default branch), `502` when git fails, the push included.
+pub async fn unclaim_item(
+    Shared(state): Shared<Arc<State>>,
+    Json(request): Json<Unclaim>,
+) -> Response {
+    exclusive_held(state, move |state, held| {
+        let (reference, before) = match state.tree.read() {
+            Ok(tree) => (
+                tree.items
+                    .iter()
+                    .find(|item| item.relative == std::path::Path::new(&request.path))
+                    .and_then(crate::tree::Item::reference),
+                availabilities(&tree),
+            ),
+            Err(_) => {
+                return error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "the tree lock is poisoned",
+                );
+            }
+        };
+        let Some(reference) = reference else {
+            return error(
+                StatusCode::BAD_REQUEST,
+                &format!("`{}` is not an item of the tree", request.path),
+            );
+        };
+        let released = crate::claim::lock::Clone::open_held(&state.root, held).and_then(|clone| {
+            crate::claim::unclaim(
+                &state.root,
+                &clone,
+                &reference,
+                None,
+                crate::claim::Releaser::Expecting(&request.from),
+            )
+        });
+        let reloaded = state.reload();
+        let unclaimed = match released {
+            Ok(unclaimed) => unclaimed,
+            Err(failure) => return unclaim_refused(&failure),
+        };
+        if let Err(failure) = reloaded {
+            return error(StatusCode::INTERNAL_SERVER_ERROR, &format!("{failure:#}"));
+        }
+        with_tree(state, |tree| {
+            let row = crate::show::find(tree, &unclaimed.reference, None)
+                .ok()
+                .map(|item| crate::tasks::with_readiness(tree, item));
+            let changed: Vec<Value> =
+                crate::tasks::rows(tree, None, &crate::tasks::Selection::default())
+                    .into_iter()
+                    .filter(|row| {
+                        row.availability.is_some()
+                            && before.get(&row.path) != Some(&row.availability)
+                    })
+                    .map(|row| serde_json::to_value(row).unwrap_or(Value::Null))
+                    .collect();
+            json!({ "unclaimed": row, "held_by": unclaimed.holder, "items": changed })
+        })
+    })
+    .await
+}
+
+/// The availability of every task of `tree`, by path, as `/api/items`
+/// gives it.
+fn availabilities(
+    tree: &Tree,
+) -> std::collections::HashMap<String, Option<crate::availability::Availability>> {
+    crate::tasks::rows(tree, None, &crate::tasks::Selection::default())
+        .into_iter()
+        .filter(|row| row.availability.is_some())
+        .map(|row| (row.path, row.availability))
+        .collect()
+}
+
+/// The response to an *Unclaim* that did not happen.
+fn unclaim_refused(failure: &anyhow::Error) -> Response {
+    if let Some(changed) = failure.downcast_ref::<crate::claim::HolderChanged>() {
+        return (
+            StatusCode::CONFLICT,
+            Json(json!({ "error": changed.to_string(), "current": changed.current })),
+        )
+            .into_response();
+    }
+    if let Some(refusal) = failure.downcast_ref::<crate::claim::Refusal>() {
+        return error(StatusCode::UNPROCESSABLE_ENTITY, &refusal.to_string());
+    }
+    error(StatusCode::BAD_GATEWAY, &format!("{failure:#}"))
+}
+
+/// The response to a refused edit: its message, for a conflict the current
+/// values, and for a drop the dependents without an answer.
 fn refused(refusal: Refusal) -> Response {
     match refusal {
+        Refusal::Unanswered(dependents) => (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Json(json!({
+                "error": "dropping it leaves dependents without an answer: remove, drop or keep each",
+                "dependents": dependents,
+            })),
+        )
+            .into_response(),
         Refusal::BadRequest(message) => error(StatusCode::BAD_REQUEST, &message),
         Refusal::Invalid(message) => error(StatusCode::UNPROCESSABLE_ENTITY, &message),
         Refusal::Failed(message) => error(StatusCode::INTERNAL_SERVER_ERROR, &message),

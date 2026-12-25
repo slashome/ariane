@@ -132,6 +132,20 @@ describe('filterItems with a typed query', () => {
     expect(found('-status:a-faire -ranger')).toEqual(['T4'])
   })
 
+  it('keeps the tasks anyone may take, the claimed ones, and those a person holds', () => {
+    const tasks = [
+      item({ id: 'T1', category: 'todo', availability: 'available' }),
+      item({ id: 'T2', category: 'in_progress', availability: 'claimed', claimed_by: 'apollo' }),
+      item({ id: 'T3', category: 'todo', availability: 'concurrent', concurrent_with: [{ reference: 'p#T2', reason: 'zone' }] }),
+      item({ id: 'T4', category: 'waiting', waiting_for: ['apollo'] }),
+    ]
+    const among = (query: string) => ids(filterItems(tasks, { ...emptyFilters, orders, query }))
+    expect(among('is:available')).toEqual(['T1'])
+    expect(among('is:claimed')).toEqual(['T2'])
+    expect(among('-is:claimed')).toEqual(['T1', 'T3', 'T4'])
+    expect(among('@apollo')).toEqual(['T2', 'T4'])
+  })
+
   it('applies nothing for a clause being typed, and searches an unknown key as text', () => {
     expect(found('status: -@ size:<=')).toEqual(['T1', 'T2', 'T3', 'T4'])
     expect(found('tasks:x')).toEqual([])

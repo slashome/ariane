@@ -1,4 +1,5 @@
 import { ItemCard } from '@/entities/item'
+import { peopleOf, useNodes } from '@/entities/node'
 import type { Item, Kind } from '@/shared/api'
 import { cn } from '@/shared/lib'
 import { Draggable } from '@/shared/ui'
@@ -23,7 +24,16 @@ export function KindMark({ kind }: { kind: Kind }) {
 }
 
 export function ReleaseCard({ item, showNode, className }: { item: Item; showNode: boolean; className?: string }) {
-  return <ItemCard item={item} showNode={showNode} aside={<KindMark kind={item.kind} />} className={cn('p-2', className)} />
+  const { data: nodes = [] } = useNodes()
+  return (
+    <ItemCard
+      item={item}
+      showNode={showNode}
+      people={peopleOf(nodes, item.node)}
+      aside={<KindMark kind={item.kind} />}
+      className={cn('p-2', className)}
+    />
+  )
 }
 
 const indents = ['', 'ml-3', 'ml-6']

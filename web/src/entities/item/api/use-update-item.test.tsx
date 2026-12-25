@@ -127,7 +127,7 @@ describe('useUpdateItem', () => {
   })
 
   it('shows the change on the item page at once, and rolls it back on a refusal', async () => {
-    const detail: ItemDetail = { ...item, header: null, body: '', relations: { parent: null, children: [], depends_on: [], dependents: [], unresolved: [] } }
+    const detail: ItemDetail = { ...item, header: null, body: '', relations: { parent: null, children: [], depends_on: [], dependents: [], concurrent: [], unresolved: [] } }
     let refuse: () => void = () => {}
     const refusal = new Promise<Response>((resolve) => {
       refuse = () => resolve(Response.json({ error: 'stale', current: item }, { status: 409 }))

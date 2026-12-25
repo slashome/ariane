@@ -97,4 +97,16 @@ describe('cardStats', () => {
     expect(stats.blockers.map((entry) => entry.id)).toEqual(['T005'])
     expect(stats.lastChange).toBe('2030-02-01')
   })
+
+  it('counts the tasks held and the tasks anyone may take', () => {
+    const tasks = [
+      item({ id: 'T1', claimed_by: 'apollo', category: 'in_progress', availability: 'claimed' }),
+      item({ id: 'T2', availability: 'available' }),
+      item({ id: 'T3', availability: 'concurrent' }),
+      item({ id: 'T4', availability: 'available', archived: true }),
+    ]
+    const counted = cardStats(tasks, nodes, 'acme/web')
+    expect(counted.held).toBe(1)
+    expect(counted.available).toBe(1)
+  })
 })

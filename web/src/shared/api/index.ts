@@ -20,6 +20,7 @@ export {
   fetchSettings,
   patchItem,
   rankItem,
+  unclaimItem,
   pullChanges,
   pushChanges,
   saveDashboard,
@@ -61,6 +62,15 @@ export {
 export { subscribeToChanges } from './events'
 export { queryKeys } from './keys'
 export type {
+  Availability,
+  Concurrence,
+  ConcurrentItem,
+  Dependent,
+  DropAnswer,
+  DropAnswers,
+  Overlap,
+  UnclaimRequest,
+  UnclaimResult,
   SizeKey,
   MatrixColumn,
   MatrixColumns,
