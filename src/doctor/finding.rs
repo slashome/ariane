@@ -207,6 +207,29 @@ pub enum Check {
     /// A branch `[read_branches]` configures that the clone here has not
     /// fetched: the default branch is read instead (ADR-0041, amended).
     MissingReadBranch,
+    /// `claimed_by` neither an agent nor a handle declared under an
+    /// applicable `[people]` (ADR-0042 §1).
+    InvalidClaimant,
+    /// `claimed_by` on a task of the `backlog`, `todo`, `done` or `dropped`
+    /// category (ADR-0042 §4).
+    StaleClaim,
+    /// `claimed_by` or `touches` on an item that is not a task, `excludes`
+    /// on an item that is not a task, a story or an epic.
+    MisplacedClaimKey,
+    /// A `touches` entry that is not a zone of the node (ADR-0042 §1, §2).
+    InvalidTouch,
+    /// An `excludes` reference to what an item cannot exclude (ADR-0042 §2).
+    InvalidExclude,
+    /// Two held tasks concurrent by zone or by pair (ADR-0042 §2, §3).
+    ConcurrentClaims,
+    /// A claim whose commit is much older than the content repository's last
+    /// commit (ADR-0042 §7).
+    OldClaim,
+    /// A `depends_on` naming dropped work that open work waits on
+    /// (ADR-0042 §4 bis).
+    DroppedDependency,
+    /// Work whose `depends_on` loop back on itself (ADR-0042 §3).
+    DependencyCycle,
 }
 
 /// One problem found by doctor, serialized as is by `--json`.

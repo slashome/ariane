@@ -64,6 +64,9 @@ pub struct Dependency {
     pub reference: String,
     /// Whether it is met.
     pub status: Status,
+    /// `<node>#<id>` of the story or the epic whose `depends_on` names it;
+    /// `None` when the item names it itself.
+    pub inherited_from: Option<String>,
 }
 
 /// One dependency or release that holds a piece of work back.
@@ -93,6 +96,8 @@ pub struct Resolver<'a> {
     index: Index<'a>,
     /// The tasks and stories under each story and epic, by its reference.
     children: HashMap<String, Vec<&'a Item>>,
+    /// The groups of work caught in a dependency cycle, found on first need.
+    cycles: OnceCell<Vec<Vec<&'a Item>>>,
     /// The work caught in a dependency cycle, found on first need.
     cyclic: OnceCell<HashSet<*const Item>>,
     /// The pieces of work of each declared release, found on first need.
@@ -129,6 +134,7 @@ impl<'a> Resolver<'a> {
             tree,
             index,
             children,
+            cycles: OnceCell::new(),
             cyclic: OnceCell::new(),
             work_by_release: OnceCell::new(),
             configs: RefCell::new(HashMap::new()),
@@ -164,22 +170,26 @@ impl<'a> Resolver<'a> {
     pub fn dependencies(&self, item: &'a Item) -> Vec<Dependency> {
         self.named(item)
             .into_iter()
-            .map(|(reference, target)| Dependency {
+            .map(|(reference, target, holder)| Dependency {
                 status: target.map_or(Status::Unmet(Reason::Missing), |target| {
                     self.status_of(target)
                 }),
                 reference,
+                inherited_from: (!std::ptr::eq(holder, item))
+                    .then(|| holder.reference())
+                    .flatten(),
             })
             .collect()
     }
 
     /// The references [`Resolver::dependencies`] lists, with the item each
-    /// names, before telling whether they are met.
-    fn named(&self, item: &'a Item) -> Vec<(String, Option<&'a Item>)> {
+    /// names and the item whose `depends_on` names it, before telling whether
+    /// they are met.
+    fn named(&self, item: &'a Item) -> Vec<(String, Option<&'a Item>, &'a Item)> {
         let (story, epic) = self.containers(item);
-        let own: Vec<&Item> = [Some(item), story, epic].into_iter().flatten().collect();
-        let mut found: Vec<(String, Option<&'a Item>)> = Vec::new();
-        for holder in &own {
+        let own: Vec<&'a Item> = [Some(item), story, epic].into_iter().flatten().collect();
+        let mut found: Vec<(String, Option<&'a Item>, &'a Item)> = Vec::new();
+        for &holder in &own {
             for raw in holder.document.texts("depends_on") {
                 let target = self.index.resolve(raw, &holder.node);
                 if target.is_some_and(|target| own.iter().any(|mine| std::ptr::eq(*mine, target))) {
@@ -189,8 +199,8 @@ impl<'a> Resolver<'a> {
                     parse_reference(raw, &holder.node)
                         .map_or_else(|| raw.to_owned(), |(node, id)| full_reference(&node, &id))
                 });
-                if !found.iter().any(|(known, _)| *known == reference) {
-                    found.push((reference, target));
+                if !found.iter().any(|(known, _, _)| *known == reference) {
+                    found.push((reference, target, holder));
                 }
             }
         }
@@ -308,11 +318,14 @@ impl<'a> Resolver<'a> {
         }
     }
 
-    /// The work caught in a cycle of waits: a piece of work waits on each
-    /// dependency its status does not meet, and a split story or epic on
-    /// each of its children not finished.
-    fn cyclic(&self) -> &HashSet<*const Item> {
-        self.cyclic.get_or_init(|| {
+    /// The groups of work that wait on each other in a loop, each in tree
+    /// order, the groups in the order of their first item: a piece of work
+    /// waits on each dependency its status does not meet, its story's and
+    /// its epic's included, and a split story or epic on each of its children
+    /// not finished. Work already finished breaks a loop, so it is never in
+    /// one.
+    pub fn cycles(&self) -> &[Vec<&'a Item>] {
+        self.cycles.get_or_init(|| {
             let work: Vec<&'a Item> = self
                 .tree
                 .items
@@ -329,7 +342,7 @@ impl<'a> Resolver<'a> {
                 .map(|item| {
                     let mut next: Vec<usize> = Vec::new();
                     if self.waits_on(item) {
-                        for (_, target) in self.named(item) {
+                        for (_, target, _) in self.named(item) {
                             if let Some(target) = target
                                 && self.is_work(target)
                                 && self.waits_on(target)
@@ -354,9 +367,20 @@ impl<'a> Resolver<'a> {
                     next
                 })
                 .collect();
-            cyclic_nodes(&edges)
+            cyclic_components(&edges)
                 .into_iter()
-                .map(|index| std::ptr::from_ref(work[index]))
+                .map(|members| members.into_iter().map(|index| work[index]).collect())
+                .collect()
+        })
+    }
+
+    /// The work caught in a cycle of waits, as [`Resolver::cycles`] finds it.
+    fn cyclic(&self) -> &HashSet<*const Item> {
+        self.cyclic.get_or_init(|| {
+            self.cycles()
+                .iter()
+                .flatten()
+                .map(|item| std::ptr::from_ref(*item))
                 .collect()
         })
     }
@@ -471,10 +495,11 @@ impl<'a> Resolver<'a> {
     }
 }
 
-/// The nodes of a directed graph that lie on a cycle, a node waiting on
-/// itself included: the members of its strongly connected components of more
-/// than one node, found by Kosaraju's two passes.
-fn cyclic_nodes(edges: &[Vec<usize>]) -> Vec<usize> {
+/// The groups of nodes of a directed graph that lie on a cycle, a node
+/// waiting on itself included: its strongly connected components of more
+/// than one node, found by Kosaraju's two passes, each sorted, ordered by
+/// their first node.
+fn cyclic_components(edges: &[Vec<usize>]) -> Vec<Vec<usize>> {
     let count = edges.len();
     let mut finished: Vec<usize> = Vec::with_capacity(count);
     let mut visited = vec![false; count];
@@ -521,7 +546,8 @@ fn cyclic_nodes(edges: &[Vec<usize>]) -> Vec<usize> {
             }
         }
         if members.len() > 1 || edges[start].contains(&start) {
-            cyclic.extend(members);
+            members.sort_unstable();
+            cyclic.push(members);
         }
     }
     cyclic.sort_unstable();

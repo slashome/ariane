@@ -12,6 +12,10 @@
 
 /// The checks themselves.
 mod check;
+/// The checks of claims, zones, pairs and old claims (ADR-0042 §7).
+mod claims;
+/// The checks of `depends_on` between items: dropped work and cycles.
+mod dependencies;
 /// The types of a finding and of its remedy.
 mod finding;
 
@@ -383,43 +387,533 @@ category = "done"
         only(&repo, Check::WrongType);
     }
 
+    /// A node `c` with the default workflow, one repository and one person.
+    fn claims_base() -> Repo {
+        let repo = Repo::new();
+        repo.write(
+            "c/node.toml",
+            "repositories = [\"hermes/express\"]\n\n[people.daedalus]\nname = \"Daedalus\"\n",
+        );
+        repo
+    }
+
+    /// The text of an item of node `c` with `id`, `status` and extra header
+    /// lines.
+    fn work(id: &str, status: &str, extra: &str) -> String {
+        format!("---\nariane: 3\nnode: c\nid: {id}\ntitle: {id}\nstatus: {status}\n{extra}---\n")
+    }
+
+    /// The findings of the whole repository, as `(check, severity, message)`.
+    fn reported(repo: &Repo) -> Vec<(Check, Severity, String)> {
+        let tree = Tree::load(repo.root()).unwrap();
+        diagnose(&tree, None, false)
+            .into_iter()
+            .map(|finding| (finding.check, finding.severity, finding.message))
+            .collect()
+    }
+
     #[test]
     fn the_claim_keys_are_read_on_work_and_checked_for_their_type() {
-        let repo = base();
+        let repo = claims_base();
         repo.write(
-            "p/tasks/T1-a.md",
-            &task(
-                "p",
+            "c/tasks/T1-a.md",
+            &work(
                 "T1",
+                "in_progress",
                 "claimed_by: agent:7f3c2a91\ntouches: [src/api/, hermes/express:web/map.ts]\nexcludes: [T2]\n",
             ),
         )
-        .write("p/tasks/T2-b.md", &task("p", "T2", ""));
+        .write("c/tasks/T2-b.md", &work("T2", "todo", ""));
         assert_eq!(checks(&repo), vec![]);
         repo.write(
-            "p/tasks/T1-a.md",
-            &task("p", "T1", "claimed_by: [hermes]\n"),
+            "c/tasks/T1-a.md",
+            &work("T1", "in_progress", "claimed_by: [daedalus]\n"),
         );
         only(&repo, Check::WrongType);
-        repo.write("p/tasks/T1-a.md", &task("p", "T1", "claimed_by: ''\n"));
+        repo.write(
+            "c/tasks/T1-a.md",
+            &work("T1", "in_progress", "claimed_by: ''\n"),
+        );
         only(&repo, Check::WrongType);
-        repo.write("p/tasks/T1-a.md", &task("p", "T1", "touches: src/api\n"));
+        repo.write("c/tasks/T1-a.md", &work("T1", "todo", "touches: src/api\n"));
         only(&repo, Check::WrongType);
-        repo.write("p/tasks/T1-a.md", &task("p", "T1", "excludes: T2\n"));
+        repo.write("c/tasks/T1-a.md", &work("T1", "todo", "excludes: T2\n"));
         only(&repo, Check::WrongType);
-        repo.write("p/tasks/T1-a.md", &task("p", "T1", "excludes: [T9]\n"));
+        repo.write("c/tasks/T1-a.md", &work("T1", "todo", "excludes: [T9]\n"));
         only(&repo, Check::DanglingReference);
     }
 
     #[test]
-    fn a_claim_key_outside_its_kinds_is_discouraged() {
-        let repo = base();
+    fn a_claim_key_outside_its_kinds_is_misplaced_and_reported_once() {
+        let repo = claims_base();
         repo.write(
-            "p/stories/S1-s.md",
-            "---\nariane: 3\nnode: p\nid: S1\ntitle: S\nstatus: a-faire\nmod: M\nexcludes: [T1]\ntouches: [src/]\n---\n",
+            "c/stories/S1-s.md",
+            &work("S1", "todo", "excludes: [T1]\ntouches: [src/]\n"),
         )
-        .write("p/tasks/T1-a.md", &task("p", "T1", ""));
-        only(&repo, Check::DiscouragedKey);
+        .write("c/tasks/T1-a.md", &work("T1", "todo", ""));
+        let found = reported(&repo);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].0, Check::MisplacedClaimKey);
+        assert_eq!(found[0].1, Severity::Warning);
+        assert!(found[0].2.contains("`touches`"), "{}", found[0].2);
+        repo.write(
+            "c/questions/Q1-q.md",
+            &work(
+                "Q1",
+                "open",
+                "asked_to: [daedalus]\nclaimed_by: daedalus\nexcludes: [T1]\n",
+            ),
+        )
+        .write("c/stories/S1-s.md", &work("S1", "todo", ""));
+        assert_eq!(
+            checks(&repo),
+            vec![Check::MisplacedClaimKey, Check::MisplacedClaimKey]
+        );
+        assert!(
+            !checks(&repo).contains(&Check::DiscouragedKey),
+            "a misplaced claim key is not also discouraged"
+        );
+    }
+
+    #[test]
+    fn a_claimant_is_an_agent_or_a_declared_handle() {
+        let repo = claims_base();
+        for holder in ["daedalus", "agent:5d2e7b10", "agent:5d2e7b10/a91.x_y-z"] {
+            repo.write(
+                "c/tasks/T1-a.md",
+                &work("T1", "in_progress", &format!("claimed_by: '{holder}'\n")),
+            );
+            assert_eq!(checks(&repo), vec![], "{holder}");
+        }
+        for holder in ["agent:", "agent:5d2e/", "agent:-x", "Daedalus", "minos"] {
+            repo.write(
+                "c/tasks/T1-a.md",
+                &work("T1", "in_progress", &format!("claimed_by: '{holder}'\n")),
+            );
+            let found = reported(&repo);
+            assert_eq!(found.len(), 1, "{holder}: {found:?}");
+            assert_eq!(found[0].0, Check::InvalidClaimant, "{holder}");
+            assert_eq!(found[0].1, Severity::Error);
+        }
+        assert!(reported(&repo)[0].2.contains("no one declared"));
+    }
+
+    #[test]
+    fn a_claim_outside_the_categories_it_lasts_in_is_stale() {
+        let repo = claims_base();
+        for status in ["in_progress", "waiting", "blocked"] {
+            let extra = if status == "waiting" {
+                "claimed_by: daedalus\nwaiting_for: [daedalus]\n"
+            } else {
+                "claimed_by: daedalus\n"
+            };
+            repo.write("c/tasks/T1-a.md", &work("T1", status, extra));
+            assert_eq!(checks(&repo), vec![], "{status}");
+        }
+        for status in ["backlog", "todo", "done", "dropped"] {
+            repo.write(
+                "c/tasks/T1-a.md",
+                &work("T1", status, "claimed_by: daedalus\n"),
+            );
+            let tree = Tree::load(repo.root()).unwrap();
+            let found = diagnose(&tree, None, false);
+            assert_eq!(found.len(), 1, "{status}: {found:?}");
+            assert_eq!(found[0].check, Check::StaleClaim);
+            assert_eq!(found[0].severity, Severity::Warning);
+            assert!(
+                matches!(&found[0].remedy, Remedy::Human { resolutions } if resolutions[0].contains("ariane unclaim c#T1 --force")),
+                "{:?}",
+                found[0].remedy
+            );
+        }
+    }
+
+    #[test]
+    fn an_in_progress_task_without_a_claim_is_no_finding() {
+        let repo = claims_base();
+        repo.write("c/tasks/T1-a.md", &work("T1", "in_progress", ""));
+        assert_eq!(checks(&repo), vec![]);
+    }
+
+    #[test]
+    fn a_touch_is_a_path_of_a_repository_of_the_node_named_once() {
+        let repo = claims_base();
+        repo.write(
+            "c/tasks/T1-a.md",
+            &work(
+                "T1",
+                "todo",
+                "touches: [Cargo.toml, src/, 'hermes/express:docs/new.md']\n",
+            ),
+        );
+        assert_eq!(checks(&repo), vec![]);
+        for entry in [
+            "/src",
+            "src//api",
+            "./src",
+            "src/../x",
+            "'src\\x'",
+            "''",
+            "'hermes/express/x:src'",
+        ] {
+            repo.write(
+                "c/tasks/T1-a.md",
+                &work("T1", "todo", &format!("touches: [{entry}]\n")),
+            );
+            assert_eq!(checks(&repo), vec![Check::InvalidTouch], "{entry}");
+        }
+        repo.write(
+            "c/tasks/T1-a.md",
+            &work("T1", "todo", "touches: ['hermes/site:src']\n"),
+        );
+        let found = reported(&repo);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].2.contains("`hermes/site`"), "{}", found[0].2);
+        repo.write(
+            "c/tasks/T1-a.md",
+            &work("T1", "todo", "touches: [src/, 'hermes/express:src']\n"),
+        );
+        assert_eq!(checks(&repo), vec![Check::InvalidTouch]);
+        repo.write(
+            "c/node.toml",
+            "repositories = [\"hermes/express\", \"hermes/site\"]\n",
+        )
+        .write(
+            "c/tasks/T1-a.md",
+            &work("T1", "todo", "touches: [src/, 'hermes/site:src']\n"),
+        );
+        let found = reported(&repo);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].0, Check::InvalidTouch);
+        assert!(found[0].2.contains("bare path"), "{}", found[0].2);
+    }
+
+    #[test]
+    fn an_exclude_names_other_work_outside_its_own_story_and_epic() {
+        let repo = claims_base();
+        repo.write("c/epics/E1-e.md", &work("E1", "todo", ""))
+            .write("c/stories/S1-s.md", &work("S1", "todo", "parent: E1\n"))
+            .write("c/stories/S2-s.md", &work("S2", "todo", ""))
+            .write("c/tasks/T1-a.md", &work("T1", "todo", "parent: S1\n"))
+            .write(
+                "c/tasks/T2-a.md",
+                &work("T2", "todo", "excludes: [T1, S1, E1, S2]\n"),
+            )
+            .write("c/reflexions/R1-r.md", &work("R1", "open", ""));
+        assert_eq!(checks(&repo), vec![]);
+        for (file, text) in [
+            ("c/tasks/T2-a.md", work("T2", "todo", "excludes: [R1]\n")),
+            ("c/tasks/T2-a.md", work("T2", "todo", "excludes: [T2]\n")),
+            (
+                "c/tasks/T1-a.md",
+                work("T1", "todo", "parent: S1\nexcludes: [S1]\n"),
+            ),
+            (
+                "c/tasks/T1-a.md",
+                work("T1", "todo", "parent: S1\nexcludes: [E1]\n"),
+            ),
+            (
+                "c/stories/S1-s.md",
+                work("S1", "todo", "parent: E1\nexcludes: [T1]\n"),
+            ),
+            ("c/epics/E1-e.md", work("E1", "todo", "excludes: [S1]\n")),
+            ("c/epics/E1-e.md", work("E1", "todo", "excludes: [T1]\n")),
+        ] {
+            let repo = claims_base();
+            repo.write("c/epics/E1-e.md", &work("E1", "todo", ""))
+                .write("c/stories/S1-s.md", &work("S1", "todo", "parent: E1\n"))
+                .write("c/tasks/T1-a.md", &work("T1", "todo", "parent: S1\n"))
+                .write("c/tasks/T2-a.md", &work("T2", "todo", ""))
+                .write("c/reflexions/R1-r.md", &work("R1", "open", ""))
+                .write(file, &text);
+            let found = reported(&repo);
+            assert_eq!(found.len(), 1, "{text}: {found:?}");
+            assert_eq!(found[0].0, Check::InvalidExclude, "{text}");
+            assert_eq!(found[0].1, Severity::Error);
+        }
+    }
+
+    #[test]
+    fn two_held_tasks_concurrent_by_zone_or_by_pair_are_reported_once() {
+        let repo = claims_base();
+        repo.write(
+            "c/tasks/T1-a.md",
+            &work(
+                "T1",
+                "in_progress",
+                "claimed_by: daedalus\ntouches: [src/api]\n",
+            ),
+        )
+        .write(
+            "c/tasks/T2-a.md",
+            &work("T2", "in_progress", "touches: [src/apix, src/web]\n"),
+        )
+        .write(
+            "c/tasks/T3-a.md",
+            &work("T3", "todo", "touches: [src/api/x.rs]\n"),
+        );
+        assert_eq!(checks(&repo), vec![], "a free task may share a zone");
+        repo.write(
+            "c/tasks/T3-a.md",
+            &work(
+                "T3",
+                "in_progress",
+                "claimed_by: agent:5d2e7b10\ntouches: [src/api/x.rs]\n",
+            ),
+        );
+        let found = reported(&repo);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].0, Check::ConcurrentClaims);
+        assert_eq!(found[0].1, Severity::Warning);
+        assert!(found[0].2.contains("`c#T1` and `c#T3`"), "{}", found[0].2);
+        assert!(found[0].2.contains("touches"), "{}", found[0].2);
+        repo.write("c/tasks/T3-a.md", &work("T3", "todo", ""))
+            .write("c/stories/S1-s.md", &work("S1", "todo", "excludes: [T1]\n"))
+            .write(
+                "c/tasks/T4-a.md",
+                &work("T4", "in_progress", "parent: S1\n"),
+            );
+        let found = reported(&repo);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].0, Check::ConcurrentClaims);
+        assert!(found[0].2.contains("`excludes`"), "{}", found[0].2);
+    }
+
+    /// Runs git in `root` with a fixed identity and, when given, a fixed
+    /// commit date.
+    fn git(root: &std::path::Path, date: Option<&str>, args: &[&str]) {
+        let mut command = std::process::Command::new("git");
+        command
+            .arg("-C")
+            .arg(root)
+            .args(args)
+            .env("GIT_AUTHOR_NAME", "hermes")
+            .env("GIT_AUTHOR_EMAIL", "hermes@example.com")
+            .env("GIT_COMMITTER_NAME", "hermes")
+            .env("GIT_COMMITTER_EMAIL", "hermes@example.com")
+            .stdout(std::process::Stdio::null());
+        if let Some(date) = date {
+            command
+                .env("GIT_AUTHOR_DATE", date)
+                .env("GIT_COMMITTER_DATE", date);
+        }
+        assert!(command.status().unwrap().success(), "git {args:?}");
+    }
+
+    /// A content repository where `c#T1` is claimed in a commit of
+    /// `claimed`, then another file is committed on `last`.
+    fn claimed_on(claimed: &str, last: &str) -> Repo {
+        let repo = claims_base();
+        std::fs::remove_dir_all(repo.root().join(".git")).unwrap();
+        git(repo.root(), None, &["init", "-q"]);
+        repo.write("c/tasks/T1-a.md", &work("T1", "todo", ""));
+        git(repo.root(), Some("2026-01-01T12:00:00Z"), &["add", "."]);
+        git(
+            repo.root(),
+            Some("2026-01-01T12:00:00Z"),
+            &["commit", "-qm", "create"],
+        );
+        repo.write(
+            "c/tasks/T1-a.md",
+            &work("T1", "in_progress", "claimed_by: daedalus\n"),
+        );
+        git(
+            repo.root(),
+            Some(claimed),
+            &["commit", "-qam", "Claim c#T1 for daedalus"],
+        );
+        repo.write("c/tasks/T2-a.md", &work("T2", "todo", ""));
+        git(repo.root(), Some(last), &["add", "."]);
+        git(repo.root(), Some(last), &["commit", "-qm", "later"]);
+        repo
+    }
+
+    #[test]
+    fn a_claim_older_than_the_last_commit_by_more_than_fourteen_days_is_old() {
+        let repo = claimed_on("2026-03-01T12:00:00Z", "2026-03-20T12:00:00Z");
+        let found = reported(&repo);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].0, Check::OldClaim);
+        assert_eq!(found[0].1, Severity::Warning);
+        assert!(found[0].2.contains("since 2026-03-01"), "{}", found[0].2);
+        assert!(found[0].2.contains("19 days"), "{}", found[0].2);
+        assert!(found[0].2.contains("2026-03-20"), "{}", found[0].2);
+        let tree = Tree::load(repo.root()).unwrap();
+        assert!(matches!(
+            &diagnose(&tree, None, false)[0].remedy,
+            Remedy::Human { resolutions } if resolutions[0].contains("ariane unclaim c#T1 --force")
+        ));
+    }
+
+    #[test]
+    fn a_claim_within_fourteen_days_of_the_last_commit_is_not_old() {
+        let repo = claimed_on("2026-03-01T12:00:00Z", "2026-03-15T12:00:00Z");
+        assert_eq!(checks(&repo), vec![]);
+    }
+
+    #[test]
+    fn a_claim_never_committed_is_not_old() {
+        let repo = claimed_on("2026-03-01T12:00:00Z", "2026-03-15T12:00:00Z");
+        repo.write(
+            "c/tasks/T2-a.md",
+            &work("T2", "in_progress", "claimed_by: daedalus\n"),
+        );
+        assert_eq!(checks(&repo), vec![]);
+    }
+
+    #[test]
+    fn a_dependency_on_dropped_work_is_a_warning_own_or_inherited() {
+        let repo = claims_base();
+        repo.write("c/tasks/T1-a.md", &work("T1", "dropped", ""))
+            .write("c/tasks/T2-a.md", &work("T2", "todo", "depends_on: [T1]\n"));
+        let found = reported(&repo);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].0, Check::DroppedDependency);
+        assert_eq!(found[0].1, Severity::Warning);
+        assert!(found[0].2.contains("`c#T1`"), "{}", found[0].2);
+        repo.write("c/tasks/T2-a.md", &work("T2", "done", "depends_on: [T1]\n"));
+        assert_eq!(checks(&repo), vec![], "closed work waits for nothing");
+        repo.write(
+            "c/tasks/T2-a.md",
+            &work("T2", "dropped", "depends_on: [T1]\n"),
+        );
+        assert_eq!(checks(&repo), vec![]);
+        repo.write(
+            "c/stories/S1-s.md",
+            &work("S1", "done", "depends_on: [T1]\n"),
+        )
+        .write("c/tasks/T3-a.md", &work("T3", "todo", "parent: S1\n"))
+        .write("c/tasks/T4-a.md", &work("T4", "todo", "parent: S1\n"));
+        let tree = Tree::load(repo.root()).unwrap();
+        let found = diagnose(&tree, None, false);
+        assert_eq!(
+            found.len(),
+            1,
+            "one finding for the story's dependency: {found:?}"
+        );
+        assert_eq!(found[0].check, Check::DroppedDependency);
+        assert_eq!(
+            found[0].path.as_deref(),
+            Some("tree/c/stories/S1-s.md"),
+            "reported where the dependency is written"
+        );
+        assert!(
+            found[0].message.contains("`c#T3`, `c#T4`"),
+            "{}",
+            found[0].message
+        );
+        assert!(matches!(
+            &found[0].remedy,
+            Remedy::Human { resolutions } if resolutions[0] == "remove `c#T1` from the `depends_on` of `c#S1`" && resolutions.len() == 3
+        ));
+    }
+
+    #[test]
+    fn a_dependency_on_done_or_open_work_is_not_dropped() {
+        let repo = claims_base();
+        repo.write("c/tasks/T1-a.md", &work("T1", "done", ""))
+            .write("c/tasks/T2-a.md", &work("T2", "todo", ""))
+            .write(
+                "c/tasks/T3-a.md",
+                &work("T3", "todo", "depends_on: [T1, T2]\n"),
+            );
+        assert_eq!(checks(&repo), vec![]);
+    }
+
+    #[test]
+    fn work_that_waits_on_itself_is_a_cycle_of_two_or_three() {
+        let repo = claims_base();
+        repo.write("c/tasks/T1-a.md", &work("T1", "todo", "depends_on: [T2]\n"))
+            .write("c/tasks/T2-a.md", &work("T2", "todo", "depends_on: [T1]\n"))
+            .write("c/tasks/T3-a.md", &work("T3", "todo", "depends_on: [T1]\n"));
+        let tree = Tree::load(repo.root()).unwrap();
+        let found = diagnose(&tree, None, false);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].check, Check::DependencyCycle);
+        assert_eq!(found[0].severity, Severity::Error);
+        assert!(
+            found[0].message.ends_with("`c#T1`, `c#T2`"),
+            "{}",
+            found[0].message
+        );
+        assert_eq!(
+            found[0].remedy,
+            Remedy::human([
+                "remove `c#T2` from the `depends_on` of `c#T1`",
+                "remove `c#T1` from the `depends_on` of `c#T2`",
+            ])
+        );
+        let repo = claims_base();
+        repo.write("c/tasks/T1-a.md", &work("T1", "todo", "depends_on: [T2]\n"))
+            .write("c/tasks/T2-a.md", &work("T2", "todo", "depends_on: [T3]\n"))
+            .write("c/tasks/T3-a.md", &work("T3", "todo", "depends_on: [T1]\n"));
+        let found = reported(&repo);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].0, Check::DependencyCycle);
+        assert!(
+            found[0].2.ends_with("`c#T1`, `c#T2`, `c#T3`"),
+            "{}",
+            found[0].2
+        );
+    }
+
+    #[test]
+    fn a_cycle_through_the_dependencies_a_task_inherits_is_reported_where_they_are_written() {
+        let repo = claims_base();
+        repo.write("c/epics/E1-e.md", &work("E1", "todo", "depends_on: [T2]\n"))
+            .write("c/stories/S1-s.md", &work("S1", "todo", "parent: E1\n"))
+            .write("c/tasks/T1-a.md", &work("T1", "todo", "parent: S1\n"))
+            .write("c/tasks/T2-a.md", &work("T2", "todo", "depends_on: [T1]\n"));
+        let tree = Tree::load(repo.root()).unwrap();
+        let found = diagnose(&tree, None, false);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].check, Check::DependencyCycle);
+        let Remedy::Human { resolutions } = &found[0].remedy else {
+            panic!("{:?}", found[0].remedy);
+        };
+        assert!(
+            resolutions.contains(&"remove `c#T2` from the `depends_on` of `c#E1`".to_owned()),
+            "{resolutions:?}"
+        );
+        assert!(
+            resolutions.contains(&"remove `c#T1` from the `depends_on` of `c#T2`".to_owned()),
+            "{resolutions:?}"
+        );
+    }
+
+    #[test]
+    fn a_loop_through_finished_work_is_no_cycle() {
+        let repo = claims_base();
+        repo.write("c/tasks/T1-a.md", &work("T1", "done", "depends_on: [T2]\n"))
+            .write("c/tasks/T2-a.md", &work("T2", "todo", "depends_on: [T1]\n"));
+        assert_eq!(checks(&repo), vec![]);
+    }
+
+    #[test]
+    fn a_dependency_cycle_is_reported_in_the_scope_of_any_of_its_nodes_only() {
+        let repo = claims_base();
+        repo.write(
+            "c/tasks/T1-a.md",
+            &work("T1", "todo", "depends_on: [d#T1]\n"),
+        )
+        .write(
+            "d/tasks/T1-a.md",
+            "---\nariane: 3\nnode: d\nid: T1\ntitle: T1\nstatus: todo\ndepends_on: [c#T1]\n---\n",
+        )
+        .write(
+            "e/tasks/T1-a.md",
+            "---\nariane: 3\nnode: e\nid: T1\ntitle: T1\nstatus: todo\n---\n",
+        );
+        let tree = Tree::load(repo.root()).unwrap();
+        let in_scope = |node: &str| {
+            diagnose(&tree, Some(&NodePath::new(node)), false)
+                .into_iter()
+                .filter(|finding| finding.check == Check::DependencyCycle)
+                .count()
+        };
+        assert_eq!(in_scope("c"), 1);
+        assert_eq!(in_scope("d"), 1);
+        assert_eq!(in_scope("e"), 0);
     }
 
     /// A node with the default workflow and two people.
