@@ -1,6 +1,6 @@
 # ADR-0025 — Estimate in hours of focused work, declared per node
 
-- **Status:** Accepted, amended by [ADR-0033](0033-size-in-fibonacci-points-and-place-epics-on-the-matrix.md), [ADR-0044](0044-forecast-agent-held-work-beside-the-owners-sequence.md)
+- **Status:** Accepted, amended by [ADR-0033](0033-size-in-fibonacci-points-and-place-epics-on-the-matrix.md), [ADR-0044](0044-forecast-work-held-by-others-beside-the-owners-sequence.md)
 - **Date:** 2026-11-11
 - **Concerns:** SPEC §1.3, §1.5; reflexion `slashome/ariane#R010`; [ADR-0023](0023-plan-by-releases-declared-in-order-per-node.md), [ADR-0026](0026-keep-the-work-calendar-personal.md)
 
@@ -43,7 +43,7 @@ There is no measured velocity yet. Whatever unit is chosen will be recalibrated 
 
 > **Amended 2026-12-04: where sizes are priced in the interface** ([ADR-0036](0036-gather-node-settings-in-a-settings-section.md), `slashome/ariane#Q8`). The `[estimates]` editor moves from *Roadmap › Settings* to the *Sizes* tab of *Settings › Node*; `ariane estimates` and `PATCH /api/estimates` are unchanged.
 
-> **Amended 2026-12-27: a task claimed by an agent costs the owner its testing only** ([ADR-0044](0044-forecast-agent-held-work-beside-the-owners-sequence.md), `slashome/ariane#T194`). Sizes stay hours of the owner's focused work. A task claimed by an agent and in progress is not charged its hours of work: the agent's part lasts a fixed half working day of the carrier, and the owner's share is the testing of §5, priced on the task's size — in the owner's hours with `tester = "owner"`, a delay with `tester = "others"`, nothing with `test_ratio = 0`. Measuring how long agents really take, and whether sizes should stay declared hours, is `slashome/ariane#R022`.
+> **Amended 2026-12-27: a task claimed by anyone but the owner costs the owner its testing only** ([ADR-0044](0044-forecast-work-held-by-others-beside-the-owners-sequence.md), `slashome/ariane#T194`). Sizes stay hours of the owner's focused work. A task in progress claimed by an agent or by a person other than the owner is not charged its hours of work: the holder's part lasts a fixed half working day of the carrier, and the owner's share is the testing of §5, priced on the task's size — in the owner's hours with `tester = "owner"`, a delay with `tester = "others"`, nothing with `test_ratio = 0`. Measuring how long others really take, and whether sizes should stay declared hours, is `slashome/ariane#R022`.
 
 ## Consequences
 
