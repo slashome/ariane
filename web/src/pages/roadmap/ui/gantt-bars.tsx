@@ -1,4 +1,5 @@
 import type { KeyboardEvent } from 'react'
+import type { Holder } from '@/entities/item'
 import type { WorkStage } from '@/shared/api'
 import { cn } from '@/shared/lib'
 import { toast, Tooltip } from '@/shared/ui'
@@ -59,6 +60,14 @@ function Lines({ lines }: { lines: string[] }) {
   )
 }
 
+function HeldBy({ holder }: { holder: Holder }) {
+  return (
+    <p data-testid="held-by" title={holder.full}>
+      {`Held by ${holder.label}`}
+    </p>
+  )
+}
+
 function Trailer({ at, text, missed }: { at: number; text: string; missed: boolean }) {
   if (text === '' && !missed) {
     return null
@@ -101,6 +110,7 @@ export function WorkBars({
   work,
   placement,
   dated,
+  holder,
   onOpen,
   stretch,
 }: {
@@ -108,6 +118,7 @@ export function WorkBars({
   work: WorkBar
   placement: Placement
   dated: boolean
+  holder: Holder | null
   onOpen?: () => void
   stretch?: Stretch
 }) {
@@ -139,7 +150,14 @@ export function WorkBars({
   }
   return (
     <>
-      <Tooltip content={<Lines lines={describeWork(row, work, dated)} />}>
+      <Tooltip
+        content={
+          <>
+            <Lines lines={describeWork(row, work, dated)} />
+            {holder && <HeldBy holder={holder} />}
+          </>
+        }
+      >
         <button
           type="button"
           aria-label={`${label} bar`}

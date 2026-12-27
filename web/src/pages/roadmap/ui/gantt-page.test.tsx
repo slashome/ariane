@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { makeItem, type NodeSummary, type Roadmap } from '@/shared/api'
-import { sampleRoadmap } from '../model/fixtures'
+import { makeEpic, makeRelease, makeRoadmap, makeStory, planned, sampleRoadmap } from '../model/fixtures'
 import { GanttPage } from './gantt-page'
 
 const items = [
@@ -17,7 +17,7 @@ const items = [
 ]
 
 const nodes: Partial<NodeSummary>[] = [
-  { path: 'p', workflow: [], items: items.length, estimates: { '1': 2, '2': 4, '3': 12, '5': 24, '8': 48, '13': 80, default: 3, test_ratio: 0.25, tester: 'owner' } },
+  { path: 'p', workflow: [], items: items.length, people: { apollo: { name: 'Apollo Loxias' } }, estimates: { '1': 2, '2': 4, '3': 12, '5': 24, '8': 48, '13': 80, default: 3, test_ratio: 0.25, tester: 'owner' } },
 ]
 
 function answer(input: string, init: RequestInit | undefined, roadmap: Roadmap): unknown {
@@ -88,6 +88,25 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+function heldRoadmap(): Roadmap {
+  return makeRoadmap([
+    makeRelease('0.1', [
+      makeEpic(null, [
+        makeStory(null, [
+          planned('p#T2', 0, 4, 3, { stage: 'in_progress', worker: 'agent:5d2e7b10-77b0-4d1a', sequence: 0 }),
+          planned('p#T3', 0, 4, 1, { stage: 'in_progress', worker: 'apollo', sequence: 1 }),
+          planned('p#T4', 7, 8, 2),
+        ]),
+      ]),
+    ]),
+  ])
+}
+
+async function tooltipOf(bar: string) {
+  await userEvent.hover(screen.getByRole('button', { name: bar }))
+  return screen.findByRole('tooltip')
+}
+
 function levelButton(name: string) {
   return within(screen.getByRole('group', { name: 'Levels' })).getByRole('button', { name })
 }
@@ -130,6 +149,34 @@ describe('the Gantt page', () => {
     expect(screen.getAllByTestId('missed-target')).toHaveLength(1)
     await userEvent.click(screen.getByRole('button', { name: 'T2 bar' }))
     expect(new URLSearchParams(router.state.location.search).get('preview')).toBe('tree/p/tasks/T2.md')
+  })
+
+  it('names an agent holding a bar in its tooltip, shortened, with its whole key on hover', async () => {
+    localStorage.setItem('ariane.roadmap.levels', JSON.stringify(['task']))
+    renderAt('/roadmap/gantt?node=p', heldRoadmap())
+    await screen.findByRole('list', { name: 'Roadmap rows' })
+    const agent = await tooltipOf('T2 bar')
+    expect(within(agent).getByText('Held by agent 5d2e7b10…')).toHaveAttribute('title', 'agent:5d2e7b10-77b0-4d1a')
+  })
+
+  it('names a person holding a bar in its tooltip from the node\'s directory', async () => {
+    localStorage.setItem('ariane.roadmap.levels', JSON.stringify(['task']))
+    renderAt('/roadmap/gantt?node=p', heldRoadmap())
+    await screen.findByRole('list', { name: 'Roadmap rows' })
+    const person = await tooltipOf('T3 bar')
+    expect(within(person).getByText('Held by Apollo Loxias')).toHaveAttribute('title', 'apollo')
+  })
+
+  it('names no holder for the owner\'s work and draws held work as any other bar', async () => {
+    localStorage.setItem('ariane.roadmap.levels', JSON.stringify(['task']))
+    renderAt('/roadmap/gantt?node=p', heldRoadmap())
+    await screen.findByRole('list', { name: 'Roadmap rows' })
+    const rows = screen.getByRole('list', { name: 'Roadmap rows' })
+    expect(within(rows).getAllByRole('listitem')).toHaveLength(3)
+    expect(screen.getByRole('button', { name: 'T2 bar' })).toHaveAttribute('data-stage', 'in_progress')
+    expect(within(rows).queryByText(/Held by/)).toBeNull()
+    const owner = await tooltipOf('T4 bar')
+    expect(within(owner).queryByTestId('held-by')).toBeNull()
   })
 
   it('moves through time even with no node chosen', async () => {

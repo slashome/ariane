@@ -14,13 +14,15 @@ const proxyPort = 27397
 const viewport = { width: 1440, height: 960 }
 const themes = process.argv.length > 2 ? process.argv.slice(2) : ['dark', 'light', 'crt']
 
+const gantt = '/roadmap/gantt?node=hermes%2Fexpress'
+
 const pages = [
   ['dashboard', '/'],
   ['task-list', '/tasks/list?node=hermes%2Fexpress'],
   ['kanban', '/tasks/kanban?node=hermes%2Fexpress'],
   ['size-impact', '/tasks/matrix?node=daedalus%2Ftalos'],
   ['backlog', '/tasks/backlog?node=hermes%2Fexpress'],
-  ['gantt', '/roadmap/gantt?node=hermes%2Fexpress'],
+  ['gantt', gantt],
   ['releases', '/roadmap/releases?node=hermes%2Fexpress'],
   ['epics', '/epics'],
   ['stories', '/stories'],
@@ -48,6 +50,14 @@ const crtPages = [
 const heldTask = '/tasks/hermes/express/T001'
 
 const scenes = [
+  [
+    'gantt-held',
+    gantt,
+    async (page) => {
+      await page.getByRole('button', { name: 'T002 bar' }).first().hover()
+      await page.getByTestId('held-by').waitFor()
+    },
+  ],
   ['item', heldTask, async () => {}],
   [
     'item-unclaim',

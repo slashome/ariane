@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useItems, useRankConfirmation } from '@/entities/item'
-import { useNodes } from '@/entities/node'
+import { peopleOf, useNodes } from '@/entities/node'
 import { useItemFilters } from '@/features/filter-items'
 import type { Estimate, ForecastWarningKind, Roadmap } from '@/shared/api'
 import { searchParamKeys } from '@/shared/config'
@@ -113,6 +113,7 @@ export function GanttPage() {
           now={roadmap?.now ?? opened}
           empty={emptyMessage(chosen, isPending, warning !== null)}
           onOpen={open}
+          peopleOf={(path) => peopleOf(nodes, path)}
           editing={editing}
         />
         <UndatedColumns columns={columns} unfolded={unfolded} estimates={estimates} onToggle={toggleColumn} onOpen={open} />

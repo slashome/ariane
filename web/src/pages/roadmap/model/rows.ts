@@ -23,7 +23,9 @@ export interface TimedSegment {
 }
 
 export interface WorkBar {
+  node: string
   stage: WorkStage
+  worker: string
   hours: number
   testHours: number
   tester: Tester
@@ -292,7 +294,9 @@ function missedTargets(roadmap: Roadmap): Map<string, string> {
 
 function workBar(work: WorkPlan, segments: TimedSegment[]): WorkBar {
   return {
+    node: work.node,
     stage: work.stage,
+    worker: work.worker,
     hours: work.hours,
     testHours: work.test_hours,
     tester: work.tester,
