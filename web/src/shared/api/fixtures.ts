@@ -36,6 +36,7 @@ export function makeItem(overrides: Partial<Item> = {}): Item {
     claimed_by: null,
     touches: [],
     excludes: [],
+    history: [],
     version: 1,
     path: `tree/${node}/tasks/${id}.md`,
     ...overrides,

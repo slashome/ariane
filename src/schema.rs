@@ -115,6 +115,10 @@ pub enum ValueType {
     /// `<owner>/<repo>:<path>` (ADR-0042). Only the shape (a list of strings)
     /// is checked here; each entry is `doctor`'s `invalid_touch` rule.
     Touches,
+    /// The dated changes of an item's status or holder, oldest first, each
+    /// `<date> <status>[ <holder>][ ~]` (ADR-0045). Only the shape is checked
+    /// with the other keys; each line is `doctor`'s `invalid_history` rule.
+    History,
     /// A list of ids of the node's personas (`[personas."<id>"]`).
     Personas,
     /// One string out of a fixed vocabulary. `&'static` means the vocabulary is
@@ -150,6 +154,7 @@ impl ValueType {
             ValueType::Roles => "list<role>",
             ValueType::Claimant => "claimant",
             ValueType::Touches => "list<touch>",
+            ValueType::History => "list<transition>",
             ValueType::Personas => "list<persona>",
             ValueType::Enum(_) => "enum",
             ValueType::Size => "size",
@@ -178,6 +183,7 @@ impl ValueType {
                 "a handle declared under `[people]`, or `agent:<session>` or `agent:<session>/<agent>`"
             }
             ValueType::Touches => "a list of `<path>` or `<owner>/<repo>:<path>` strings",
+            ValueType::History => "a list of `<date> <status>[ <holder>][ ~]` strings",
             ValueType::Personas => "a list of persona ids declared under `[personas]`",
             ValueType::Enum(_) => "one of its vocabulary",
             ValueType::Size => "an unquoted integer out of 1, 2, 3, 5, 8, 13",
@@ -283,6 +289,12 @@ pub const CORE_KEYS: &[CoreKey] = &[
             (Kind::Reflexion, Requirement::ShouldNot),
             (Kind::Ressource, Requirement::MustNot),
         ],
+    },
+    CoreKey {
+        name: "history",
+        value: ValueType::History,
+        requirement: Requirement::May,
+        by_kind: &[(Kind::Ressource, Requirement::MustNot)],
     },
     CoreKey {
         name: "release",
@@ -993,6 +1005,7 @@ mod tests {
                 "rank",
                 "created",
                 "closed",
+                "history",
                 "release",
                 "target",
                 "refs",
@@ -1149,6 +1162,36 @@ mod tests {
             key("excludes")["requirement"]["question"],
             json!("should_not")
         );
+    }
+
+    #[test]
+    fn the_history_is_kept_by_every_kind_with_a_status_and_exported() {
+        let history = core_key("history").unwrap();
+        assert_eq!(history.value, ValueType::History);
+        for kind in [
+            Kind::Task,
+            Kind::Story,
+            Kind::Epic,
+            Kind::Question,
+            Kind::Reflexion,
+        ] {
+            assert_eq!(history.requirement_for(kind), Requirement::May);
+        }
+        assert_eq!(
+            history.requirement_for(Kind::Ressource),
+            Requirement::MustNot
+        );
+        let exported = export();
+        let key = exported["keys"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|key| key["name"] == "history")
+            .unwrap()
+            .clone();
+        assert_eq!(key["type"], json!("list<transition>"));
+        assert_eq!(key["requirement"]["reflexion"], json!("may"));
+        assert_eq!(key["requirement"]["ressource"], json!("must_not"));
     }
 
     #[test]

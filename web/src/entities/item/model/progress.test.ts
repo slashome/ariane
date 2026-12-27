@@ -35,6 +35,7 @@ const item = (id: string, extra: Partial<Item> = {}): Item => ({
   claimed_by: null,
   touches: [],
   excludes: [],
+  history: [],
   version: 1,
   path: `tree/p/tasks/${id}.md`,
   ...extra,

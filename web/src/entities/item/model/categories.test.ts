@@ -34,6 +34,7 @@ const item: Item = {
   claimed_by: null,
   touches: [],
   excludes: [],
+  history: [],
   version: 1,
   path: 'tree/game/tasks/T001.md',
 }

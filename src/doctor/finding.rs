@@ -230,6 +230,15 @@ pub enum Check {
     DroppedDependency,
     /// Work whose `depends_on` loop back on itself (ADR-0042 §3).
     DependencyCycle,
+    /// A `history` that is not a list of strings, a line that does not read
+    /// as `<date> <status>[ <holder>][ ~]`, or a holder on an item that is
+    /// not a task (ADR-0045 §2).
+    InvalidHistory,
+    /// `history` lines out of chronological order (ADR-0045 §6).
+    HistoryOutOfOrder,
+    /// The last `history` line naming another status than `status`, or
+    /// another holder than `claimed_by` (ADR-0045 §6).
+    HistoryMismatch,
 }
 
 /// One problem found by doctor, serialized as is by `--json`.

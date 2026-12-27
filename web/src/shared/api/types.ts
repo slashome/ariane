@@ -87,6 +87,7 @@ export interface Item {
   claimed_by: string | null
   touches: string[]
   excludes: string[]
+  history: string[]
   ready?: boolean
   unmet?: Unmet[]
   availability?: Availability

@@ -426,7 +426,7 @@ fn every_read_command_answers_in_json_on_every_node_item_and_release() {
 }
 
 #[test]
-fn the_claim_keys_of_the_demo_are_read_back_by_show_and_tasks() {
+fn the_claim_keys_and_the_history_of_the_demo_are_read_back_by_show_and_tasks() {
     let (_directory, root) = demo_repository();
     let config = tempfile::tempdir().unwrap();
     let repo = root.to_str().unwrap();
@@ -448,6 +448,15 @@ fn the_claim_keys_of_the_demo_are_read_back_by_show_and_tasks() {
     };
 
     assert_eq!(shown["claimed_by"], "hermes");
+    assert_eq!(
+        shown["history"],
+        serde_json::json!([
+            "2026-10-06T09:00+02:00 todo ~",
+            "2026-10-14T10:20+02:00 in_progress hermes"
+        ])
+    );
+    assert_eq!(row("T001")["history"], shown["history"]);
+    assert_eq!(row("T002")["history"], serde_json::json!([]));
     assert_eq!(
         shown["touches"],
         serde_json::json!(["apps/web/tracking/map/"])
