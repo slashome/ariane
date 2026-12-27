@@ -125,6 +125,8 @@ The interface's *Unclaim* button (ADR-0012, amended) runs `unclaim --force`, the
 
 A task in the `in_progress` category **without** `claimed_by` is not a finding: existing content and the interface produce it, and it is already held.
 
+> **Amended 2026-12-27: a claim dates itself in `history`** ([ADR-0045](0045-date-every-status-change-in-the-header.md)). A claim, a resumption and a takeover append to the task's `history` the line `<date> <status> <holder>`, and commit it with `claimed_by` in the same one-file commit; `unclaim` appends its line too, without a holder, even when the status stays `waiting` or `blocked`. A holder is thus kept once `claimed_by` is removed, which is what velocity per kind of worker reads.
+
 ## Consequences
 
 - Any number of agents on any number of machines can each take a task without colliding, with nothing to run: the content repository and git's push are the whole mechanism.
