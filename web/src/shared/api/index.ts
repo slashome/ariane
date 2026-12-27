@@ -60,6 +60,7 @@ export {
   syncMonday,
 } from './client'
 export { subscribeToChanges } from './events'
+export type { ChangeScope } from './events'
 export { queryKeys } from './keys'
 export type {
   Availability,

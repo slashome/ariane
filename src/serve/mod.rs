@@ -8,6 +8,9 @@
 //!
 //! Next to the interface, the server opens the front door of `ariane proxy`
 //! ([`crate::proxy`], ADR-0016), whose routes follow the tree as it reloads.
+//! While at least one browser listens to the events, it also probes the
+//! routes' upstreams every [`UPSTREAM_EVERY`] and tells the browsers when one
+//! starts or stops listening, or when a route appears, changes or goes.
 //!
 //! The interface writes too, within limits: it edits four header keys of an
 //! item ([`mod@write`]), the theme and the dashboard pins in the content's
@@ -37,7 +40,9 @@ use std::collections::BTreeMap;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use axum::Router;
@@ -47,12 +52,39 @@ use tokio::sync::{broadcast, watch as signal};
 use crate::cli::ServeArgs;
 use crate::config::Config;
 use crate::history::History;
-use crate::proxy::machine::Machine;
+use crate::proxy::machine::{Machine, Upstream};
 use crate::tree::{NodePath, Tree};
+
+/// How often the routes' upstreams are probed while a browser listens to
+/// `/api/events`.
+const UPSTREAM_EVERY: Duration = Duration::from_secs(2);
+
+/// What a `changed` event of `/api/events` tells the browsers to refetch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scope {
+    /// The tree was reloaded: everything read from the content.
+    Tree,
+    /// A route's upstream started or stopped listening, or the routes changed:
+    /// the checks of `ariane proxy`.
+    Proxy,
+    /// A stream missed messages and cannot tell which: both.
+    All,
+}
+
+impl Scope {
+    /// The data of the `changed` event, such as `{"scope":"tree"}`.
+    pub fn data(self) -> &'static str {
+        match self {
+            Scope::Tree => r#"{"scope":"tree"}"#,
+            Scope::Proxy => r#"{"scope":"proxy"}"#,
+            Scope::All => r#"{"scope":"all"}"#,
+        }
+    }
+}
 
 /// What every request handler shares: the repository root, the tree loaded from
 /// it with the date of each node's latest commit and of each file, and the
-/// channel that announces each reload to the open event streams.
+/// channel that announces each change to the open event streams.
 ///
 /// The tree sits behind a [`RwLock`]: handlers take short read locks to build
 /// their response, the watcher takes a write lock only to swap in a freshly
@@ -75,8 +107,12 @@ pub struct State {
     /// a claim of another process, before answering that the repository is
     /// busy ([`crate::clone_lock`]).
     pub lock_wait: std::time::Duration,
-    /// Sends one message per reload; each `/api/events` stream subscribes to it.
-    pub changes: broadcast::Sender<()>,
+    /// Sends one message per reload and per change of the routes' upstreams;
+    /// each `/api/events` stream subscribes to it.
+    pub changes: broadcast::Sender<Scope>,
+    /// How many `/api/events` streams are open, each counted by its
+    /// [`Subscriber`]; the upstreams are probed only while it is above zero.
+    pub subscribers: AtomicUsize,
     /// Turns `true` when the server stops, which ends every `/api/events`
     /// stream so the graceful shutdown is not held open by a browser tab.
     pub stopping: signal::Sender<bool>,
@@ -120,6 +156,7 @@ impl State {
             busy: Mutex::new(()),
             lock_wait: crate::clone_lock::wait(crate::clone_lock::SERVE_WAIT),
             changes,
+            subscribers: AtomicUsize::new(0),
             stopping,
             config,
             machine,
@@ -158,8 +195,26 @@ impl State {
             .dates
             .write()
             .map_err(|_| anyhow::anyhow!("the date lock is poisoned"))? = files;
-        let _ = self.changes.send(());
+        let _ = self.changes.send(Scope::Tree);
         Ok(())
+    }
+}
+
+/// One open `/api/events` stream, counted in [`State::subscribers`] from its
+/// creation until it is dropped with the stream.
+pub struct Subscriber(Arc<State>);
+
+impl Subscriber {
+    /// Counts one more open stream on `state`.
+    pub fn new(state: Arc<State>) -> Subscriber {
+        state.subscribers.fetch_add(1, Ordering::Relaxed);
+        Subscriber(state)
+    }
+}
+
+impl Drop for Subscriber {
+    fn drop(&mut self) {
+        self.0.subscribers.fetch_sub(1, Ordering::Relaxed);
     }
 }
 
@@ -343,6 +398,7 @@ async fn serve(
     eprintln!("ariane serve: {} on {url} (Ctrl-C to stop)", root.display());
     if neighbours == Neighbours::Join {
         open_front_door(&state, config).await;
+        watch_upstreams(state.clone());
     }
     if open {
         let url = match neighbours {
@@ -421,6 +477,48 @@ async fn open_front_door(state: &Arc<State>, config: &Config) {
             eprintln!("ariane serve: the front door stopped: {error:#}");
         }
     });
+}
+
+/// Probes the routes' upstreams every [`UPSTREAM_EVERY`] until the server
+/// stops, through [`look_at_upstreams`].
+fn watch_upstreams(state: Arc<State>) {
+    tokio::spawn(async move {
+        let mut last = None;
+        let mut ticks = tokio::time::interval(UPSTREAM_EVERY);
+        ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        while !*state.stopping.borrow() {
+            ticks.tick().await;
+            look_at_upstreams(&state, &mut last).await;
+        }
+    });
+}
+
+/// Probes the upstream of every route of the tree as it is now, on the
+/// blocking pool, and announces [`Scope::Proxy`] when what it sees differs
+/// from `last`: a port that starts or stops listening, a route added,
+/// edited or removed. Returns whether it announced.
+///
+/// Nothing is probed while no `/api/events` stream is open. The first look
+/// only records what it sees: the browser fetched the checks as it opened.
+async fn look_at_upstreams(state: &Arc<State>, last: &mut Option<Vec<Upstream>>) -> bool {
+    if state.subscribers.load(Ordering::Relaxed) == 0 {
+        return false;
+    }
+    let table = match state.tree.read() {
+        Ok(tree) => crate::proxy::Table::of(&tree, &state.config.server),
+        Err(_) => return false,
+    };
+    let Ok(seen) =
+        tokio::task::spawn_blocking(move || crate::proxy::machine::upstreams(&table)).await
+    else {
+        return false;
+    };
+    let changed = last.as_ref().is_some_and(|previous| *previous != seen);
+    *last = Some(seen);
+    if changed {
+        let _ = state.changes.send(Scope::Proxy);
+    }
+    changed
 }
 
 /// Waits for Ctrl-C, then asks every event stream to end so the graceful
@@ -2749,6 +2847,109 @@ mod tests {
             body.is_ok(),
             "the event stream stayed open after the stop signal"
         );
+    }
+
+    /// The data of the next `changed` event of an `/api/events` response.
+    async fn next_event(body: &mut Body) -> String {
+        let frame = tokio::time::timeout(std::time::Duration::from_secs(1), body.frame())
+            .await
+            .expect("no event within a second")
+            .unwrap()
+            .unwrap();
+        String::from_utf8(frame.into_data().unwrap().to_vec()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn an_event_stream_is_counted_while_it_is_open() {
+        let repo = sample();
+        let state = state(&repo);
+        let response = router(state.clone())
+            .oneshot(Request::get("/api/events").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(state.subscribers.load(Ordering::Relaxed), 1);
+        drop(response);
+        assert_eq!(state.subscribers.load(Ordering::Relaxed), 0);
+    }
+
+    #[tokio::test]
+    async fn the_event_stream_carries_the_scope_and_turns_a_lag_into_all() {
+        let repo = sample();
+        let state = state(&repo);
+        let response = router(state.clone())
+            .oneshot(Request::get("/api/events").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let mut body = response.into_body();
+        state.changes.send(Scope::Proxy).unwrap();
+        let event = next_event(&mut body).await;
+        assert!(event.contains("event: changed"), "{event}");
+        assert!(event.contains(r#"data: {"scope":"proxy"}"#), "{event}");
+        state.changes.send(Scope::Tree).unwrap();
+        assert!(next_event(&mut body).await.contains(r#"{"scope":"tree"}"#));
+        for _ in 0..20 {
+            state.changes.send(Scope::Tree).unwrap();
+        }
+        assert!(next_event(&mut body).await.contains(r#"{"scope":"all"}"#));
+    }
+
+    /// A repository whose node `p` routes `p.local` to `port`.
+    fn routed(port: u16) -> Repo {
+        let repo = sample();
+        repo.write(
+            "p/node.toml",
+            &format!("[proxy]\nhost = \"p.local\"\nport = {port}\n"),
+        );
+        repo
+    }
+
+    #[tokio::test]
+    async fn the_upstreams_are_not_probed_while_no_event_stream_is_open() {
+        let upstream = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let repo = routed(upstream.local_addr().unwrap().port());
+        let state = state(&repo);
+        let mut last = None;
+        assert!(!look_at_upstreams(&state, &mut last).await);
+        assert_eq!(last, None);
+    }
+
+    #[tokio::test]
+    async fn an_upstream_whose_listening_changed_is_announced_with_scope_proxy() {
+        let upstream = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let repo = routed(upstream.local_addr().unwrap().port());
+        let state = state(&repo);
+        let _subscriber = Subscriber::new(state.clone());
+        let mut changes = state.changes.subscribe();
+        let mut last = None;
+        assert!(!look_at_upstreams(&state, &mut last).await);
+        assert!(last.as_ref().unwrap()[1].listening);
+        assert!(changes.try_recv().is_err());
+        if let Some(previous) = last.as_mut() {
+            previous[1].listening = false;
+        }
+        assert!(look_at_upstreams(&state, &mut last).await);
+        assert!(last.as_ref().unwrap()[1].listening);
+        assert_eq!(changes.try_recv().unwrap(), Scope::Proxy);
+        assert!(changes.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn a_route_written_by_hand_is_announced_with_scope_proxy() {
+        let repo = sample();
+        let state = state(&repo);
+        let _subscriber = Subscriber::new(state.clone());
+        let mut last = None;
+        assert!(!look_at_upstreams(&state, &mut last).await);
+        assert_eq!(last.as_ref().unwrap().len(), 1);
+        repo.write(
+            "p/node.toml",
+            &format!("[proxy]\nhost = \"p.local\"\nport = {}\n", closed_port()),
+        );
+        state.reload().unwrap();
+        let mut changes = state.changes.subscribe();
+        assert!(look_at_upstreams(&state, &mut last).await);
+        assert_eq!(last.as_ref().unwrap()[1].host, "p.local");
+        assert_eq!(changes.try_recv().unwrap(), Scope::Proxy);
     }
 
     #[tokio::test]

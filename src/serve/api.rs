@@ -42,9 +42,9 @@ use serde_json::{Value, json};
 use tokio_stream::wrappers::{BroadcastStream, WatchStream};
 use tokio_stream::{Stream, StreamExt};
 
-use super::State;
 use super::git;
 use super::write::{self, Move, Patch, Refusal};
+use super::{Scope, State, Subscriber};
 use crate::calendar::write::{
     BlockSpec, BusySpec, Change as CalendarChange, NodeChange, Refusal as CalendarRefusal,
 };
@@ -311,25 +311,33 @@ pub async fn repo(Shared(state): Shared<Arc<State>>) -> Response {
 }
 
 /// `GET /api/events`: a Server-Sent Events stream that emits `changed` with
-/// `{"scope":"tree"}` after each reload, and a keep-alive comment every 15 s.
+/// `{"scope":"tree"}` after each reload, `{"scope":"proxy"}` when a route's
+/// upstream starts or stops listening or the routes change, and a keep-alive
+/// comment every 15 s.
 ///
-/// Each stream subscribes to the state's broadcast channel. A slow client that
-/// misses messages gets a lag error from the channel; it is turned into one more
-/// `changed` event, since all a client does with it is refetch. The stream ends
-/// when the server starts stopping: reloads become `Some`, the stop signal
-/// becomes `None`, and `take_while` cuts the merged stream at the first `None`.
+/// Each stream subscribes to the state's broadcast channel and is counted by a
+/// [`Subscriber`] it holds until it is dropped, which is what keeps the
+/// upstreams probed. A slow client that misses messages gets a lag error from
+/// the channel; since it cannot tell what it missed, it becomes one `changed`
+/// event with `{"scope":"all"}`. The stream ends when the server starts
+/// stopping: changes become `Some`, the stop signal becomes `None`, and
+/// `map_while` cuts the merged stream at the first `None`.
 pub async fn events(
     Shared(state): Shared<Arc<State>>,
 ) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
-    let reloads = BroadcastStream::new(state.changes.subscribe()).map(|_| Some(()));
+    let subscriber = Subscriber::new(state.clone());
+    let changes = BroadcastStream::new(state.changes.subscribe())
+        .map(|received| Some(received.unwrap_or(Scope::All)));
     let stop = WatchStream::new(state.stopping.subscribe())
         .filter(|stopping| *stopping)
         .map(|_| None);
-    let stream = reloads.merge(stop).take_while(Option::is_some).map(|_| {
-        Ok(Event::default()
-            .event("changed")
-            .data(r#"{"scope":"tree"}"#))
-    });
+    let stream = changes
+        .merge(stop)
+        .map_while(std::convert::identity)
+        .map(move |scope: Scope| {
+            let _counted = &subscriber;
+            Ok(Event::default().event("changed").data(scope.data()))
+        });
     Sse::new(stream).keep_alive(KeepAlive::new().interval(KEEP_ALIVE).text("keep-alive"))
 }
 

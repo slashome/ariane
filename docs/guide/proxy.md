@@ -9,14 +9,14 @@ The Proxy page gives local names to the interface and to each node's development
 
 ## What it shows
 
-- **Routes**: a table of every name, its port, which node owns it (or the interface itself, from `server.host` in `config.toml`, shown read-only), whether the name is declared in `/etc/hosts`, and whether its upstream is listening.
+- **Routes**: a table of every name, its port, which node owns it (or the interface itself, from `server.host` in `config.toml`, shown read-only), whether the name is declared in `/etc/hosts`, and whether its upstream is listening. The **Upstream** column updates on its own: while the interface is open, `ariane serve` probes each route's port every 2 seconds, so a dev server you start or stop, or a route written by hand in a `node.toml`, shows up within a couple of seconds.
 - **The chain**, foldable, open automatically when something is broken: the same checks as `ariane proxy status`, from the machine inward to each route, each with its hint when it fails.
 - **The root step**, foldable, open when something needs it: the `ariane proxy setup` and `ariane proxy teardown` commands, copyable, with what each one does. The interface never runs them itself — they need `sudo`.
 - Anything left out of the routes (an invalid or duplicated `[proxy]` table) under "Left out".
 
 ## What you can do
 
-- **Re-check** every link on demand.
+- **Re-check** every link on demand — the chain (aliases, redirects, `/etc/hosts`) is not watched, only checked on load, on Re-check, and every 30 seconds for the sidebar's dot.
 - **Add a route**: pick a node, a host (suggested from the node's name) and a port; written to that node's `node.toml` as a `[proxy]` table for its first route, or added as a `[[proxy]]` entry from the second. A node can run several servers this way, each under its own name.
 - **Edit** or **remove** a route of a node — the interface's own route, from `config.toml`, cannot be edited or removed here.
 - After adding or editing a route whose name is not yet in `/etc/hosts`, a reminder appears to run `ariane proxy setup` again.
