@@ -1,0 +1,36 @@
+{
+  "data": {
+    "boards": [
+      {
+        "activity_logs": [
+          {
+            "event": "update_column_value",
+            "data": "{\"board_id\": 7, \"group_id\": \"topics\", \"is_top_group\": true, \"pulse_id\": 1001, \"pulse_name\": \"Ticket 1001\", \"column_id\": \"task_status\", \"column_type\": \"color\", \"column_title\": \"Status\", \"value\": {\"label\": {\"index\": 8, \"text\": \"Done\", \"style\": {\"color\": \"#fdab3d\", \"border\": \"#e99729\", \"var_name\": \"orange\"}, \"is_done\": true}, \"post_id\": null}, \"previous_value\": {\"label\": {\"index\": 0, \"text\": \"Doing\", \"style\": {\"color\": \"#fdab3d\", \"border\": \"#e99729\", \"var_name\": \"orange\"}, \"is_done\": false}, \"post_id\": null}, \"is_column_flagged\": false, \"previous_textual_value\": \"Doing\", \"textual_value\": \"Done\"}",
+            "created_at": "17886264000000000"
+          },
+          {
+            "event": "update_column_value",
+            "data": "{\"board_id\": 7, \"group_id\": \"topics\", \"is_top_group\": true, \"pulse_id\": 1001, \"pulse_name\": \"Ticket 1001\", \"column_id\": \"task_status\", \"column_type\": \"color\", \"column_title\": \"Status\", \"value\": {\"label\": {\"index\": 0, \"text\": \"Doing\", \"style\": {\"color\": \"#fdab3d\", \"border\": \"#e99729\", \"var_name\": \"orange\"}, \"is_done\": false}, \"post_id\": null}, \"previous_value\": {\"label\": {\"index\": 5, \"text\": \"BACKLOG\", \"style\": {\"color\": \"#fdab3d\", \"border\": \"#e99729\", \"var_name\": \"orange\"}, \"is_done\": false}, \"post_id\": null}, \"is_column_flagged\": false, \"previous_textual_value\": \"BACKLOG\", \"textual_value\": \"Doing\"}",
+            "created_at": "17884269300000000"
+          },
+          {
+            "event": "update_column_value",
+            "data": "{\"board_id\": 7, \"group_id\": \"topics\", \"is_top_group\": true, \"pulse_id\": 1002, \"pulse_name\": \"Ticket 1002\", \"column_id\": \"task_status\", \"column_type\": \"color\", \"column_title\": \"Status\", \"value\": {\"label\": {\"index\": 0, \"text\": \"Doing\", \"style\": {\"color\": \"#fdab3d\", \"border\": \"#e99729\", \"var_name\": \"orange\"}, \"is_done\": false}, \"post_id\": null}, \"previous_value\": null, \"is_column_flagged\": false, \"previous_textual_value\": null, \"textual_value\": \"Doing\"}",
+            "created_at": "17890416000000000"
+          },
+          {
+            "event": "update_column_value",
+            "data": "{\"board_id\": 7, \"group_id\": \"topics\", \"is_top_group\": true, \"pulse_id\": 1003, \"pulse_name\": \"Ticket 1003\", \"column_id\": \"priority\", \"column_type\": \"color\", \"column_title\": \"Status\", \"value\": {\"label\": {\"index\": 2, \"text\": \"High\", \"style\": {\"color\": \"#fdab3d\", \"border\": \"#e99729\", \"var_name\": \"orange\"}, \"is_done\": false}, \"post_id\": null}, \"previous_value\": {\"label\": {\"index\": 1, \"text\": \"Low\", \"style\": {\"color\": \"#fdab3d\", \"border\": \"#e99729\", \"var_name\": \"orange\"}, \"is_done\": false}, \"post_id\": null}, \"is_column_flagged\": false, \"previous_textual_value\": \"Low\", \"textual_value\": \"High\"}",
+            "created_at": "17891280000000000"
+          },
+          {
+            "event": "create_pulse",
+            "data": "{\"board_id\": 7, \"group_id\": \"topics\", \"pulse_id\": 1003, \"pulse_name\": \"Ticket 1003\"}",
+            "created_at": "17889480000000000"
+          }
+        ]
+      }
+    ]
+  },
+  "account_id": 1
+}

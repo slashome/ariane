@@ -55,6 +55,8 @@ The owner settled the format in `slashome/ariane#S020` (2026-10-29), before clai
 
 10. **No version change.** An optional key leaves every file valid, as `rank` and `closed` did; the schema stays at `ariane: 3`.
 
+> **Amended 2026-12-27: the recovery is a repair of `ariane fix`** (`slashome/ariane#T077`). An item with a status and no `history` is the `missing_history` warning of point 6, and its remedy recovers the whole key rather than appending one line: `ariane fix` already holds the dry run, `--apply`, the git walk and the date of the catch-up, and a second command would split one repair across two names. Sources are taken in order and never mixed within an item: the tracker's activity log, when every label it gives reads as exactly one status of the node's workflow; git otherwise; one line dated now when neither knows anything. An ambiguous label sends the whole item to git, since a history half-guessed from labels would look observed where it is not. Monday is only read, a missing token or an unreachable API falls back on git with a note rather than failing the repair, and an item that has a `history` is never recovered again, so the command stays idempotent. The tracker gives no holder; the line that brings the history up to the header adds the current one.
+
 ## Consequences
 
 - Durations become measurable from the file alone: time in `in_progress`, in `testing`, in `waiting`, per holder, per size and per node. `slashome/ariane#R022` can replace the declared hours and the half day of [ADR-0044](0044-forecast-work-held-by-others-beside-the-owners-sequence.md) by measured ones.

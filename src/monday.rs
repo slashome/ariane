@@ -22,6 +22,8 @@
 //! `$XDG_STATE_HOME/ariane/monday.json`, recorded by every sync, a dry run
 //! included, for the tickets found in step. Without `--apply`, nothing is sent.
 //! The token comes from `secrets.toml` ([`crate::secrets`]), by account.
+//! [`activity`] reads, and never writes, the activity log a ticket's
+//! `history` is recovered from (ADR-0045 §8).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -30,6 +32,8 @@ use std::process::ExitCode;
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
 use serde_json::{Value, json};
+
+pub mod activity;
 
 use crate::cli::SyncArgs;
 use crate::node::{Category, Person};
@@ -179,18 +183,26 @@ fn tickets<'a>(
     };
     items
         .into_iter()
-        .filter(|item| item.kind != crate::item::Kind::Reflexion)
         .filter_map(|item| {
-            let binding =
-                Binding::from_tracker(tree.configs.effective(&item.node).tracker.as_ref()?)?;
-            let ticket = item
-                .document
-                .texts("external")
-                .into_iter()
-                .find_map(|entry| entry.strip_prefix("monday:")?.parse().ok())?;
+            let (ticket, binding) = ticket_of(tree, item)?;
             Some((item, ticket, binding))
         })
         .collect()
+}
+
+/// The ticket of `item` and the binding of its node, when the item is not a
+/// reflexion, names an `external: monday:<id>` and its node is bound to monday.
+pub fn ticket_of(tree: &Tree, item: &Item) -> Option<(u64, Binding)> {
+    if item.kind == crate::item::Kind::Reflexion {
+        return None;
+    }
+    let binding = Binding::from_tracker(tree.configs.effective(&item.node).tracker.as_ref()?)?;
+    let ticket = item
+        .document
+        .texts("external")
+        .into_iter()
+        .find_map(|entry| entry.strip_prefix("monday:")?.parse().ok())?;
+    Some((ticket, binding))
 }
 
 /// Plans the sync of `bound` tickets, given their current labels and the state of the last sync.

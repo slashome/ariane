@@ -9,6 +9,8 @@ size: 5
 impact: low
 release: plus-tard
 created: 2026-10-20
+history:
+- '2026-10-20T09:00+01:00 backlog ~'
 ---
 
 # T010 — Water landing mode

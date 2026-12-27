@@ -10,6 +10,8 @@ impact: medium
 parent: S003
 created: 2026-09-22
 alloy: bronze
+history:
+- '2026-09-22T09:00+01:00 heat-test ~'
 ---
 
 # T002 — Heat the hull before contact

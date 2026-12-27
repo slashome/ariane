@@ -456,7 +456,10 @@ fn the_claim_keys_and_the_history_of_the_demo_are_read_back_by_show_and_tasks() 
         ])
     );
     assert_eq!(row("T001")["history"], shown["history"]);
-    assert_eq!(row("T002")["history"], serde_json::json!([]));
+    assert_eq!(
+        row("T002")["history"],
+        serde_json::json!(["2026-10-06T09:00+01:00 todo ~"])
+    );
     assert_eq!(
         shown["touches"],
         serde_json::json!(["apps/web/tracking/map/"])

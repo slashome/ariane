@@ -21,6 +21,8 @@ answer: seven
 answered: 2026-11-20
 outcome:
 - T007
+history:
+- '2026-11-20T18:00+01:00 answered ~'
 ---
 
 # Q004 — Seven or nine levels for the first release?

@@ -13,6 +13,8 @@ waiting_for:
 - hephaestus
 waiting_on: other
 waiting_since: 2026-11-16
+history:
+- '2026-11-16T09:00+01:00 waiting-parts ~'
 ---
 
 # T008 — Recognise friendly ships

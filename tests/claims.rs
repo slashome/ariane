@@ -150,11 +150,17 @@ impl Fixture {
         history_of(&self.read(index, relative))
     }
 
-    /// Asserts that `ariane doctor --all` finds nothing in clone `index`.
+    /// Asserts that `ariane doctor --all` finds nothing in clone `index` but
+    /// `missing_history`, which the fixture's items, written without
+    /// `history`, raise until `ariane fix` recovers it.
     fn assert_doctor_clean(&self, index: usize) {
         let output = self.run(index, &["doctor", "--all", "--json"]);
-        let findings: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-        assert_eq!(findings, serde_json::json!([]), "{}", stdout(&output));
+        let findings: Vec<serde_json::Value> = serde_json::from_slice(&output.stdout).unwrap();
+        let findings: Vec<&serde_json::Value> = findings
+            .iter()
+            .filter(|finding| finding["check"] != "missing_history")
+            .collect();
+        assert!(findings.is_empty(), "{}", stdout(&output));
     }
 
     /// Makes clone `index` run `arguments` in clone `other` right after its

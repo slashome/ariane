@@ -12,6 +12,8 @@ priority: high
 created: 2026-10-09
 refs:
 - R001
+history:
+- '2026-10-09T09:00+01:00 blocked ~'
 ---
 
 # T002 — Find a wax that holds above 300 m

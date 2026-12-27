@@ -9,6 +9,8 @@ impact: medium
 release: '0.8'
 created: 2026-09-10
 closed: 2026-10-28
+history:
+- '2026-10-28T18:00+01:00 done ~'
 ---
 
 # E003 — Bench prototype

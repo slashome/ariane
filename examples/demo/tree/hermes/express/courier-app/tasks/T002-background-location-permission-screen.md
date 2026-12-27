@@ -14,6 +14,8 @@ branches:
 claimed_by: 'agent:5d2e7b10'
 touches:
 - 'apps/courier/permissions/'
+history:
+- '2026-10-21T09:00+01:00 in_progress agent:5d2e7b10 ~'
 ---
 
 # T002 — Background location permission screen

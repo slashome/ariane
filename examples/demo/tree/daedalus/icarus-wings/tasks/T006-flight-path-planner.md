@@ -11,6 +11,8 @@ depends_on:
 size: 3
 impact: high
 created: 2026-10-12
+history:
+- '2026-10-12T09:00+01:00 todo ~'
 ---
 
 # T006 — Flight path planner

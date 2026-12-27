@@ -11,6 +11,8 @@ depends_on:
 size: 3
 impact: high
 created: 2026-10-01
+history:
+- '2026-10-01T09:00+01:00 todo ~'
 ---
 
 # T003 — Exit door controller

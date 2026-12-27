@@ -11,6 +11,8 @@ impact: medium
 created: 2026-10-10
 excludes:
 - T009
+history:
+- '2026-10-10T09:00+01:00 backlog ~'
 ---
 
 # T010 — Avoid the river Styx after dark

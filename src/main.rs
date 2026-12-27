@@ -92,6 +92,9 @@ mod rank;
 /// Whether a piece of work is ready: the one rule the forecast, the CLI and
 /// the interface share (ADR-0042 §3).
 mod ready;
+/// The recovery of `history` for the items written before the key, from
+/// monday or git (ADR-0045 §8).
+mod recover;
 /// Parents, children, dependencies and dependents of items.
 mod relations;
 /// The effective release of an item, through its story and epic, and

@@ -10,6 +10,8 @@ release: '2.4'
 created: 2026-10-01
 external:
 - 'monday:7300001001'
+history:
+- '2026-10-01T09:00+01:00 in_progress ~'
 ---
 
 # E001 — Live tracking

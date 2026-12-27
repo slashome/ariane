@@ -12,6 +12,8 @@ waiting_for:
 - croesus
 waiting_on: answer
 waiting_since: 2026-11-26
+history:
+- '2026-11-26T09:00+01:00 waiting ~'
 ---
 
 # T003 — Bug report: misleading answer

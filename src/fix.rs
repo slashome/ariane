@@ -10,8 +10,13 @@
 //! when the last line names another status or holder, it appends the line
 //! that names them, marked deduced and dated from the commit where git first
 //! saw them in the run of versions that reaches the file's last commit, else
-//! now, and never before the last line. It never rewrites a line, and never
-//! gives a `history` to an item that has none.
+//! now, and never before the last line. It never rewrites a line. The fourth
+//! recovers the `history` of an item that has a status and none
+//! ([`crate::recover`], ADR-0045 §8): from the activity log of its monday
+//! ticket, else from git, else one line dated now, every line deduced. It
+//! reads monday and never writes to it; without a token for the account, or
+//! when monday cannot be reached, it says so and falls back on git. An item
+//! that has a `history` is never recovered again.
 //!
 //! An id lives in the file name, so a new id — a task promoted to a story —
 //! means a new name, and every link to the old one breaks. This command is the
@@ -41,6 +46,8 @@ use serde::Serialize;
 use crate::cli::FixArgs;
 use crate::history::{History, Version};
 use crate::item::{self, Document, Kind, LEGACY_BACKLOG};
+use crate::monday::activity::ActivityLog;
+use crate::recover::{self, Source};
 use crate::schema::is_valid_id;
 use crate::status::history as lines;
 use crate::tree::{Item, NodePath, Tree};
@@ -108,7 +115,13 @@ pub enum Outcome {
     NeedsHuman,
     /// A `history` line appended, or to be by `--apply`.
     Recorded,
+    /// A `history` recovered for an item without one, or to be by `--apply`.
+    Recovered,
 }
+
+/// Opens the activity log of a monday account; `None` when no token is
+/// stored for it.
+pub type Connect<'a> = &'a dyn Fn(&str) -> Result<Option<Box<dyn ActivityLog>>>;
 
 /// One file to rename or move, with the references rewritten for it.
 #[derive(Debug, Serialize)]
@@ -127,6 +140,12 @@ pub struct Entry {
     /// The `history` line appended to the file.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line: Option<String>,
+    /// The `history` recovered for the file, oldest first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub lines: Vec<String>,
+    /// Where the recovered `history` comes from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<Source>,
     #[serde(skip)]
     file: PathBuf,
     #[serde(skip)]
@@ -142,7 +161,19 @@ pub struct Entry {
 /// Fails when a file cannot be read, written or renamed.
 pub fn run(tree: &Tree, args: &FixArgs, scope: Option<&NodePath>) -> Result<ExitCode> {
     let markdown = markdown_files(tree)?;
-    let (entries, texts) = plan(tree, scope, &markdown)?;
+    let secrets = crate::secrets::file();
+    let connect = |account: &str| -> Result<Option<Box<dyn ActivityLog>>> {
+        Ok(crate::secrets::token(&secrets, "monday", account)?
+            .map(|token| Box::new(crate::monday::Http::new(token)) as Box<dyn ActivityLog>))
+    };
+    let Plan {
+        entries,
+        texts,
+        notes,
+    } = plan(tree, scope, &markdown, &connect)?;
+    for note in &notes {
+        eprintln!("{note}");
+    }
     if args.apply {
         let moves: Vec<(PathBuf, PathBuf)> = entries
             .iter()
@@ -202,7 +233,8 @@ fn plan(
     tree: &Tree,
     scope: Option<&NodePath>,
     markdown: &BTreeMap<PathBuf, String>,
-) -> Result<(Vec<Entry>, BTreeMap<PathBuf, String>)> {
+    connect: Connect<'_>,
+) -> Result<Plan> {
     let mut entries = Vec::new();
     let mut taken: Vec<PathBuf> = Vec::new();
     for item in tree.items_within(scope) {
@@ -217,6 +249,8 @@ fn plan(
             rewritten: BTreeMap::new(),
             mentioned: Vec::new(),
             line: None,
+            lines: Vec::new(),
+            source: None,
             file: item.file.clone(),
             target: None,
         };
@@ -247,7 +281,22 @@ fn plan(
         }
     }
     catch_up(tree, scope, markdown, &mut texts, &mut entries)?;
-    Ok((entries, texts))
+    let notes = recover(tree, scope, markdown, connect, &mut texts, &mut entries)?;
+    Ok(Plan {
+        entries,
+        texts,
+        notes,
+    })
+}
+
+/// What `ariane fix` would write.
+struct Plan {
+    /// One entry per file moved, needing a human, or given `history` lines.
+    entries: Vec<Entry>,
+    /// The rewritten texts, keyed by the path each file has before any move.
+    texts: BTreeMap<PathBuf, String>,
+    /// The monday accounts and boards that could not be read.
+    notes: Vec<String>,
 }
 
 /// Appends, to the text of each item of `scope` whose last `history` line
@@ -293,11 +342,154 @@ fn catch_up(
             rewritten: BTreeMap::new(),
             mentioned: Vec::new(),
             line: Some(line),
+            lines: Vec::new(),
+            source: None,
             file: item.file.clone(),
             target: None,
         });
     }
     Ok(())
+}
+
+/// Gives each item of `scope` that has a status and no `history` the lines
+/// [`crate::recover`] rebuilds, on top of what the moves already rewrote in
+/// `texts`; adds one entry per item. Gives the notes on the monday accounts
+/// it could not read, whose items fell back on git.
+fn recover(
+    tree: &Tree,
+    scope: Option<&NodePath>,
+    markdown: &BTreeMap<PathBuf, String>,
+    connect: Connect<'_>,
+    texts: &mut BTreeMap<PathBuf, String>,
+    entries: &mut Vec<Entry>,
+) -> Result<Vec<String>> {
+    let missing = crate::doctor::histories_missing(tree, scope);
+    if missing.is_empty() {
+        return Ok(Vec::new());
+    }
+    let items: Vec<&Item> = tree
+        .items_within(scope)
+        .filter(|item| missing.contains(&relative(tree, &item.file)))
+        .collect();
+    let (tickets, notes) = monday_changes(tree, &items, connect);
+    let git = History::read(&tree.root);
+    let now = lines::now();
+    for item in items {
+        let Some(text) = texts.get(&item.file).or_else(|| markdown.get(&item.file)) else {
+            continue;
+        };
+        let document = Document::parse(text);
+        let Some(mut header) = document.mapping().cloned() else {
+            continue;
+        };
+        let from_monday = crate::monday::ticket_of(tree, item).and_then(|(ticket, binding)| {
+            let workflow = tree.configs.effective(&item.node).workflow;
+            recover::from_monday(tickets.get(&ticket)?, |label| {
+                recover::status_of_label(&binding.reads, &workflow, label)
+            })
+        });
+        let since = since(&git, item);
+        let (drafts, source) = match from_monday {
+            Some(drafts) => (drafts, Source::Monday),
+            None => {
+                let versions = git
+                    .versions
+                    .get(&item.relative)
+                    .map_or(&[][..], Vec::as_slice);
+                let drafts = recover::from_git(item.kind, versions);
+                let source = if drafts.is_empty() && since.is_none() {
+                    Source::Now
+                } else {
+                    Source::Git
+                };
+                (drafts, source)
+            }
+        };
+        let mark = lines::Mark::of(&header, item.kind);
+        let recovered = recover::lines(item.kind, drafts, &mark, since, &now);
+        if recovered.is_empty() {
+            continue;
+        }
+        let sequence = recovered
+            .iter()
+            .map(|line| yaml_serde::Value::String(line.clone()))
+            .collect();
+        item::set_key(
+            &mut header,
+            "history",
+            Some(yaml_serde::Value::Sequence(sequence)),
+        );
+        texts.insert(item.file.clone(), item::render(&header, &document.body)?);
+        entries.push(Entry {
+            from: relative(tree, &item.file),
+            to: None,
+            outcome: Outcome::Recovered,
+            reason: None,
+            rewritten: BTreeMap::new(),
+            mentioned: Vec::new(),
+            line: None,
+            lines: recovered,
+            source: Some(source),
+            file: item.file.clone(),
+            target: None,
+        });
+    }
+    Ok(notes)
+}
+
+/// The label changes of the monday tickets of `items`, by ticket, read once
+/// per account, board and column; and a note for each account whose log
+/// could not be read, its items left to git.
+fn monday_changes(
+    tree: &Tree,
+    items: &[&Item],
+    connect: Connect<'_>,
+) -> (
+    BTreeMap<u64, Vec<crate::monday::activity::LabelChange>>,
+    Vec<String>,
+) {
+    let mut groups: BTreeMap<(String, u64, String), Vec<u64>> = BTreeMap::new();
+    for item in items {
+        if let Some((ticket, binding)) = crate::monday::ticket_of(tree, item) {
+            groups
+                .entry((binding.account, binding.board, binding.column))
+                .or_default()
+                .push(ticket);
+        }
+    }
+    let mut changes = BTreeMap::new();
+    let mut notes = Vec::new();
+    let mut logs: BTreeMap<String, Option<Box<dyn ActivityLog>>> = BTreeMap::new();
+    for ((account, board, column), tickets) in groups {
+        if !logs.contains_key(&account) {
+            let log = match connect(&account) {
+                Ok(Some(log)) => Some(log),
+                Ok(None) => {
+                    notes.push(format!(
+                        "monday: no token for `{account}`, its items are recovered from git (run `ariane connect monday --account {account}` to read their tickets)"
+                    ));
+                    None
+                }
+                Err(error) => {
+                    notes.push(format!(
+                        "monday: cannot read the token of `{account}` ({error:#}), its items are recovered from git"
+                    ));
+                    None
+                }
+            };
+            logs.insert(account.clone(), log);
+        }
+        let Some(log) = logs.get(&account).and_then(Option::as_ref) else {
+            continue;
+        };
+        match log.label_changes(board, &column, &tickets) {
+            Ok(read) => changes.extend(read),
+            Err(error) => notes.push(format!(
+                "monday: cannot read the activity log of board {board} ({error:#}), its items are recovered from git"
+            )),
+        }
+    }
+    (changes, notes)
 }
 
 /// When git first saw `item` with the status of its header, and the holder
@@ -714,7 +906,20 @@ fn relative(tree: &Tree, path: &Path) -> String {
 fn report(entries: &[Entry], applied: bool) {
     let verb = if applied { "moved" } else { "would move" };
     let append = if applied { "appended" } else { "would append" };
+    let give = if applied { "gave" } else { "would give" };
     for entry in entries {
+        if let (Outcome::Recovered, Some(source)) = (&entry.outcome, &entry.source) {
+            let source = match source {
+                Source::Monday => "its monday ticket",
+                Source::Git => "git",
+                Source::Now => "nothing, dated now",
+            };
+            println!("{give} {} a history from {source}:", entry.from);
+            for line in &entry.lines {
+                println!("  - {line}");
+            }
+            continue;
+        }
         if let (Outcome::Recorded, Some(line)) = (&entry.outcome, &entry.line) {
             println!("{append} `{line}` to the history of {}", entry.from);
             continue;
@@ -740,7 +945,7 @@ fn report(entries: &[Entry], applied: bool) {
     }
     if entries.is_empty() {
         println!(
-            "every file name begins with its id, no item is left in backlog/, and every history ends on its header"
+            "every file name begins with its id, no item is left in backlog/, and every item with a status has a history that ends on its header"
         );
     } else if !applied {
         println!("\nnothing written; run with --apply to write");
@@ -751,7 +956,13 @@ fn report(entries: &[Entry], applied: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::monday::activity::LabelChange;
     use crate::tree::fixture::Repo;
+    use jiff::Timestamp;
+
+    fn no_monday(_: &str) -> Result<Option<Box<dyn ActivityLog>>> {
+        Ok(None)
+    }
 
     /// Rewrites `text`, held by `holder` which does not move, for `old`
     /// renamed `T1-a.md` in its directory.
@@ -939,9 +1150,13 @@ mod tests {
         let repo = sample();
         let tree = Tree::load(repo.root()).unwrap();
         let markdown = markdown_files(&tree).unwrap();
-        let (entries, _) = plan(&tree, None, &markdown).unwrap();
-        assert_eq!(entries.len(), 1);
-        assert_eq!(entries[0].mentioned, ["tree/p/tasks/T2-b.md"]);
+        let entries = plan(&tree, None, &markdown, &no_monday).unwrap().entries;
+        let renamed: Vec<&Entry> = entries
+            .iter()
+            .filter(|entry| entry.outcome == Outcome::Renamed)
+            .collect();
+        assert_eq!(renamed.len(), 1);
+        assert_eq!(renamed[0].mentioned, ["tree/p/tasks/T2-b.md"]);
         assert_eq!(run(&tree, &args(true), None).unwrap(), ExitCode::SUCCESS);
         assert!(!repo.root().join("tree/p/tasks/a.md").exists());
         let read = |path: &str| std::fs::read_to_string(repo.root().join(path)).unwrap();
@@ -1018,7 +1233,7 @@ mod tests {
             );
         let tree = Tree::load(repo.root()).unwrap();
         let markdown = markdown_files(&tree).unwrap();
-        let (entries, _) = plan(&tree, None, &markdown).unwrap();
+        let entries = plan(&tree, None, &markdown, &no_monday).unwrap().entries;
         let blocked: Vec<_> = entries
             .iter()
             .filter(|entry| entry.outcome == Outcome::NeedsHuman)
@@ -1042,7 +1257,7 @@ mod tests {
     fn appended(repo: &Repo) -> Vec<String> {
         let tree = Tree::load(repo.root()).unwrap();
         let markdown = markdown_files(&tree).unwrap();
-        let (entries, _) = plan(&tree, None, &markdown).unwrap();
+        let entries = plan(&tree, None, &markdown, &no_monday).unwrap().entries;
         entries
             .into_iter()
             .filter(|entry| entry.outcome == Outcome::Recorded)
@@ -1120,19 +1335,16 @@ mod tests {
     }
 
     #[test]
-    fn an_item_without_history_or_with_a_line_that_does_not_read_is_left_alone() {
+    fn a_history_with_a_line_that_does_not_read_and_a_ressource_are_left_alone() {
         let repo = Repo::new();
-        let bare = task("in_progress", "claimed_by: hermes\n");
         let broken = "---\nariane: 3\nnode: p\nid: T2\ntitle: B\nstatus: doing\nhistory:\n- 2026-12-20T09:00+01:00 todo\n- yesterday todo\n---\n";
         let ressource = "---\nariane: 3\nnode: p\nid: D1\ntitle: R\n---\n";
-        repo.write("p/tasks/T1-a.md", &bare)
-            .write("p/tasks/T2-b.md", broken)
+        repo.write("p/tasks/T2-b.md", broken)
             .write("p/ressources/D1-r.md", ressource);
         let tree = Tree::load(repo.root()).unwrap();
         assert_eq!(run(&tree, &args(true), None).unwrap(), ExitCode::SUCCESS);
         let read =
             |path: &str| std::fs::read_to_string(repo.root().join("tree").join(path)).unwrap();
-        assert_eq!(read("p/tasks/T1-a.md"), bare);
         assert_eq!(read("p/tasks/T2-b.md"), broken);
         assert_eq!(read("p/ressources/D1-r.md"), ressource);
     }
@@ -1209,5 +1421,235 @@ mod tests {
             lines[0].as_str() > "2026-12-24",
             "an uncommitted change is dated now: {lines:?}"
         );
+    }
+
+    fn commit(root: &Path, args: &[&str], date: &str) {
+        let status = std::process::Command::new("git")
+            .arg("-C")
+            .arg(root)
+            .args(args)
+            .env("GIT_AUTHOR_NAME", "test")
+            .env("GIT_AUTHOR_EMAIL", "test@example.com")
+            .env("GIT_COMMITTER_NAME", "test")
+            .env("GIT_COMMITTER_EMAIL", "test@example.com")
+            .env("GIT_AUTHOR_DATE", date)
+            .env("GIT_COMMITTER_DATE", date)
+            .stdout(std::process::Stdio::null())
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?}");
+    }
+
+    fn recovered(entries: &[Entry]) -> Vec<(String, Option<Source>, Vec<String>)> {
+        entries
+            .iter()
+            .filter(|entry| entry.outcome == Outcome::Recovered)
+            .map(|entry| (entry.from.clone(), entry.source, entry.lines.clone()))
+            .collect()
+    }
+
+    #[test]
+    fn an_item_without_history_is_recovered_from_git_through_its_moves_and_only_once() {
+        let repo = Repo::new();
+        let root = repo.root();
+        std::fs::remove_dir_all(root.join(".git")).unwrap();
+        commit(root, &["init", "-q"], "2026-10-01T09:00:00+02:00");
+        let kept = "---\nariane: 3\nnode: p\nid: T2\ntitle: B\nstatus: todo\nhistory:\n- 2026-09-20T09:00+02:00 todo\n---\n";
+        repo.write("p/tasks/a.md", &task("backlog", ""))
+            .write("p/tasks/T2-b.md", kept);
+        commit(root, &["add", "."], "2026-10-01T09:00:00+02:00");
+        commit(root, &["commit", "-qm", "one"], "2026-10-01T09:00:00+02:00");
+        for (status, extra, date) in [
+            ("todo", "", "2026-10-02T09:00:00+02:00"),
+            (
+                "in_progress",
+                "claimed_by: hermes\n",
+                "2026-10-03T09:00:00+02:00",
+            ),
+            (
+                "in_progress",
+                "claimed_by: minos\n",
+                "2026-10-04T09:00:00+02:00",
+            ),
+        ] {
+            repo.write("p/tasks/a.md", &task(status, extra));
+            commit(root, &["commit", "-qam", status], date);
+        }
+        commit(
+            root,
+            &["mv", "tree/p/tasks/a.md", "tree/p/tasks/T1-a.md"],
+            "2026-10-05T09:00:00+02:00",
+        );
+        commit(
+            root,
+            &["commit", "-qm", "rename"],
+            "2026-10-05T09:00:00+02:00",
+        );
+        repo.write("p/tasks/T1-a.md", &task("done", "closed: 2026-10-06\n"));
+        commit(
+            root,
+            &["commit", "-qam", "done"],
+            "2026-10-06T18:30:00+02:00",
+        );
+        std::fs::create_dir_all(root.join("tree/p/archives/tasks")).unwrap();
+        commit(
+            root,
+            &[
+                "mv",
+                "tree/p/tasks/T1-a.md",
+                "tree/p/archives/tasks/T1-a.md",
+            ],
+            "2026-10-07T09:00:00+02:00",
+        );
+        commit(
+            root,
+            &["commit", "-qm", "archive"],
+            "2026-10-07T09:00:00+02:00",
+        );
+        repo.write(
+            "p/stories/S1-s.md",
+            "---\nariane: 3\nnode: p\nid: S1\ntitle: S\nstatus: todo\n---\n",
+        );
+        let tree = Tree::load(root).unwrap();
+        let markdown = markdown_files(&tree).unwrap();
+        let entries = plan(&tree, None, &markdown, &no_monday).unwrap().entries;
+        let found = recovered(&entries);
+        assert_eq!(found.len(), 2, "{found:?}");
+        assert_eq!(
+            found[0],
+            (
+                "tree/p/archives/tasks/T1-a.md".to_owned(),
+                Some(Source::Git),
+                vec![
+                    "2026-10-01T09:00+02:00 backlog ~".to_owned(),
+                    "2026-10-02T09:00+02:00 todo ~".to_owned(),
+                    "2026-10-03T09:00+02:00 in_progress hermes ~".to_owned(),
+                    "2026-10-04T09:00+02:00 in_progress minos ~".to_owned(),
+                    "2026-10-06T18:30+02:00 done ~".to_owned(),
+                ]
+            )
+        );
+        let (from, source, story) = &found[1];
+        assert_eq!(from, "tree/p/stories/S1-s.md");
+        assert_eq!(*source, Some(Source::Now));
+        assert_eq!(story.len(), 1);
+        assert!(
+            story[0].ends_with(" todo ~") && story[0].as_str() > "2026-12",
+            "{story:?}"
+        );
+        assert_eq!(run(&tree, &args(true), None).unwrap(), ExitCode::SUCCESS);
+        assert_eq!(history_of(&repo, "p/archives/tasks/T1-a.md"), found[0].2);
+        assert_eq!(
+            std::fs::read_to_string(root.join("tree/p/tasks/T2-b.md")).unwrap(),
+            kept
+        );
+        let tree = Tree::load(root).unwrap();
+        let findings = crate::doctor::diagnose_everything(&tree, None, false);
+        assert!(findings.is_empty(), "{findings:?}");
+        let markdown = markdown_files(&tree).unwrap();
+        let again = plan(&tree, None, &markdown, &no_monday).unwrap().entries;
+        assert!(again.is_empty(), "{again:?}");
+    }
+
+    const BOUND: &str = "[tracker]\nkind = \"monday\"\naccount = \"acme\"\nboard = 7\nstatus_column = \"task_status\"\n\n[tracker.status]\n\"5\" = \"backlog\"\n\"0\" = \"in_progress\"\n\"8\" = \"done\"\n";
+
+    #[derive(Clone)]
+    struct Log(BTreeMap<u64, Vec<LabelChange>>);
+
+    impl ActivityLog for Log {
+        fn label_changes(
+            &self,
+            board: u64,
+            column: &str,
+            tickets: &[u64],
+        ) -> Result<BTreeMap<u64, Vec<LabelChange>>> {
+            assert_eq!((board, column), (7, "task_status"));
+            Ok(tickets
+                .iter()
+                .filter_map(|ticket| Some((*ticket, self.0.get(ticket)?.clone())))
+                .collect())
+        }
+    }
+
+    fn bound(id: &str, ticket: u64, status: &str) -> String {
+        format!(
+            "---\nariane: 3\nnode: p\nid: {id}\ntitle: {id}\nstatus: {status}\nexternal: [monday:{ticket}]\n---\n"
+        )
+    }
+
+    fn change(at: &str, label: &str) -> LabelChange {
+        LabelChange {
+            at: at.parse().unwrap(),
+            label: label.to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_ticket_s_activity_log_gives_the_history_and_an_ambiguous_one_falls_back() {
+        let repo = Repo::new();
+        repo.write("p/node.toml", BOUND)
+            .write("p/tasks/T1-a.md", &bound("T1", 1, "done"))
+            .write("p/tasks/T2-b.md", &bound("T2", 2, "in_progress"))
+            .write("p/tasks/T3-c.md", &bound("T3", 3, "backlog"));
+        let log = Log(BTreeMap::from([
+            (
+                1,
+                vec![
+                    change("2026-09-01T08:00:00Z", "5"),
+                    change("2026-09-03T09:15:30Z", "0"),
+                    change("2026-09-05T16:40:00Z", "8"),
+                ],
+            ),
+            (2, vec![change("2026-09-02T08:00:00Z", "42")]),
+        ]));
+        let connect = |account: &str| -> Result<Option<Box<dyn ActivityLog>>> {
+            assert_eq!(account, "acme");
+            Ok(Some(Box::new(log.clone())))
+        };
+        let tree = Tree::load(repo.root()).unwrap();
+        let markdown = markdown_files(&tree).unwrap();
+        let plan = plan(&tree, None, &markdown, &connect).unwrap();
+        assert!(plan.notes.is_empty(), "{:?}", plan.notes);
+        let found = recovered(&plan.entries);
+        let sources: Vec<Option<Source>> = found.iter().map(|(_, source, _)| *source).collect();
+        assert_eq!(
+            sources,
+            [Some(Source::Monday), Some(Source::Now), Some(Source::Now)]
+        );
+        let monday: Vec<(Timestamp, String, bool)> = found[0]
+            .2
+            .iter()
+            .map(|text| {
+                let line = lines::Line::parse(text).unwrap();
+                (line.at, line.status, line.deduced)
+            })
+            .collect();
+        let at = |text: &str| text.parse::<Timestamp>().unwrap();
+        assert_eq!(
+            monday,
+            [
+                (at("2026-09-01T08:00:00Z"), "backlog".to_owned(), true),
+                (at("2026-09-03T09:15:00Z"), "in_progress".to_owned(), true),
+                (at("2026-09-05T16:40:00Z"), "done".to_owned(), true),
+            ]
+        );
+        assert!(found[1].2[0].ends_with(" in_progress ~"), "{found:?}");
+    }
+
+    #[test]
+    fn without_a_token_the_items_of_an_account_are_recovered_from_git_and_it_says_so() {
+        let repo = Repo::new();
+        repo.write("p/node.toml", BOUND)
+            .write("p/tasks/T1-a.md", &bound("T1", 1, "done"));
+        let tree = Tree::load(repo.root()).unwrap();
+        let markdown = markdown_files(&tree).unwrap();
+        let plan = plan(&tree, None, &markdown, &no_monday).unwrap();
+        assert_eq!(plan.notes.len(), 1);
+        assert!(
+            plan.notes[0].contains("no token for `acme`"),
+            "{:?}",
+            plan.notes
+        );
+        assert_eq!(recovered(&plan.entries)[0].1, Some(Source::Now));
     }
 }

@@ -9,6 +9,8 @@ parent: S003
 size: 3
 impact: high
 created: 2026-10-09
+history:
+- '2026-10-09T09:00+01:00 todo ~'
 ---
 
 # T007 — Proof of delivery photo

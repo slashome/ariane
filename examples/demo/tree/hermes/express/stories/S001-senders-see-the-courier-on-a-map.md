@@ -10,6 +10,8 @@ personas:
 - 'hermes:sender'
 parent: E001
 created: 2026-10-03
+history:
+- '2026-10-03T09:00+01:00 in_progress ~'
 ---
 
 # S001 — Senders see the courier on a map

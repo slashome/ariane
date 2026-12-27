@@ -14,6 +14,8 @@ options:
   - id: iron
     label: Iron
 recommended: bronze
+history:
+- '2026-09-21T09:00+01:00 dropped ~'
 ---
 
 # Q001 — Bronze or iron for the joints?

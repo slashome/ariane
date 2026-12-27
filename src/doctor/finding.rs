@@ -239,6 +239,9 @@ pub enum Check {
     /// The last `history` line naming another status than `status`, or
     /// another holder than `claimed_by` (ADR-0045 §6).
     HistoryMismatch,
+    /// An item with a status and no `history`, which `ariane fix` recovers
+    /// (ADR-0045 §8).
+    MissingHistory,
 }
 
 /// One problem found by doctor, serialized as is by `--json`.

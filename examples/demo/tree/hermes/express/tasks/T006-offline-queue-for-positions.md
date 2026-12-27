@@ -11,6 +11,8 @@ depends_on:
 size: 3
 impact: medium
 created: 2026-10-08
+history:
+- '2026-10-08T09:00+01:00 blocked ~'
 ---
 
 # T006 — Offline queue for positions

@@ -18,6 +18,8 @@ options:
     label: No exit at all
     summary: Nobody leaves, the builder included.
 recommended: one-exit
+history:
+- '2026-11-10T09:00+01:00 open ~'
 ---
 
 # Q001 — One exit or none?

@@ -10,6 +10,8 @@ size: 3
 impact: high
 rank: 1000
 created: 2026-10-08
+history:
+- '2026-10-08T09:00+01:00 todo ~'
 ---
 
 # T005 — Winged-sandal battery saver
