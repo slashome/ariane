@@ -1,17 +1,16 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
-import { queryKeys, subscribeToChanges } from '@/shared/api'
-
-const queryKeysUnaffectedByContentChanges: readonly unknown[] = [queryKeys.schema[0], queryKeys.proxy[0]]
+import { subscribeToChanges } from '@/shared/api'
+import { refetchedOn } from './refetched-on'
 
 export function LiveUpdates() {
   const queryClient = useQueryClient()
   useEffect(
     () =>
       subscribeToChanges(
-        () =>
+        (scope) =>
           void queryClient.invalidateQueries({
-            predicate: (query) => !queryKeysUnaffectedByContentChanges.includes(query.queryKey[0]),
+            predicate: (query) => refetchedOn(scope, query.queryKey),
           }),
       ),
     [queryClient],

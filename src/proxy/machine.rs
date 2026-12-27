@@ -271,7 +271,7 @@ pub fn check(machine: &Machine, config: &Config, table: &Table) -> Report {
             ));
         }
         let upstream = SocketAddr::from((Ipv4Addr::LOCALHOST, route.port));
-        let listening = TcpStream::connect_timeout(&upstream, PROBE).is_ok();
+        let listening = listens(route.port);
         checks.push(Check::new(
             listening,
             format!("{} → {upstream}, {}", route.host, route.owner()),
@@ -293,6 +293,41 @@ pub fn check(machine: &Machine, config: &Config, table: &Table) -> Report {
         routes,
         problems: table.problems.clone(),
     }
+}
+
+/// A route's upstream, as the watch of `ariane serve` compares it from one
+/// look to the next.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Upstream {
+    /// The host name typed in the browser.
+    pub host: String,
+    /// The port of `127.0.0.1` the requests are forwarded to.
+    pub port: u16,
+    /// Whether something accepts connections on the port.
+    pub listening: bool,
+}
+
+/// Probes the upstream of every route of `table`, and nothing else of the
+/// chain: the aliases, the redirects and the hosts file are left to
+/// [`check`], whose probes of the front door can wait out their timeout.
+///
+/// The probes are blocking connections, each bounded by [`PROBE`].
+pub fn upstreams(table: &Table) -> Vec<Upstream> {
+    table
+        .routes
+        .iter()
+        .map(|route| Upstream {
+            host: route.host.clone(),
+            port: route.port,
+            listening: listens(route.port),
+        })
+        .collect()
+}
+
+/// Whether something accepts connections on `port` of `127.0.0.1`, waiting
+/// at most [`PROBE`].
+fn listens(port: u16) -> bool {
+    TcpStream::connect_timeout(&SocketAddr::from((Ipv4Addr::LOCALHOST, port)), PROBE).is_ok()
 }
 
 /// Prints every check of [`check`], one line each, and exits with `1` when a
@@ -820,6 +855,32 @@ mod tests {
         );
         assert!(!report.routes[1].declared && !report.routes[1].listening);
         assert_eq!(report.problems, table.problems);
+    }
+
+    #[test]
+    fn the_upstreams_are_each_route_with_whether_its_port_listens() {
+        let upstream = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let mut table = table();
+        table.routes[0].port = upstream.local_addr().unwrap().port();
+        table.routes[1].port = closed_port();
+
+        let seen = upstreams(&table);
+
+        assert_eq!(
+            seen,
+            [
+                Upstream {
+                    host: "ariane.local".to_owned(),
+                    port: table.routes[0].port,
+                    listening: true,
+                },
+                Upstream {
+                    host: "forge.local".to_owned(),
+                    port: table.routes[1].port,
+                    listening: false,
+                },
+            ]
+        );
     }
 
     #[test]
