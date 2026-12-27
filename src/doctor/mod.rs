@@ -47,6 +47,19 @@ pub fn run(tree: &Tree, args: &DoctorArgs, scope: Option<&NodePath>) -> Result<E
     Ok(ExitCode::from(exit_code(&findings)))
 }
 
+/// The files, relative to the repository root, of the items of `scope` whose
+/// last `history` line names another status or holder than their header:
+/// the `history_mismatch` findings `ariane fix` repairs.
+pub(crate) fn history_mismatches(tree: &Tree, scope: Option<&NodePath>) -> Vec<String> {
+    let mut found = Vec::new();
+    history::history(tree, scope, &mut found);
+    found
+        .into_iter()
+        .filter(|finding| finding.check == finding::Check::HistoryMismatch)
+        .filter_map(|finding| finding.path)
+        .collect()
+}
+
 /// Collects the findings of `scope`, promoting every warning to an error
 /// under `--strict`, without looking at host repositories.
 #[cfg(test)]
@@ -718,10 +731,11 @@ category = "done"
             assert_eq!(found[0].check, Check::HistoryMismatch);
             assert_eq!(found[0].severity, Severity::Warning);
             assert!(found[0].message.contains(said), "{}", found[0].message);
-            assert!(
-                matches!(&found[0].remedy, Remedy::Human { resolutions } if resolutions[1].contains("ariane status c#T1 ")),
-                "until `ariane fix` appends the line, a human does: {:?}",
-                found[0].remedy
+            assert_eq!(
+                found[0].remedy,
+                Remedy::Command {
+                    command: "ariane fix --node c".to_owned()
+                }
             );
         }
         repo.write(

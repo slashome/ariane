@@ -1,6 +1,7 @@
 //! The checks of an item's `history` (SPEC.md §1.6, ADR-0045 §6): every line
 //! reads, a holder only on a task, the lines in chronological order, and the
-//! last line naming the item's `status` and `claimed_by`.
+//! last line naming the item's `status` and `claimed_by`, which `ariane fix`
+//! repairs by appending the deduced line of the change (SPEC.md §1.6).
 //!
 //! The grammar of a line is [`crate::status::history`]'s; these checks only
 //! report what it says. They never read the clock (ADR-0042), so a date in the
@@ -49,13 +50,6 @@ impl Report<'_> {
             message,
             remedy,
         });
-    }
-
-    /// `<node>#<id>` of the item, or its path without an id.
-    fn reference(&self) -> String {
-        self.item
-            .reference()
-            .unwrap_or_else(|| relative(self.tree, &self.item.file))
     }
 
     /// Checks the lines of `value`, then, when every one reads, their order
@@ -174,11 +168,7 @@ impl Report<'_> {
         if differences.is_empty() {
             return;
         }
-        let wanted = match holder.filter(|_| self.item.kind == Kind::Task) {
-            Some(holder) => format!("{status} {holder}"),
-            None => status.to_owned(),
-        };
-        let reference = self.reference();
+        let node = self.item.node.clone();
         self.push(
             Check::HistoryMismatch,
             Severity::Warning,
@@ -186,10 +176,7 @@ impl Report<'_> {
                 "the last `history` line names {}: the header changed without its line",
                 differences.join(", and ")
             ),
-            Remedy::human([
-                format!("append the line of the change, dated when it happened and marked deduced: `<date> {wanted} ~`"),
-                format!("if the header is what is wrong, set it back to the last line with `ariane status {reference} {}`, `ariane claim` or `ariane unclaim`", last.status),
-            ]),
+            Remedy::fix(&node),
         );
     }
 }
