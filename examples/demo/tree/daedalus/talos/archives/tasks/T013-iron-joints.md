@@ -9,6 +9,8 @@ size: 3
 impact: low
 created: 2026-09-21
 alloy: iron
+history:
+- '2026-09-21T09:00+01:00 melted ~'
 ---
 
 # T013 — Iron joints

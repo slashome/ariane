@@ -1,7 +1,9 @@
-//! The checks of an item's `history` (SPEC.md §1.6, ADR-0045 §6): every line
-//! reads, a holder only on a task, the lines in chronological order, and the
-//! last line naming the item's `status` and `claimed_by`, which `ariane fix`
-//! repairs by appending the deduced line of the change (SPEC.md §1.6).
+//! The checks of an item's `history` (SPEC.md §1.6, ADR-0045 §6): an item
+//! with a status has one, which `ariane fix` recovers from monday or git
+//! ([`crate::recover`]); every line reads, a holder only on a task, the lines
+//! in chronological order, and the last line naming the item's `status` and
+//! `claimed_by`, which `ariane fix` repairs by appending the deduced line of
+//! the change (SPEC.md §1.6).
 //!
 //! The grammar of a line is [`crate::status::history`]'s; these checks only
 //! report what it says. They never read the clock (ADR-0042), so a date in the
@@ -21,14 +23,15 @@ pub(super) fn history(tree: &Tree, scope: Option<&NodePath>, found: &mut Vec<Fin
         if item.document.version() != Some(SCHEMA_VERSION) || item.kind == Kind::Ressource {
             continue;
         }
-        let Some(value) = item
+        let mut report = Report { tree, item, found };
+        match item
             .document
             .mapping()
             .and_then(|mapping| mapping.get("history"))
-        else {
-            continue;
-        };
-        Report { tree, item, found }.check(value);
+        {
+            Some(value) => report.check(value),
+            None => report.missing(),
+        }
     }
 }
 
@@ -50,6 +53,20 @@ impl Report<'_> {
             message,
             remedy,
         });
+    }
+
+    /// Warns about an item that has a status and no `history`.
+    fn missing(&mut self) {
+        if self.item.document.text("status").is_none() {
+            return;
+        }
+        let node = self.item.node.clone();
+        self.push(
+            Check::MissingHistory,
+            Severity::Warning,
+            "the item has a status and no `history`: when it went through its statuses is not recorded".to_owned(),
+            Remedy::fix(&node),
+        );
     }
 
     /// Checks the lines of `value`, then, when every one reads, their order

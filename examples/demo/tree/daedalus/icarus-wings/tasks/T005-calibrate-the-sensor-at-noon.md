@@ -11,6 +11,8 @@ depends_on:
 size: 3
 impact: medium
 created: 2026-10-11
+history:
+- '2026-10-11T09:00+01:00 backlog ~'
 ---
 
 # T005 — Calibrate the sensor at noon

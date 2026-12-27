@@ -16,6 +16,8 @@ options:
     label: Let it be
     summary: Some visitors deserve a way out.
 recommended: 'no'
+history:
+- '2026-11-21T09:00+01:00 open ~'
 ---
 
 # Q003 — Should the floor detect a thread left by visitors?

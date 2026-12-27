@@ -86,13 +86,18 @@ impl Fixture {
         lines
     }
 
-    /// Asserts that `ariane doctor --all` finds nothing.
+    /// Asserts that `ariane doctor --all` finds nothing but
+    /// `missing_history`, which the fixture's items, written without
+    /// `history`, raise until `ariane fix` recovers it.
     fn assert_doctor_clean(&self) {
         let output = self.run(&["doctor", "--all", "--json"]);
-        let findings: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-        assert_eq!(
-            findings,
-            serde_json::json!([]),
+        let findings: Vec<serde_json::Value> = serde_json::from_slice(&output.stdout).unwrap();
+        let findings: Vec<&serde_json::Value> = findings
+            .iter()
+            .filter(|finding| finding["check"] != "missing_history")
+            .collect();
+        assert!(
+            findings.is_empty(),
             "{}",
             String::from_utf8_lossy(&output.stdout)
         );

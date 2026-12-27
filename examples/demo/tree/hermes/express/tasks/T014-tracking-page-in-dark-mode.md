@@ -13,6 +13,8 @@ waiting_for:
 - hermes
 waiting_on: validation
 waiting_since: 2026-11-24
+history:
+- '2026-11-24T09:00+01:00 waiting ~'
 ---
 
 # T014 — Tracking page in dark mode

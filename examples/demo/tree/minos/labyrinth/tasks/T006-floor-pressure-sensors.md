@@ -11,6 +11,8 @@ depends_on:
 size: 5
 impact: medium
 created: 2026-10-05
+history:
+- '2026-10-05T09:00+01:00 backlog ~'
 ---
 
 # T006 — Floor pressure sensors

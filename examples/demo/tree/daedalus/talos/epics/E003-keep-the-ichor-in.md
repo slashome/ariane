@@ -6,6 +6,8 @@ title: Keep the ichor in
 status: forging
 impact: high
 created: 2026-09-21
+history:
+- '2026-09-21T09:00+01:00 forging ~'
 ---
 
 # E003 — Keep the ichor in

@@ -16,6 +16,8 @@ waiting_for:
 - pythia
 waiting_on: review
 waiting_since: 2026-11-24
+history:
+- '2026-11-24T09:00+01:00 waiting ~'
 ---
 
 # T001 — Rate-limit prophecies

@@ -17,6 +17,8 @@ waiting_for:
 - hermes
 waiting_on: review
 waiting_since: 2026-11-25
+history:
+- '2026-11-25T09:00+01:00 waiting ~'
 ---
 
 # T004 — Position updates every ten seconds

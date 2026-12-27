@@ -295,7 +295,7 @@ fn is_status_id(status: &str) -> bool {
 }
 
 /// The instant of `YYYY-MM-DDTHH:MM±HH:MM`, when it is one.
-fn instant(text: &str) -> Option<Timestamp> {
+pub(crate) fn instant(text: &str) -> Option<Timestamp> {
     let bytes = text.as_bytes();
     let shape = bytes.len() == 22
         && bytes[4] == b'-'

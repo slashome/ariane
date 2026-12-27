@@ -1078,7 +1078,8 @@ mod tests {
         let (status, body, _) = get(&repo, "/api/doctor").await;
         assert_eq!(status, StatusCode::OK);
         let tree = Tree::load(repo.root()).unwrap();
-        let expected = serde_json::to_value(crate::doctor::diagnose(&tree, None, false)).unwrap();
+        let expected =
+            serde_json::to_value(crate::doctor::diagnose_everything(&tree, None, false)).unwrap();
         assert_eq!(json(&body), expected);
         assert!(!expected.as_array().unwrap().is_empty());
     }

@@ -6,6 +6,8 @@ title: Ships keep away from the shore
 status: forging
 parent: E001
 created: 2026-09-20
+history:
+- '2026-09-20T09:00+01:00 forging ~'
 ---
 
 # S001 — Ships keep away from the shore

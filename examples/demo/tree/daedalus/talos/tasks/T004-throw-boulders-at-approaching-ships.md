@@ -10,6 +10,8 @@ impact: high
 rank: 2000
 parent: S001
 created: 2026-09-24
+history:
+- '2026-09-24T09:00+01:00 cast ~'
 ---
 
 # T004 — Throw boulders at approaching ships

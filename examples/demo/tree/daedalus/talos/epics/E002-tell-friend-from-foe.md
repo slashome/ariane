@@ -6,6 +6,8 @@ title: Tell friend from foe
 status: cast
 impact: medium
 created: 2026-09-27
+history:
+- '2026-09-27T09:00+01:00 cast ~'
 ---
 
 # E002 — Tell friend from foe

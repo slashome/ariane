@@ -10,6 +10,8 @@ depends_on:
 size: 2
 impact: high
 created: 2026-11-05
+history:
+- '2026-11-05T09:00+01:00 todo ~'
 ---
 
 # T004 — Greek version of the site

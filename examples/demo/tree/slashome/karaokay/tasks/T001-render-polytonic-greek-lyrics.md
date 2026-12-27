@@ -8,6 +8,8 @@ type: code
 size: 1
 impact: low
 created: 2026-11-24
+history:
+- '2026-11-24T09:00+01:00 todo ~'
 ---
 
 # T001 — Render polytonic Greek lyrics (Μῆνιν ἄειδε)

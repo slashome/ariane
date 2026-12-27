@@ -18,6 +18,8 @@ options:
     label: Over land
     summary: Dry air, hard ground.
 recommended: land
+history:
+- '2026-11-18T09:00+01:00 open ~'
 ---
 
 # Q001 — Fly over sea or over land?

@@ -14,6 +14,8 @@ waiting_for:
 - slashome
 waiting_on: review
 waiting_since: 2026-11-23
+history:
+- '2026-11-23T09:00+01:00 waiting ~'
 ---
 
 # T001 — Add Ancient Greek (grc) labels

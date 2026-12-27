@@ -12,6 +12,8 @@ created: 2026-11-10
 closed: 2026-11-22
 external:
 - 'monday:7300001112'
+history:
+- '2026-11-22T18:00+01:00 done ~'
 ---
 
 # T012 — Fix double charge on cancelled orders

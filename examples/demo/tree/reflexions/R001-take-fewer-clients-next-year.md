@@ -5,6 +5,8 @@ id: R001
 title: Take fewer clients next year
 status: open
 created: 2026-11-02
+history:
+- '2026-11-02T09:00+01:00 open ~'
 ---
 
 # R001 — Take fewer clients next year

@@ -14,6 +14,8 @@ branches:
 - 'daedalus/icarus-wings:feat/altitude-alarm'
 pull_requests:
 - 'https://github.com/daedalus/icarus-wings/pull/7'
+history:
+- '2026-10-08T09:00+01:00 in_progress ~'
 ---
 
 # T001 — Altitude alarm at 250 m

@@ -12,6 +12,8 @@ waiting_for:
 - apollo
 waiting_on: validation
 waiting_since: 2026-11-19
+history:
+- '2026-11-19T09:00+01:00 waiting ~'
 ---
 
 # T002 — Ambiguity score on every answer

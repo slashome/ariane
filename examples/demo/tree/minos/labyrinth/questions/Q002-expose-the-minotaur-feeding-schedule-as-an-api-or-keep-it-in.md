@@ -17,6 +17,8 @@ options:
     label: Internal only
     summary: Fewer questions from Athens.
 recommended: internal
+history:
+- '2026-11-14T09:00+01:00 open ~'
 ---
 
 # Q002 — Expose the Minotaur feeding schedule as an API or keep it internal?

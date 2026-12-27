@@ -12,6 +12,8 @@ depends_on:
 size: 2
 impact: medium
 created: 2026-10-02
+history:
+- '2026-10-02T09:00+01:00 todo ~'
 ---
 
 # T005 — Feeding reminders

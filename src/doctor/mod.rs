@@ -60,10 +60,37 @@ pub(crate) fn history_mismatches(tree: &Tree, scope: Option<&NodePath>) -> Vec<S
         .collect()
 }
 
+/// The files, relative to the repository root, of the items of `scope` that
+/// have a status and no `history`: the `missing_history` findings `ariane
+/// fix` recovers.
+pub(crate) fn histories_missing(tree: &Tree, scope: Option<&NodePath>) -> Vec<String> {
+    let mut found = Vec::new();
+    history::history(tree, scope, &mut found);
+    found
+        .into_iter()
+        .filter(|finding| finding.check == finding::Check::MissingHistory)
+        .filter_map(|finding| finding.path)
+        .collect()
+}
+
 /// Collects the findings of `scope`, promoting every warning to an error
-/// under `--strict`, without looking at host repositories.
+/// under `--strict`, without looking at host repositories, and leaving out
+/// `missing_history`, which every fixture written without `history` raises.
 #[cfg(test)]
 pub(crate) fn diagnose(tree: &Tree, scope: Option<&NodePath>, strict: bool) -> Vec<Finding> {
+    diagnose_everything(tree, scope, strict)
+        .into_iter()
+        .filter(|finding| finding.check != finding::Check::MissingHistory)
+        .collect()
+}
+
+/// [`diagnose`], `missing_history` included.
+#[cfg(test)]
+pub(crate) fn diagnose_everything(
+    tree: &Tree,
+    scope: Option<&NodePath>,
+    strict: bool,
+) -> Vec<Finding> {
     diagnose_with(tree, scope, strict, &crate::host::Clones::default())
 }
 
@@ -747,14 +774,33 @@ category = "done"
     }
 
     #[test]
-    fn an_item_without_a_history_is_no_finding_until_it_is_recovered() {
+    fn an_item_with_a_status_and_no_history_is_missing_it_and_fix_recovers_it() {
         let repo = claims_base();
         repo.write(
             "c/tasks/T1-a.md",
             &work("T1", "in_progress", "claimed_by: daedalus\n"),
         )
-        .write("c/stories/S1-s.md", &work("S1", "todo", ""));
-        assert_eq!(checks(&repo), vec![]);
+        .write(
+            "c/stories/S1-s.md",
+            &work("S1", "todo", &history(&["2026-12-20T09:00+01:00 todo"])),
+        )
+        .write(
+            "c/ressources/D1-d.md",
+            "---\nariane: 3\nnode: c\nid: D1\ntitle: D\ncreated: 2026-10-01\n---\n",
+        );
+        let tree = Tree::load(repo.root()).unwrap();
+        let found = diagnose_everything(&tree, None, false);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].check, Check::MissingHistory);
+        assert_eq!(found[0].severity, Severity::Warning);
+        assert_eq!(found[0].path.as_deref(), Some("tree/c/tasks/T1-a.md"));
+        assert_eq!(
+            found[0].remedy,
+            Remedy::Command {
+                command: "ariane fix --node c".to_owned()
+            }
+        );
+        assert_eq!(histories_missing(&tree, None), ["tree/c/tasks/T1-a.md"]);
     }
 
     #[test]

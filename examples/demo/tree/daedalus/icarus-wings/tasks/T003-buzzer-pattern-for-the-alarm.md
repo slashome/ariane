@@ -11,6 +11,8 @@ depends_on:
 size: 2
 impact: medium
 created: 2026-10-10
+history:
+- '2026-10-10T09:00+01:00 todo ~'
 ---
 
 # T003 — Buzzer pattern for the alarm

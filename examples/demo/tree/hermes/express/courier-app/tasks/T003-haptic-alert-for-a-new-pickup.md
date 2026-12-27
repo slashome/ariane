@@ -9,6 +9,8 @@ size: 1
 impact: medium
 release: '1.5'
 created: 2026-10-22
+history:
+- '2026-10-22T09:00+01:00 backlog ~'
 ---
 
 # T003 — Haptic alert for a new pickup

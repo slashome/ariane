@@ -8,6 +8,8 @@ type: design
 size: 1
 impact: low
 created: 2026-10-12
+history:
+- '2026-10-12T09:00+01:00 backlog ~'
 ---
 
 # T013 — Café-grade packaging for amphorae

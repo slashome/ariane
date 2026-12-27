@@ -8,6 +8,8 @@ size: 8
 impact: high
 release: '1.0'
 created: 2026-10-02
+history:
+- '2026-10-02T09:00+01:00 in_progress ~'
 ---
 
 # E001 — Altitude safety
