@@ -1,5 +1,5 @@
-import { formatHours } from '@/entities/item'
-import type { Moment, WorkStage } from '@/shared/api'
+import { formatHours, holderOf, type Holder } from '@/entities/item'
+import type { Moment, Person, WorkStage } from '@/shared/api'
 import type { Fragment, GanttRow, WorkBar } from './rows'
 
 const stageLabels: Record<WorkStage, string> = {
@@ -8,6 +8,12 @@ const stageLabels: Record<WorkStage, string> = {
   testing: 'in test',
   waiting: 'waiting',
   done: 'done',
+}
+
+const ownerWorker = 'owner'
+
+export function heldBy(work: WorkBar, peopleOf: (node: string) => Record<string, Person>): Holder | null {
+  return work.worker === ownerWorker ? null : holderOf(work.worker, peopleOf(work.node))
 }
 
 export function formatMoment(moment: Moment | null, dated: boolean): string | null {

@@ -1,8 +1,9 @@
 import { GripVertical } from 'lucide-react'
 import { useMemo, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
-import type { Item, Pricing, Size } from '@/shared/api'
+import type { Item, Person, Pricing, Size } from '@/shared/api'
 import { cn } from '@/shared/lib'
 import { toast } from '@/shared/ui'
+import { heldBy } from '../model/describe'
 import { edgeOf, revealLeft, rowExtent, type Edge } from '../model/edges'
 import { checkDrop, hasGrip, siblingMove, stretchRefusal, type DropCheck, type ItemOf, type Place } from '../model/edits'
 import type { GanttRow } from '../model/rows'
@@ -144,6 +145,7 @@ export function GanttChart({
   now,
   empty,
   onOpen,
+  peopleOf,
   editing,
 }: {
   rows: GanttRow[]
@@ -152,6 +154,7 @@ export function GanttChart({
   now: string
   empty?: ReactNode
   onOpen: (reference: string) => void
+  peopleOf: (node: string) => Record<string, Person>
   editing?: GanttEditing
 }) {
   const [drag, setDrag] = useState<Drag | null>(null)
@@ -292,7 +295,15 @@ export function GanttChart({
                   </div>
                   <div className="relative min-w-0 flex-1 overflow-hidden">
                     {row.work ? (
-                      <WorkBars row={row} work={row.work} placement={placement} dated={view.dated} onOpen={open} stretch={stretch} />
+                      <WorkBars
+                        row={row}
+                        work={row.work}
+                        placement={placement}
+                        dated={view.dated}
+                        holder={heldBy(row.work, peopleOf)}
+                        onOpen={open}
+                        stretch={stretch}
+                      />
                     ) : (
                       <SummaryBars
                         row={row}
