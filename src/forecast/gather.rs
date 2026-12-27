@@ -196,7 +196,7 @@ fn half_working_day(calendar: &Calendar, entry: &NodeCalendar) -> Option<f64> {
         })
         .count();
     let focused = entry.focused_hours(&calendar.busy);
-    (working_days > 0 && focused > 0.0).then(|| focused / working_days as f64 / 2.0)
+    (working_days > 0 && focused > 0.0).then_some(focused / working_days as f64 / 2.0)
 }
 
 /// Who the forecast counts as the owner, and how long the holder's part of
