@@ -406,6 +406,46 @@ mod tests {
     }
 
     #[test]
+    fn a_rewritten_header_keeps_the_history_as_written_between_closed_and_release() {
+        let text = "---\nariane: 3\nid: T1\nstatus: in_progress\ncreated: 2026-12-20\nhistory:\n- 2026-12-20T09:00+01:00 todo ~\n- 2026-12-27T10:02+01:00 in_progress agent:3f2a/t072\nrelease: '1.0'\nclaimed_by: agent:3f2a/t072\n---\nBody\n";
+        let document = Document::parse(text);
+        assert_eq!(
+            document.texts("history"),
+            [
+                "2026-12-20T09:00+01:00 todo ~",
+                "2026-12-27T10:02+01:00 in_progress agent:3f2a/t072"
+            ]
+        );
+        let mut header = document.mapping().unwrap().clone();
+        assert_eq!(render(&header, &document.body).unwrap(), text);
+        set_key(&mut header, "status", Some(Value::from("done")));
+        set_key(&mut header, "claimed_by", None);
+        set_key(&mut header, "closed", Some(Value::from("2026-12-28")));
+        let rendered = render(&header, &document.body).unwrap();
+        assert_eq!(
+            rendered,
+            "---\nariane: 3\nid: T1\nstatus: done\ncreated: 2026-12-20\nclosed: 2026-12-28\nhistory:\n- 2026-12-20T09:00+01:00 todo ~\n- 2026-12-27T10:02+01:00 in_progress agent:3f2a/t072\nrelease: '1.0'\n---\nBody\n"
+        );
+        let mut header = Document::parse(
+            "---\nariane: 3\nid: T1\nstatus: todo\nclosed: 2026-12-28\nrelease: '1.0'\n---\n",
+        )
+        .mapping()
+        .unwrap()
+        .clone();
+        set_key(
+            &mut header,
+            "history",
+            Some(Value::Sequence(vec![Value::from(
+                "2026-12-28T09:10+01:00 done",
+            )])),
+        );
+        assert_eq!(
+            render(&header, "").unwrap(),
+            "---\nariane: 3\nid: T1\nstatus: todo\nclosed: 2026-12-28\nhistory:\n- 2026-12-28T09:10+01:00 done\nrelease: '1.0'\n---\n"
+        );
+    }
+
+    #[test]
     fn a_scalar_line_is_set_in_place_keeping_every_other_byte() {
         let text = "---\nariane: 1\nid: T1\ntitle: 'Quoted title'\npriority: high\nexternal:\n- monday:1\ncreated: 2026-10-31\nowner: me\n---\n# Body\n";
         let inserted = set_scalar_line(text, "rank", Some("1000")).unwrap();

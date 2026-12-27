@@ -94,6 +94,9 @@ pub struct Row<'a> {
     pub touches: Vec<&'a str>,
     /// `excludes` as `<node>#<id>` references, in header order.
     pub excludes: Vec<String>,
+    /// Every change of the status or holder, oldest first, each line as
+    /// written (ADR-0045).
+    pub history: Vec<&'a str>,
     /// For a task, a story or an epic in a listing, `ready` and the `unmet`
     /// dependencies and releases that hold it back (SPEC.md §1.3 *Ready*).
     #[serde(flatten, skip_serializing_if = "Option::is_none")]
@@ -231,6 +234,7 @@ pub fn row<'a>(tree: &'a Tree, item: &'a Item) -> Row<'a> {
         claimed_by: document.text("claimed_by"),
         touches: document.texts("touches"),
         excludes: relations::excludes(item),
+        history: document.texts("history"),
         readiness: None,
         availability: None,
         version: document.version(),

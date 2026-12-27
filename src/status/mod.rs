@@ -9,10 +9,12 @@
 //! ([`closed::settle`], ADR-0027); the holder ([`crate::claim::settle`],
 //! ADR-0042 §4). [`change`] plans a status change and the question a drop
 //! asks of its dependents; [`workflow`] renames and removes a status of a
-//! node's workflow; [`command`] runs them from the command line.
+//! node's workflow; [`command`] runs them from the command line;
+//! [`history`] reads the dated lines of an item's `history` (ADR-0045).
 
 pub mod change;
 pub mod command;
+pub mod history;
 pub mod workflow;
 
 use yaml_serde::{Mapping, Value};

@@ -10,6 +10,9 @@ size: 3
 impact: high
 priority: high
 created: 2026-10-06
+history:
+- '2026-10-06T09:00+02:00 todo ~'
+- '2026-10-14T10:20+02:00 in_progress hermes'
 external:
 - 'monday:7300001101'
 branches:

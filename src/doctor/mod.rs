@@ -18,6 +18,8 @@ mod claims;
 mod dependencies;
 /// The types of a finding and of its remedy.
 mod finding;
+/// The checks of an item's dated `history` (ADR-0045 §6).
+mod history;
 
 use std::collections::BTreeMap;
 use std::process::ExitCode;
@@ -496,6 +498,249 @@ category = "done"
             assert_eq!(found[0].1, Severity::Error);
         }
         assert!(reported(&repo)[0].2.contains("no one declared"));
+    }
+
+    /// The `history` key of a header, one line per entry.
+    fn history(lines: &[&str]) -> String {
+        let mut text = "history:\n".to_owned();
+        for line in lines {
+            text.push_str(&format!("- '{line}'\n"));
+        }
+        text
+    }
+
+    #[test]
+    fn a_history_that_reads_in_order_and_ends_on_the_header_is_no_finding() {
+        let repo = claims_base();
+        let task_history = history(&[
+            "2026-12-20T09:00+01:00 a-faire ~",
+            "2026-12-27T10:00+02:00 in_progress agent:3f2a/t1",
+            "2026-12-27T09:30+01:00 in_progress daedalus",
+            "2026-12-27T09:30+01:00 in_progress daedalus",
+        ]);
+        repo.write(
+            "c/tasks/T1-a.md",
+            &work(
+                "T1",
+                "in_progress",
+                &format!("claimed_by: daedalus\n{task_history}"),
+            ),
+        )
+        .write(
+            "c/tasks/T2-b.md",
+            &work(
+                "T2",
+                "todo",
+                &history(&[
+                    "2026-12-20T09:00+01:00 todo",
+                    "2026-12-21T09:00+01:00 in_progress minos",
+                    "2026-12-22T09:00+01:00 todo",
+                ]),
+            ),
+        )
+        .write(
+            "c/stories/S1-s.md",
+            &work("S1", "todo", &history(&["2026-12-20T09:00+01:00 todo"])),
+        )
+        .write("c/epics/E1-e.md", &work("E1", "backlog", "history: []\n"))
+        .write(
+            "c/reflexions/R1-r.md",
+            &work(
+                "R1",
+                "trial",
+                &history(&[
+                    "2026-12-20T09:00+01:00 open ~",
+                    "2026-12-21T09:00+01:00 trial",
+                ]),
+            ),
+        )
+        .write(
+            "c/questions/Q1-q.md",
+            &work(
+                "Q1",
+                "open",
+                &format!(
+                    "asked_to: [daedalus]\n{}",
+                    history(&["2026-12-20T09:00+01:00 open"])
+                ),
+            ),
+        )
+        .write("c/tasks/T3-c.md", &work("T3", "todo", ""));
+        assert_eq!(reported(&repo), vec![]);
+    }
+
+    #[test]
+    fn a_history_line_that_does_not_read_is_invalid_and_holds_back_the_other_checks() {
+        let repo = claims_base();
+        for (extra, count) in [
+            ("history: 2026-12-20T09:00+01:00 todo\n".to_owned(), 1),
+            ("history:\n- 3\n- [todo]\n".to_owned(), 2),
+            (history(&["2026-12-20 todo"]), 1),
+            (history(&["2026-12-20T09:00+01:00 todo Daedalus"]), 1),
+            (
+                history(&[
+                    "2026-12-20T09:00+01:00 todo daedalus ?",
+                    "2026-12-20T09:00+01:00 Todo",
+                ]),
+                2,
+            ),
+            (
+                history(&[
+                    "2026-12-21T09:00+01:00 done",
+                    "2026-12-20T09:00+01:00 todo agent:",
+                ]),
+                1,
+            ),
+        ] {
+            repo.write("c/tasks/T1-a.md", &work("T1", "todo", &extra));
+            let found = reported(&repo);
+            assert_eq!(found.len(), count, "{extra}: {found:?}");
+            for (check, severity, _) in &found {
+                assert_eq!(
+                    (*check, *severity),
+                    (Check::InvalidHistory, Severity::Error),
+                    "{extra}"
+                );
+            }
+        }
+        assert!(
+            reported(&repo)[0].2.contains("`agent:` is neither"),
+            "{:?}",
+            reported(&repo)
+        );
+    }
+
+    #[test]
+    fn a_holder_in_the_history_of_another_kind_than_a_task_is_invalid() {
+        let repo = claims_base();
+        repo.write(
+            "c/stories/S1-s.md",
+            &work(
+                "S1",
+                "todo",
+                &history(&["2026-12-20T09:00+01:00 todo daedalus"]),
+            ),
+        );
+        let found = reported(&repo);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].0, Check::InvalidHistory);
+        assert!(found[0].2.contains("holder on a story"), "{}", found[0].2);
+        repo.write(
+            "c/tasks/T1-a.md",
+            &work("T1", "todo", &history(&["2026-12-20T09:00+01:00 todo"])),
+        )
+        .write("c/stories/S1-s.md", &work("S1", "todo", ""));
+        assert_eq!(reported(&repo), vec![]);
+    }
+
+    #[test]
+    fn a_ressource_must_not_carry_a_history() {
+        let repo = claims_base();
+        repo.write(
+            "c/ressources/D1-d.md",
+            &format!(
+                "---\nariane: 3\nnode: c\nid: D1\ntitle: D\n{}---\n",
+                history(&["2026-12-20T09:00+01:00 todo"])
+            ),
+        );
+        only(&repo, Check::ForbiddenKey);
+    }
+
+    #[test]
+    fn history_lines_out_of_chronological_order_are_reported_once() {
+        let repo = claims_base();
+        repo.write(
+            "c/tasks/T1-a.md",
+            &work(
+                "T1",
+                "todo",
+                &history(&[
+                    "2026-12-21T09:00+01:00 todo",
+                    "2026-12-21T09:30+02:00 in_progress",
+                    "2026-12-20T09:00+01:00 done",
+                    "2026-12-19T09:00+01:00 todo",
+                ]),
+            ),
+        );
+        let found = reported(&repo);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].0, Check::HistoryOutOfOrder);
+        assert_eq!(found[0].1, Severity::Warning);
+        assert!(
+            found[0].2.contains("`2026-12-21T09:30+02:00 in_progress` is dated before the line above it, `2026-12-21T09:00+01:00 todo`"),
+            "{}",
+            found[0].2
+        );
+    }
+
+    #[test]
+    fn a_last_line_that_disagrees_with_the_status_or_the_holder_is_a_mismatch() {
+        let repo = claims_base();
+        for (status, extra, lines, said) in [
+            (
+                "todo",
+                "",
+                vec!["2026-12-20T09:00+01:00 backlog"],
+                "the status `backlog` where `status` is `todo`",
+            ),
+            (
+                "in_progress",
+                "claimed_by: daedalus\n",
+                vec!["2026-12-20T09:00+01:00 in_progress"],
+                "no holder where `claimed_by` is `daedalus`",
+            ),
+            (
+                "in_progress",
+                "",
+                vec!["2026-12-20T09:00+01:00 in_progress daedalus"],
+                "the holder `daedalus` where nobody holds the task",
+            ),
+            (
+                "in_progress",
+                "claimed_by: daedalus\n",
+                vec!["2026-12-20T09:00+01:00 in_progress agent:3f2a"],
+                "the holder `agent:3f2a` where `claimed_by` is `daedalus`",
+            ),
+            (
+                "in_progress",
+                "claimed_by: daedalus\n",
+                vec!["2026-12-20T09:00+01:00 todo"],
+                "the status `todo` where `status` is `in_progress`, and no holder",
+            ),
+        ] {
+            repo.write(
+                "c/tasks/T1-a.md",
+                &work("T1", status, &format!("{extra}{}", history(&lines))),
+            );
+            let tree = Tree::load(repo.root()).unwrap();
+            let found = diagnose(&tree, None, false);
+            assert_eq!(found.len(), 1, "{said}: {found:?}");
+            assert_eq!(found[0].check, Check::HistoryMismatch);
+            assert_eq!(found[0].severity, Severity::Warning);
+            assert!(found[0].message.contains(said), "{}", found[0].message);
+            assert!(
+                matches!(&found[0].remedy, Remedy::Human { resolutions } if resolutions[1].contains("ariane status c#T1 ")),
+                "until `ariane fix` appends the line, a human does: {:?}",
+                found[0].remedy
+            );
+        }
+        repo.write(
+            "c/stories/S1-s.md",
+            &work("S1", "todo", &history(&["2026-12-20T09:00+01:00 backlog"])),
+        )
+        .write("c/tasks/T1-a.md", &work("T1", "todo", ""));
+        assert_eq!(checks(&repo), vec![Check::HistoryMismatch]);
+    }
+
+    #[test]
+    fn an_item_without_a_history_is_no_finding_until_it_is_recovered() {
+        let repo = claims_base();
+        repo.write(
+            "c/tasks/T1-a.md",
+            &work("T1", "in_progress", "claimed_by: daedalus\n"),
+        )
+        .write("c/stories/S1-s.md", &work("S1", "todo", ""));
+        assert_eq!(checks(&repo), vec![]);
     }
 
     #[test]

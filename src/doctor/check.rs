@@ -65,6 +65,7 @@ pub fn findings(tree: &Tree, scope: Option<&NodePath>) -> Vec<Finding> {
     let ready = crate::ready::Resolver::new(tree);
     super::claims::claims(tree, scope, &ready, &mut found);
     super::dependencies::dependencies(tree, scope, &ready, &mut found);
+    super::history::history(tree, scope, &mut found);
     calendar(
         tree,
         scope,
@@ -755,6 +756,7 @@ impl Reporter<'_> {
                 }
                 None => self.wrong_type(name, key.value.expected()),
             },
+            ValueType::History => {}
             ValueType::Claimant => {
                 if non_empty(value).is_none() {
                     self.non_empty(name);
