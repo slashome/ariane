@@ -30,6 +30,7 @@ use crate::closed;
 use crate::item::{self, Document, Header, Kind};
 use crate::node::{Category, Status};
 use crate::ready::{Readiness, Resolver};
+use crate::status::history::{self, Mark};
 use crate::tasks;
 use crate::tree::{Item, NodePath, Tree};
 
@@ -247,7 +248,8 @@ fn refuse_undeclared(tree: &Tree, node: &NodePath, claimant: &Claimant) -> Resul
 }
 
 /// The text of `item`'s file once `change` has edited its header, the
-/// closing date settled after a change of status (ADR-0027).
+/// closing date settled after a change of status (ADR-0027) and the line of
+/// the change appended to its `history` (ADR-0045).
 fn rewrite(tree: &Tree, item: &Item, change: impl FnOnce(&mut Mapping)) -> Result<String> {
     let text = std::fs::read_to_string(&item.file)
         .with_context(|| format!("reading {}", item.relative.display()))?;
@@ -259,6 +261,7 @@ fn rewrite(tree: &Tree, item: &Item, change: impl FnOnce(&mut Mapping)) -> Resul
         )));
     };
     let before = category(tree, item);
+    let mark = Mark::of(&header, item.kind);
     change(&mut header);
     let after = header
         .get("status")
@@ -270,6 +273,7 @@ fn rewrite(tree: &Tree, item: &Item, change: impl FnOnce(&mut Mapping)) -> Resul
     if item.kind == Kind::Task {
         settle(&mut header, after);
     }
+    history::record(&mut header, item.kind, &mark, &history::now());
     item::render(&header, &document.body)
 }
 
@@ -878,9 +882,17 @@ mod tests {
             claimed_header(header, "agent:s1", &status)
         })
         .unwrap();
+        let line = Document::parse(&text).texts("history")[0].to_owned();
         assert_eq!(
             text,
-            "---\nariane: 3\nnode: p\nid: T1\ntitle: T1\nstatus: en-cours\nclaimed_by: agent:s1\n---\nBody\n"
+            format!(
+                "---\nariane: 3\nnode: p\nid: T1\ntitle: T1\nstatus: en-cours\nhistory:\n- {line}\nclaimed_by: agent:s1\n---\nBody\n"
+            )
+        );
+        let line = history::Line::parse(&line).unwrap();
+        assert_eq!(
+            (line.status.as_str(), line.holder.as_deref(), line.deduced),
+            ("en-cours", Some("agent:s1"), false)
         );
     }
 

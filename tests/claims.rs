@@ -145,6 +145,18 @@ impl Fixture {
         assert_eq!(git(clone, &["rev-list", "--count", "@{u}..HEAD"]), "0");
     }
 
+    /// The lines of the `history` of `relative` in clone `index`.
+    fn history(&self, index: usize, relative: &str) -> Vec<String> {
+        history_of(&self.read(index, relative))
+    }
+
+    /// Asserts that `ariane doctor --all` finds nothing in clone `index`.
+    fn assert_doctor_clean(&self, index: usize) {
+        let output = self.run(index, &["doctor", "--all", "--json"]);
+        let findings: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(findings, serde_json::json!([]), "{}", stdout(&output));
+    }
+
     /// Makes clone `index` run `arguments` in clone `other` right after its
     /// next commit, once: the other clone pushes first, and the push of
     /// `index` is refused.
@@ -282,6 +294,33 @@ fn identify(dir: &Path, name: &str) {
     git(dir, &["config", "commit.gpgsign", "false"]);
 }
 
+/// The lines of the `history` key of an item file's `text`.
+fn history_of(text: &str) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut inside = false;
+    for line in text.lines() {
+        if line == "history:" {
+            inside = true;
+        } else if inside && let Some(entry) = line.strip_prefix("- ") {
+            lines.push(entry.to_owned());
+        } else if inside {
+            break;
+        }
+    }
+    lines
+}
+
+/// Asserts that `line` is an observed line, `<date> <rest>`, its date to the
+/// minute with its UTC offset.
+fn assert_observed(line: &str, rest: &str) {
+    let (date, tail) = line.split_once(' ').unwrap();
+    assert_eq!(tail, rest, "{line}");
+    let bytes = date.as_bytes();
+    assert_eq!(bytes.len(), 22, "{line}");
+    assert_eq!(bytes[10], b'T', "{line}");
+    assert!(matches!(bytes[16], b'+' | b'-'), "{line}");
+}
+
 fn stdout(output: &Output) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
 }
@@ -310,9 +349,17 @@ fn a_claim_commits_the_task_alone_pushes_it_and_focuses_the_agent() {
         "tree/hermes/tasks/T1-a.md"
     );
     let text = fixture.read(0, "hermes/tasks/T1-a.md");
-    assert!(
-        text.contains("status: in_progress\nclaimed_by: agent:s1/a1\n"),
-        "{text}"
+    assert!(text.contains("status: in_progress\n"), "{text}");
+    assert!(text.contains("claimed_by: agent:s1/a1\n"), "{text}");
+    let lines = fixture.history(0, "hermes/tasks/T1-a.md");
+    assert_eq!(lines.len(), 1, "{text}");
+    assert_observed(&lines[0], "in_progress agent:s1/a1");
+    assert_eq!(
+        history_of(&git(
+            &fixture.remote,
+            &["show", "main:tree/hermes/tasks/T1-a.md"]
+        )),
+        lines
     );
     assert_eq!(
         git(&fixture.clones[0], &["status", "--porcelain"]),
@@ -322,6 +369,11 @@ fn a_claim_commits_the_task_alone_pushes_it_and_focuses_the_agent() {
         std::fs::read_to_string(fixture.home.join("state0/ariane/sessions.json")).unwrap();
     assert!(sessions.contains("\"s1/a1\""), "{sessions}");
     assert!(sessions.contains("hermes#T1"), "{sessions}");
+    git(
+        &fixture.clones[0],
+        &["checkout", "--", "tree/hermes/tasks/T2-b.md"],
+    );
+    fixture.assert_doctor_clean(0);
 }
 
 #[test]
@@ -363,6 +415,10 @@ fn next_claim_moves_on_when_it_loses_the_race() {
     assert_eq!(json["claimed"]["reference"], "hermes#T2");
     assert_eq!(json["claimed"]["claimed_by"], "icarus");
     fixture.assert_clean(1);
+    let lines = fixture.history(1, "hermes/tasks/T2-b.md");
+    assert_eq!(lines.len(), 1);
+    assert_observed(&lines[0], "in_progress icarus");
+    fixture.assert_doctor_clean(1);
 }
 
 #[test]
@@ -483,6 +539,10 @@ fn a_waiting_task_is_taken_over_by_name_never_by_next() {
     assert!(text.contains("status: in_progress\n"), "{text}");
     assert!(text.contains("claimed_by: daedalus\n"), "{text}");
     assert!(!text.contains("waiting_"), "{text}");
+    let lines = fixture.history(0, "hermes/tasks/T3-c.md");
+    assert_eq!(lines.len(), 1, "{text}");
+    assert_observed(&lines[0], "in_progress daedalus");
+    fixture.assert_doctor_clean(0);
 }
 
 #[test]
@@ -513,12 +573,20 @@ fn unclaim_releases_ones_own_claim_or_anyones_with_force() {
         text.contains("status: todo\n") && !text.contains("claimed_by"),
         "{text}"
     );
+    let lines = fixture.history(0, "hermes/tasks/T1-a.md");
+    assert_eq!(lines.len(), 2, "{text}");
+    assert_observed(&lines[0], "in_progress daedalus");
+    assert_observed(&lines[1], "todo");
 
     let output = fixture.run(0, &["unclaim", "hermes#T3", "--as", "agent:s9", "--json"]);
     assert!(output.status.success(), "{}", stderr(&output));
     let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(json["held_by"], "agent:s9");
     assert_eq!(json["unclaimed"]["status"], "waiting");
+    let lines = fixture.history(0, "hermes/tasks/T3-c.md");
+    assert_eq!(lines.len(), 1);
+    assert_observed(&lines[0], "waiting");
+    fixture.assert_doctor_clean(0);
 
     let doctor = fixture.run(0, &["doctor", "--all"]);
     assert!(

@@ -61,6 +61,44 @@ impl Fixture {
     }
 }
 
+impl Fixture {
+    /// The lines of the `history` of `relative`, each checked to be an
+    /// observed line dated to the minute with its UTC offset, without the
+    /// date.
+    fn history(&self, relative: &str) -> Vec<String> {
+        let text = self.read(relative);
+        let mut lines = Vec::new();
+        let mut inside = false;
+        for line in text.lines() {
+            if line == "history:" {
+                inside = true;
+            } else if inside && let Some(entry) = line.strip_prefix("- ") {
+                let (date, rest) = entry.split_once(' ').unwrap();
+                let bytes = date.as_bytes();
+                assert_eq!(bytes.len(), 22, "{entry}");
+                assert_eq!(bytes[10], b'T', "{entry}");
+                assert!(matches!(bytes[16], b'+' | b'-'), "{entry}");
+                lines.push(rest.to_owned());
+            } else if inside {
+                break;
+            }
+        }
+        lines
+    }
+
+    /// Asserts that `ariane doctor --all` finds nothing.
+    fn assert_doctor_clean(&self) {
+        let output = self.run(&["doctor", "--all", "--json"]);
+        let findings: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(
+            findings,
+            serde_json::json!([]),
+            "{}",
+            String::from_utf8_lossy(&output.stdout)
+        );
+    }
+}
+
 /// The standard output of a run that succeeded.
 fn stdout(output: &Output) -> String {
     assert!(
@@ -106,7 +144,9 @@ fn asking_writes_a_question_with_its_options_parent_and_blocks() {
     assert!(text.contains("recommended: uuid\n"));
     let task = fixture.read("tree/p/tasks/T1-a.md");
     assert!(task.contains("depends_on:\n- p#Q1\n"), "{task}");
-    assert!(fixture.run(&["doctor", "--all"]).status.success());
+    assert_eq!(fixture.history("tree/p/questions/Q1-which-id.md"), ["open"]);
+    assert!(fixture.history("tree/p/tasks/T1-a.md").is_empty());
+    fixture.assert_doctor_clean();
 }
 
 #[test]
@@ -191,7 +231,15 @@ fn answering_with_an_option_sets_the_answer_and_plans_a_task_into_the_parent_sto
     let task = fixture.read("tree/p/tasks/T2-implement-it.md");
     assert!(task.contains("parent: S1\n"), "{task}");
     assert!(task.contains("refs:\n- Q1\n"), "{task}");
-    assert!(fixture.run(&["doctor", "--all"]).status.success());
+    assert_eq!(
+        fixture.history("tree/p/questions/Q1-which-id.md"),
+        ["open", "answered"]
+    );
+    assert_eq!(
+        fixture.history("tree/p/tasks/T2-implement-it.md"),
+        ["backlog"]
+    );
+    fixture.assert_doctor_clean();
 }
 
 #[test]
@@ -250,5 +298,9 @@ fn dropping_sets_status_dropped_and_carries_no_answer_key() {
     assert!(!text.contains("answer:"));
     assert!(!text.contains("answered:"));
     assert!(text.contains("## Réponse\n\nHors scope.\n"));
-    assert!(fixture.run(&["doctor", "--all"]).status.success());
+    assert_eq!(
+        fixture.history("tree/p/questions/Q1-offline-mode.md"),
+        ["open", "dropped"]
+    );
+    fixture.assert_doctor_clean();
 }
