@@ -32,7 +32,7 @@ ariane doctor --all --json    # the whole tree, machine-readable
 ariane doctor --strict        # treat warnings as errors, for CI
 ariane migrate                # print what bringing items to the current schema version would change
 ariane migrate --apply        # write it
-ariane fix                    # print the repairs doctor names: files renamed after their id, links kept
+ariane fix                    # print the repairs doctor names: files renamed after their id, links kept, history lines caught up
 ariane fix --apply            # write them
 ```
 

@@ -1,11 +1,17 @@
 //! `ariane fix`: applies the repairs `ariane doctor` names as a command
 //! (ADR-0004: doctor judges, fix writes; every `doctor` finding whose remedy is
-//! `ariane fix` is part of fix's plan). Two repairs, both moves of a file:
-//! give every item the file name SPEC.md §1.4 requires, `<id>-<slug>.md`, and
-//! move the items of the former `backlog/` directory into `tasks/` (SPEC.md
-//! §1.1); then rewrite the references to the old path, and the relative
-//! links of a moved file to the files that stay. `ariane release close`
-//! moves the finished work of a release under `archives/` the same way.
+//! `ariane fix` is part of fix's plan). Three repairs. Two are moves of a
+//! file: give every item the file name SPEC.md §1.4 requires,
+//! `<id>-<slug>.md`, and move the items of the former `backlog/` directory
+//! into `tasks/` (SPEC.md §1.1); then rewrite the references to the old path,
+//! and the relative links of a moved file to the files that stay. `ariane
+//! release close` moves the finished work of a release under `archives/` the
+//! same way. The third catches a `history` up with its header (ADR-0045):
+//! when the last line names another status or holder, it appends the line
+//! that names them, marked deduced and dated from the commit where git first
+//! saw them in the run of versions that reaches the file's last commit, else
+//! now, and never before the last line. It never rewrites a line, and never
+//! gives a `history` to an item that has none.
 //!
 //! An id lives in the file name, so a new id — a task promoted to a story —
 //! means a new name, and every link to the old one breaks. This command is the
@@ -33,8 +39,10 @@ use anyhow::{Context, Result};
 use serde::Serialize;
 
 use crate::cli::FixArgs;
-use crate::item::LEGACY_BACKLOG;
+use crate::history::{History, Version};
+use crate::item::{self, Document, Kind, LEGACY_BACKLOG};
 use crate::schema::is_valid_id;
+use crate::status::history as lines;
 use crate::tree::{Item, NodePath, Tree};
 
 /// The prefixes of the ids `ariane migrate` allocates (SPEC.md §1.4).
@@ -98,6 +106,8 @@ pub enum Outcome {
     Renamed,
     /// A human must choose the name.
     NeedsHuman,
+    /// A `history` line appended, or to be by `--apply`.
+    Recorded,
 }
 
 /// One file to rename or move, with the references rewritten for it.
@@ -114,14 +124,18 @@ pub struct Entry {
     pub rewritten: BTreeMap<String, usize>,
     /// Files that still mention the old name in prose, to be read by a human.
     pub mentioned: Vec<String>,
+    /// The `history` line appended to the file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line: Option<String>,
     #[serde(skip)]
     file: PathBuf,
     #[serde(skip)]
     target: Option<PathBuf>,
 }
 
-/// Runs `ariane fix`: plans the renames of the items in `scope`, applies
-/// them with `--apply`, then prints the plan. Exits `2` when a file needs a human.
+/// Runs `ariane fix`: plans the renames of the items in `scope` and the
+/// lines their `history` misses, applies them with `--apply`, then prints
+/// the plan. Exits `2` when a file needs a human.
 ///
 /// # Errors
 ///
@@ -180,9 +194,10 @@ fn markdown_files(tree: &Tree) -> Result<BTreeMap<PathBuf, String>> {
     Ok(files)
 }
 
-/// Plans the renames and moves and the rewritten texts, writing nothing:
-/// every target is chosen first, then [`rewrite_references`] rewrites the
-/// texts, keyed by the path each file has before any move.
+/// Plans the renames and moves, the `history` lines to append and the
+/// rewritten texts, writing nothing: every target is chosen first, then
+/// [`rewrite_references`] rewrites the texts, keyed by the path each file has
+/// before any move, and [`catch_up`] appends the lines to them.
 fn plan(
     tree: &Tree,
     scope: Option<&NodePath>,
@@ -201,6 +216,7 @@ fn plan(
             reason: None,
             rewritten: BTreeMap::new(),
             mentioned: Vec::new(),
+            line: None,
             file: item.file.clone(),
             target: None,
         };
@@ -222,7 +238,7 @@ fn plan(
         .iter()
         .filter_map(|entry| Some((entry.file.clone(), entry.target.clone()?)))
         .collect();
-    let (references, texts) = rewrite_references(tree, markdown, &moves);
+    let (references, mut texts) = rewrite_references(tree, markdown, &moves);
     let mut references = references.into_iter();
     for entry in entries.iter_mut().filter(|entry| entry.target.is_some()) {
         if let Some(found) = references.next() {
@@ -230,7 +246,69 @@ fn plan(
             entry.mentioned = found.mentioned;
         }
     }
+    catch_up(tree, scope, markdown, &mut texts, &mut entries)?;
     Ok((entries, texts))
+}
+
+/// Appends, to the text of each item of `scope` whose last `history` line
+/// names another status or holder than its header, the deduced line that
+/// names them, on top of what the moves already rewrote in `texts`; adds one
+/// entry per line.
+fn catch_up(
+    tree: &Tree,
+    scope: Option<&NodePath>,
+    markdown: &BTreeMap<PathBuf, String>,
+    texts: &mut BTreeMap<PathBuf, String>,
+    entries: &mut Vec<Entry>,
+) -> Result<()> {
+    let behind = crate::doctor::history_mismatches(tree, scope);
+    if behind.is_empty() {
+        return Ok(());
+    }
+    let git = History::read(&tree.root);
+    let now = lines::now();
+    for item in tree.items_within(scope) {
+        let from = relative(tree, &item.file);
+        if !behind.contains(&from) {
+            continue;
+        }
+        let Some(text) = texts.get(&item.file).or_else(|| markdown.get(&item.file)) else {
+            continue;
+        };
+        let document = Document::parse(text);
+        let Some(mut header) = document.mapping().cloned() else {
+            continue;
+        };
+        let at = since(&git, item).unwrap_or(&now).to_owned();
+        let Some(line) = lines::catch_up(&mut header, item.kind, &at) else {
+            continue;
+        };
+        let rendered = item::render(&header, &document.body)?;
+        texts.insert(item.file.clone(), rendered);
+        entries.push(Entry {
+            from,
+            to: None,
+            outcome: Outcome::Recorded,
+            reason: None,
+            rewritten: BTreeMap::new(),
+            mentioned: Vec::new(),
+            line: Some(line),
+            file: item.file.clone(),
+            target: None,
+        });
+    }
+    Ok(())
+}
+
+/// When git first saw `item` with the status of its header, and the holder
+/// of a task, in the run of versions that reaches its last commit.
+fn since<'h>(git: &'h History, item: &Item) -> Option<&'h str> {
+    let status = item.document.text("status");
+    let holder = item.document.text("claimed_by");
+    let task = item.kind == Kind::Task;
+    git.first_seen(&item.relative, |version: &Version| {
+        version.status.as_deref() == status && (!task || version.holder.as_deref() == holder)
+    })
 }
 
 /// What moving one file changes in the other Markdown files of the repository.
@@ -635,7 +713,12 @@ fn relative(tree: &Tree, path: &Path) -> String {
 /// Prints one line per file, then the files to read by hand.
 fn report(entries: &[Entry], applied: bool) {
     let verb = if applied { "moved" } else { "would move" };
+    let append = if applied { "appended" } else { "would append" };
     for entry in entries {
+        if let (Outcome::Recorded, Some(line)) = (&entry.outcome, &entry.line) {
+            println!("{append} `{line}` to the history of {}", entry.from);
+            continue;
+        }
         match (&entry.outcome, &entry.to) {
             (Outcome::Renamed, Some(to)) => {
                 let references: usize = entry.rewritten.values().sum();
@@ -656,9 +739,11 @@ fn report(entries: &[Entry], applied: bool) {
         }
     }
     if entries.is_empty() {
-        println!("every file name begins with its id, and no item is left in backlog/");
+        println!(
+            "every file name begins with its id, no item is left in backlog/, and every history ends on its header"
+        );
     } else if !applied {
-        println!("\nnothing written; run with --apply to move");
+        println!("\nnothing written; run with --apply to write");
     }
 }
 
@@ -946,5 +1031,183 @@ mod tests {
         );
         assert_eq!(run(&tree, &args(true), None).unwrap(), ExitCode::from(2));
         assert!(repo.root().join("tree/p/tasks/b.md").exists());
+    }
+
+    fn task(status: &str, extra: &str) -> String {
+        format!(
+            "---\nariane: 3\nnode: p\nid: T1\ntitle: A\nstatus: {status}\n{extra}---\n# A\n\nA body long enough for git to follow the file.\n"
+        )
+    }
+
+    fn appended(repo: &Repo) -> Vec<String> {
+        let tree = Tree::load(repo.root()).unwrap();
+        let markdown = markdown_files(&tree).unwrap();
+        let (entries, _) = plan(&tree, None, &markdown).unwrap();
+        entries
+            .into_iter()
+            .filter(|entry| entry.outcome == Outcome::Recorded)
+            .filter_map(|entry| entry.line)
+            .collect()
+    }
+
+    fn history_of(repo: &Repo, path: &str) -> Vec<String> {
+        let text = std::fs::read_to_string(repo.root().join("tree").join(path)).unwrap();
+        Document::parse(&text)
+            .texts("history")
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
+    }
+
+    #[test]
+    fn a_history_behind_its_status_its_holder_or_both_gets_the_deduced_line_of_its_header() {
+        for (status, extra, start, wanted) in [
+            ("in_progress", "", "todo", "in_progress"),
+            (
+                "in_progress",
+                "claimed_by: agent:3f2a\n",
+                "in_progress",
+                "in_progress agent:3f2a",
+            ),
+            (
+                "in_progress",
+                "claimed_by: agent:3f2a\n",
+                "todo",
+                "in_progress agent:3f2a",
+            ),
+            ("in_progress", "", "in_progress agent:9b1c", "in_progress"),
+        ] {
+            let repo = Repo::new();
+            repo.write(
+                "p/tasks/T1-a.md",
+                &task(
+                    status,
+                    &format!("{extra}history:\n- 2026-12-20T09:00+01:00 {start}\n"),
+                ),
+            );
+            let tree = Tree::load(repo.root()).unwrap();
+            assert_eq!(run(&tree, &args(true), None).unwrap(), ExitCode::SUCCESS);
+            let history = history_of(&repo, "p/tasks/T1-a.md");
+            assert_eq!(history.len(), 2, "{wanted}: {history:?}");
+            assert_eq!(history[0], format!("2026-12-20T09:00+01:00 {start}"));
+            let line = lines::Line::parse(&history[1]).unwrap();
+            assert!(line.deduced, "{}", history[1]);
+            let (date, rest) = history[1].split_once(' ').unwrap();
+            assert_eq!(rest, format!("{wanted} ~"));
+            assert!(date > "2026-12-20", "dated now without git: {date}");
+            let tree = Tree::load(repo.root()).unwrap();
+            let found = crate::doctor::diagnose(&tree, None, false);
+            assert!(found.is_empty(), "{found:?}");
+        }
+    }
+
+    #[test]
+    fn a_second_fix_appends_nothing_and_a_dry_run_writes_nothing() {
+        let repo = Repo::new();
+        let text = task("in_progress", "history:\n- 2026-12-20T09:00+01:00 todo\n");
+        repo.write("p/tasks/T1-a.md", &text);
+        let tree = Tree::load(repo.root()).unwrap();
+        let _ = run(&tree, &args(false), None).unwrap();
+        let read = || std::fs::read_to_string(repo.root().join("tree/p/tasks/T1-a.md")).unwrap();
+        assert_eq!(read(), text);
+        assert_eq!(appended(&repo).len(), 1);
+        let _ = run(&tree, &args(true), None).unwrap();
+        let fixed = read();
+        assert!(appended(&repo).is_empty());
+        let tree = Tree::load(repo.root()).unwrap();
+        let _ = run(&tree, &args(true), None).unwrap();
+        assert_eq!(read(), fixed);
+    }
+
+    #[test]
+    fn an_item_without_history_or_with_a_line_that_does_not_read_is_left_alone() {
+        let repo = Repo::new();
+        let bare = task("in_progress", "claimed_by: hermes\n");
+        let broken = "---\nariane: 3\nnode: p\nid: T2\ntitle: B\nstatus: doing\nhistory:\n- 2026-12-20T09:00+01:00 todo\n- yesterday todo\n---\n";
+        let ressource = "---\nariane: 3\nnode: p\nid: D1\ntitle: R\n---\n";
+        repo.write("p/tasks/T1-a.md", &bare)
+            .write("p/tasks/T2-b.md", broken)
+            .write("p/ressources/D1-r.md", ressource);
+        let tree = Tree::load(repo.root()).unwrap();
+        assert_eq!(run(&tree, &args(true), None).unwrap(), ExitCode::SUCCESS);
+        let read =
+            |path: &str| std::fs::read_to_string(repo.root().join("tree").join(path)).unwrap();
+        assert_eq!(read("p/tasks/T1-a.md"), bare);
+        assert_eq!(read("p/tasks/T2-b.md"), broken);
+        assert_eq!(read("p/ressources/D1-r.md"), ressource);
+    }
+
+    #[test]
+    fn a_renamed_item_keeps_the_line_appended_to_its_history() {
+        let repo = Repo::new();
+        repo.write("p/README.md", "# p\n\n- [A](tasks/a.md)\n")
+            .write(
+                "p/tasks/a.md",
+                &task("in_progress", "history:\n- 2026-12-20T09:00+01:00 todo\n"),
+            );
+        let tree = Tree::load(repo.root()).unwrap();
+        assert_eq!(run(&tree, &args(true), None).unwrap(), ExitCode::SUCCESS);
+        let history = history_of(&repo, "p/tasks/T1-a.md");
+        assert_eq!(history.len(), 2, "{history:?}");
+        assert!(history[1].ends_with(" in_progress ~"), "{history:?}");
+        let tree = Tree::load(repo.root()).unwrap();
+        let found = crate::doctor::diagnose(&tree, None, false);
+        assert!(found.is_empty(), "{found:?}");
+    }
+
+    #[test]
+    fn the_line_is_dated_from_the_commit_that_brought_the_header_else_now() {
+        let repo = Repo::new();
+        let root = repo.root();
+        std::fs::remove_dir_all(root.join(".git")).unwrap();
+        let git = |args: &[&str], date: &str| {
+            let status = std::process::Command::new("git")
+                .arg("-C")
+                .arg(root)
+                .args(args)
+                .env("GIT_AUTHOR_NAME", "test")
+                .env("GIT_AUTHOR_EMAIL", "test@example.com")
+                .env("GIT_COMMITTER_NAME", "test")
+                .env("GIT_COMMITTER_EMAIL", "test@example.com")
+                .env("GIT_AUTHOR_DATE", date)
+                .env("GIT_COMMITTER_DATE", date)
+                .stdout(std::process::Stdio::null())
+                .status()
+                .unwrap();
+            assert!(status.success(), "git {args:?}");
+        };
+        let history = "history:\n- 2026-12-20T09:00+01:00 todo\n";
+        git(&["init", "-q"], "2026-12-20T09:00:00+01:00");
+        repo.write("p/tasks/T1-a.md", &task("todo", history));
+        git(&["add", "."], "2026-12-20T09:00:00+01:00");
+        git(&["commit", "-qm", "one"], "2026-12-20T09:00:00+01:00");
+        repo.write(
+            "p/tasks/T1-a.md",
+            &task("in_progress", &format!("claimed_by: hermes\n{history}")),
+        );
+        git(&["commit", "-qam", "two"], "2026-12-21T10:30:45-03:30");
+        repo.write(
+            "p/tasks/T1-a.md",
+            &format!(
+                "{}More body.\n",
+                task("in_progress", &format!("claimed_by: hermes\n{history}"))
+            ),
+        );
+        git(&["commit", "-qam", "three"], "2026-12-23T08:00:00+01:00");
+        assert_eq!(
+            appended(&repo),
+            ["2026-12-21T10:30-03:30 in_progress hermes ~"]
+        );
+        repo.write(
+            "p/tasks/T1-a.md",
+            &task("in_progress", &format!("claimed_by: minos\n{history}")),
+        );
+        let lines = appended(&repo);
+        assert_eq!(lines.len(), 1);
+        assert!(lines[0].ends_with(" in_progress minos ~"), "{lines:?}");
+        assert!(
+            lines[0].as_str() > "2026-12-24",
+            "an uncommitted change is dated now: {lines:?}"
+        );
     }
 }

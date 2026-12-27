@@ -840,6 +840,7 @@ fn finished_work_sits_at_its_closing_date_and_takes_no_hours() {
                 transition("2026-10-09", "done"),
             ],
         )]),
+        ..History::default()
     };
     let forecast = build(&tree, None, Some(&history), &NodePath::new("p"), monday());
     assert_eq!(sequence(&forecast), ["p#T4"]);

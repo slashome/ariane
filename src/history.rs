@@ -1,5 +1,5 @@
-//! What git remembers of each item file: when it last changed, and the
-//! statuses it went through.
+//! What git remembers of each item file: when it last changed, the statuses
+//! it went through, and the status and holder of each of its versions.
 //!
 //! One `git log --raw` walks the history of `tree/` once. Newest commit first,
 //! the first date met for a path is its latest change; a file never committed
@@ -7,8 +7,11 @@
 //! with renames followed, the `status` of every version of a file gives the
 //! statuses it went through and the date of each change: the record S020
 //! builds on, from which [`crate::closed::approximate`] approaches the closing
-//! date of an item finished before `closed` existed (ADR-0027). The headers of
-//! those versions are read in one `git cat-file --batch`.
+//! date of an item finished before `closed` existed (ADR-0027). The same walk
+//! keeps each change of the status or of the holder, `claimed_by`, dated to the
+//! minute with the committer's offset, from which `ariane fix` dates the line
+//! it appends to a `history` that fell behind its header (ADR-0045). The
+//! headers of those versions are read in one `git cat-file --batch`.
 
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Write};
@@ -43,7 +46,27 @@ pub struct History {
     /// The statuses each file went through, oldest first, renames followed,
     /// one entry per change of status.
     pub statuses: HashMap<PathBuf, Vec<Transition>>,
+    /// The versions of each file, oldest first, renames followed, one entry
+    /// per change of its status or of its holder.
+    pub versions: HashMap<PathBuf, Vec<Version>>,
 }
+
+/// One version of a file whose status or holder differs from the version
+/// before it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Version {
+    /// The commit instant to the minute with the committer's UTC offset,
+    /// `YYYY-MM-DDTHH:MM±HH:MM`.
+    pub at: String,
+    /// The `status` of the file's header; `None` without one.
+    pub status: Option<String>,
+    /// The `claimed_by` of the file's header; `None` without one.
+    pub holder: Option<String>,
+}
+
+/// What a version of an item file says of its state: its status and its
+/// holder.
+type State = (Option<String>, Option<String>);
 
 impl History {
     /// Reads the history of `tree/` under `root`.
@@ -58,7 +81,7 @@ impl History {
                 "-M",
                 "--raw",
                 "--no-abbrev",
-                "--format=%x00%cs",
+                "--format=%x00%cI",
                 "--",
                 "tree",
             ])
@@ -75,8 +98,8 @@ impl History {
             .filter(|change| change.kind != 'D')
             .map(|change| change.blob.as_str())
             .collect();
-        let statuses = statuses_of(root, &blobs);
-        History::from_commits(&commits, &statuses)
+        let states = states_of(root, &blobs);
+        History::from_commits(&commits, &states)
     }
 
     /// The statuses the file at `path` went through, oldest first; empty when
@@ -85,9 +108,23 @@ impl History {
         self.statuses.get(path).map_or(&[], Vec::as_slice)
     }
 
-    /// Builds the history from `commits`, newest first, and the `status` of
+    /// The instant of the commit where git first saw the file at `path` in a
+    /// state `matches` accepts, within the run of such versions that reaches
+    /// its last commit; `None` when its last version is not accepted or git
+    /// knows nothing of it.
+    pub fn first_seen(&self, path: &Path, matches: impl Fn(&Version) -> bool) -> Option<&str> {
+        let versions = self.versions.get(path)?;
+        let run = versions
+            .iter()
+            .rev()
+            .take_while(|version| matches(version))
+            .count();
+        (run > 0).then(|| versions[versions.len() - run].at.as_str())
+    }
+
+    /// Builds the history from `commits`, newest first, and the state of
     /// each blob they name.
-    fn from_commits(commits: &[Commit], statuses: &HashMap<String, Option<String>>) -> History {
+    fn from_commits(commits: &[Commit], states: &HashMap<String, State>) -> History {
         let mut history = History::default();
         for commit in commits {
             for change in surviving(commit) {
@@ -101,23 +138,32 @@ impl History {
             for change in &commit.changes {
                 let mut timeline = match (change.kind, &change.from) {
                     ('D', _) => {
-                        history.statuses.remove(&change.path);
+                        history.versions.remove(&change.path);
                         continue;
                     }
-                    ('R', Some(from)) => history.statuses.remove(from).unwrap_or_default(),
-                    ('C', Some(from)) => history.statuses.get(from).cloned().unwrap_or_default(),
-                    _ => history.statuses.remove(&change.path).unwrap_or_default(),
+                    ('R', Some(from)) => history.versions.remove(from).unwrap_or_default(),
+                    ('C', Some(from)) => history.versions.get(from).cloned().unwrap_or_default(),
+                    _ => history.versions.remove(&change.path).unwrap_or_default(),
                 };
-                let status = statuses.get(&change.blob).cloned().flatten();
-                if timeline.last().is_none_or(|last| last.status != status) {
-                    timeline.push(Transition {
-                        date: commit.date.clone(),
+                let (status, holder) = states.get(&change.blob).cloned().unwrap_or_default();
+                if timeline
+                    .last()
+                    .is_none_or(|last| last.status != status || last.holder != holder)
+                {
+                    timeline.push(Version {
+                        at: commit.at.clone(),
                         status,
+                        holder,
                     });
                 }
-                history.statuses.insert(change.path.clone(), timeline);
+                history.versions.insert(change.path.clone(), timeline);
             }
         }
+        history.statuses = history
+            .versions
+            .iter()
+            .map(|(path, versions)| (path.clone(), transitions(versions)))
+            .collect();
         history
     }
 }
@@ -165,6 +211,40 @@ fn last_matching(root: &Path, filters: &[&str]) -> Option<Moment> {
     })
 }
 
+/// The changes of status among `versions`, each dated by the day of the
+/// version that made it.
+fn transitions(versions: &[Version]) -> Vec<Transition> {
+    let mut transitions: Vec<Transition> = Vec::new();
+    for version in versions {
+        if transitions
+            .last()
+            .is_none_or(|last| last.status != version.status)
+        {
+            transitions.push(Transition {
+                date: day(&version.at).to_owned(),
+                status: version.status.clone(),
+            });
+        }
+    }
+    transitions
+}
+
+/// The `YYYY-MM-DD` day of an instant `YYYY-MM-DDTHH:MM±HH:MM`.
+fn day(at: &str) -> &str {
+    at.get(..10).unwrap_or(at)
+}
+
+/// A strict ISO 8601 commit date, `YYYY-MM-DDTHH:MM:SS±HH:MM`, to the
+/// minute, `YYYY-MM-DDTHH:MM±HH:MM`; `Z` as `+00:00`.
+fn to_the_minute(iso: &str) -> String {
+    let offset = match iso.get(19..) {
+        Some("Z") => "+00:00",
+        Some(offset) => offset,
+        None => "",
+    };
+    format!("{}{offset}", iso.get(..16).unwrap_or(iso))
+}
+
 /// The changes of `commit` that leave a file behind.
 fn surviving(commit: &Commit) -> impl Iterator<Item = &Change> {
     commit.changes.iter().filter(|change| change.kind != 'D')
@@ -175,6 +255,8 @@ fn surviving(commit: &Commit) -> impl Iterator<Item = &Change> {
 struct Commit {
     /// The commit date, `YYYY-MM-DD`.
     date: String,
+    /// The commit instant, `YYYY-MM-DDTHH:MM±HH:MM`.
+    at: String,
     /// The files it changed, in log order.
     changes: Vec<Change>,
 }
@@ -192,15 +274,16 @@ struct Change {
     blob: String,
 }
 
-/// Reads the output of `git log --raw --no-abbrev --format=%x00%cs`: a line
+/// Reads the output of `git log --raw --no-abbrev --format=%x00%cI`: a line
 /// that starts with the mark opens a commit, each `:` line is one file it
 /// changed.
 fn parse(log: &str) -> Vec<Commit> {
     let mut commits: Vec<Commit> = Vec::new();
     for line in log.lines() {
-        if let Some(date) = line.strip_prefix(DATE_MARK) {
+        if let Some(iso) = line.strip_prefix(DATE_MARK) {
             commits.push(Commit {
-                date: date.to_owned(),
+                date: day(iso).to_owned(),
+                at: to_the_minute(iso),
                 changes: Vec::new(),
             });
         } else if let (Some(raw), Some(commit)) = (line.strip_prefix(':'), commits.last_mut())
@@ -233,9 +316,9 @@ fn change(raw: &str) -> Option<Change> {
     })
 }
 
-/// The `status` of the header of each blob, read in one `git cat-file --batch`;
+/// The state of the header of each blob, read in one `git cat-file --batch`;
 /// empty when git cannot run.
-fn statuses_of(root: &Path, blobs: &HashSet<&str>) -> HashMap<String, Option<String>> {
+fn states_of(root: &Path, blobs: &HashSet<&str>) -> HashMap<String, State> {
     let Ok(mut child) = Command::new("git")
         .arg("-C")
         .arg(root)
@@ -252,20 +335,20 @@ fn statuses_of(root: &Path, blobs: &HashSet<&str>) -> HashMap<String, Option<Str
         return HashMap::new();
     };
     let writer = std::thread::spawn(move || stdin.write_all(request.as_bytes()));
-    let statuses = child
+    let states = child
         .stdout
         .take()
         .map(|stdout| read_batch(BufReader::new(stdout)))
         .unwrap_or_default();
     let _ = writer.join();
     let _ = child.wait();
-    statuses
+    states
 }
 
 /// Reads the answers of `git cat-file --batch`: an `<id> <type> <size>` line,
 /// then that many bytes and a newline; a missing object takes one line.
-fn read_batch(mut reader: impl BufRead) -> HashMap<String, Option<String>> {
-    let mut statuses = HashMap::new();
+fn read_batch(mut reader: impl BufRead) -> HashMap<String, State> {
+    let mut states = HashMap::new();
     let mut line = String::new();
     while reader.read_line(&mut line).is_ok_and(|read| read > 0) {
         let fields: Vec<&str> = line.split_whitespace().collect();
@@ -277,11 +360,13 @@ fn read_batch(mut reader: impl BufRead) -> HashMap<String, Option<String>> {
                 break;
             }
             let text = String::from_utf8_lossy(&content[..size]);
-            statuses.insert((*id).to_owned(), status_of(&Document::parse(&text)));
+            let document = Document::parse(&text);
+            let holder = document.text("claimed_by").map(str::to_owned);
+            states.insert((*id).to_owned(), (status_of(&document), holder));
         }
         line.clear();
     }
-    statuses
+    states
 }
 
 /// The status a version of an item file gives: its `status`, else the legacy
@@ -308,14 +393,14 @@ mod tests {
 
     #[test]
     fn the_newest_commit_dates_a_file_and_a_rename_carries_its_statuses() {
-        let log = "\u{0}2026-10-21\n\n:100644 100644 b1 b3 R090\ttree/p/tasks/T1-a.md\ttree/p/archives/tasks/T1-a.md\n\u{0}2026-10-05\n\n:100644 100644 b0 b1 M\ttree/p/tasks/T1-a.md\n:000000 100644 0000 b2 A\ttree/p/tasks/T2-b.md\n\u{0}2026-10-01\n\n:000000 100644 0000 b0 A\ttree/p/tasks/T1-a.md\n";
-        let statuses = HashMap::from([
-            ("b0".to_owned(), Some("todo".to_owned())),
-            ("b1".to_owned(), Some("done".to_owned())),
-            ("b2".to_owned(), None),
-            ("b3".to_owned(), Some("done".to_owned())),
+        let log = "\u{0}2026-10-21T08:30:12+02:00\n\n:100644 100644 b1 b3 R090\ttree/p/tasks/T1-a.md\ttree/p/archives/tasks/T1-a.md\n\u{0}2026-10-05T23:59:59-03:30\n\n:100644 100644 b0 b1 M\ttree/p/tasks/T1-a.md\n:000000 100644 0000 b2 A\ttree/p/tasks/T2-b.md\n\u{0}2026-10-01T09:00:00Z\n\n:000000 100644 0000 b0 A\ttree/p/tasks/T1-a.md\n";
+        let states = HashMap::from([
+            ("b0".to_owned(), (Some("todo".to_owned()), None)),
+            ("b1".to_owned(), (Some("done".to_owned()), None)),
+            ("b2".to_owned(), (None, None)),
+            ("b3".to_owned(), (Some("done".to_owned()), None)),
         ]);
-        let history = History::from_commits(&parse(log), &statuses);
+        let history = History::from_commits(&parse(log), &states);
         let archived = Path::new("tree/p/archives/tasks/T1-a.md");
         assert_eq!(history.updated[archived], "2026-10-21");
         assert_eq!(
@@ -393,9 +478,66 @@ mod tests {
     #[test]
     fn a_version_before_the_migration_gives_its_status_under_the_french_key() {
         let batch = "b0 blob 38\n---\nnode: p\nid: T1\nstatut: valide\n---\n\nb1 blob 38\n---\nnode: p\nid: T1\nstatus: valide\n---\n\nb2 blob 23\n---\nnode: p\nid: T1\n---\n\n";
-        let statuses = read_batch(batch.as_bytes());
-        assert_eq!(statuses["b0"].as_deref(), Some("valide"));
-        assert_eq!(statuses["b1"].as_deref(), Some("valide"));
-        assert_eq!(statuses["b2"], None);
+        let states = read_batch(batch.as_bytes());
+        assert_eq!(states["b0"].0.as_deref(), Some("valide"));
+        assert_eq!(states["b1"].0.as_deref(), Some("valide"));
+        assert_eq!(states["b2"].0, None);
+    }
+
+    fn version(at: &str, status: &str, holder: Option<&str>) -> Version {
+        Version {
+            at: at.to_owned(),
+            status: Some(status.to_owned()),
+            holder: holder.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn a_change_of_holder_is_a_version_but_not_a_transition() {
+        let log = "\u{0}2026-10-03T11:20:45+01:00\n\n:100644 100644 b1 b2 M\ttree/p/tasks/T1-a.md\n\u{0}2026-10-02T10:00:05+01:00\n\n:100644 100644 b0 b1 M\ttree/p/tasks/T1-a.md\n\u{0}2026-10-01T09:00:00Z\n\n:000000 100644 0000 b0 A\ttree/p/tasks/T1-a.md\n";
+        let states = HashMap::from([
+            ("b0".to_owned(), (Some("todo".to_owned()), None)),
+            (
+                "b1".to_owned(),
+                (Some("doing".to_owned()), Some("hermes".to_owned())),
+            ),
+            (
+                "b2".to_owned(),
+                (Some("doing".to_owned()), Some("minos".to_owned())),
+            ),
+        ]);
+        let history = History::from_commits(&parse(log), &states);
+        let path = Path::new("tree/p/tasks/T1-a.md");
+        assert_eq!(
+            history.versions[path],
+            [
+                version("2026-10-01T09:00+00:00", "todo", None),
+                version("2026-10-02T10:00+01:00", "doing", Some("hermes")),
+                version("2026-10-03T11:20+01:00", "doing", Some("minos")),
+            ]
+        );
+        assert_eq!(
+            history.transitions(path),
+            [
+                transition("2026-10-01", "todo"),
+                transition("2026-10-02", "doing")
+            ]
+        );
+        let doing = |version: &Version| version.status.as_deref() == Some("doing");
+        assert_eq!(
+            history.first_seen(path, doing),
+            Some("2026-10-02T10:00+01:00")
+        );
+        let minos = |version: &Version| version.holder.as_deref() == Some("minos");
+        assert_eq!(
+            history.first_seen(path, minos),
+            Some("2026-10-03T11:20+01:00")
+        );
+        let todo = |version: &Version| version.status.as_deref() == Some("todo");
+        assert_eq!(history.first_seen(path, todo), None);
+        assert_eq!(
+            history.first_seen(Path::new("tree/p/tasks/T9-z.md"), todo),
+            None
+        );
     }
 }

@@ -4,8 +4,10 @@
 //! [`Line::parse`] reads one line and says why it does not read; `doctor`
 //! reports what it finds. [`record`] appends the line of a change, the one
 //! writer every tool that changes a status or a holder calls in the same
-//! write as the change; [`rename_status`] and [`rename_holder`] rewrite the
-//! lines when a status id or a handle is renamed.
+//! write as the change; [`catch_up`] appends the deduced line `ariane fix`
+//! writes when the header changed without its line; [`rename_status`] and
+//! [`rename_holder`] rewrite the lines when a status id or a handle is
+//! renamed.
 
 use std::fmt;
 
@@ -153,24 +155,63 @@ pub fn now() -> String {
 /// first line; a `history` that is not a list is left for `doctor` to report.
 /// A new item is recorded from [`Mark::default`].
 pub fn record(header: &mut Mapping, kind: Kind, before: &Mark, at: &str) {
+    append(header, kind, before, at, false);
+}
+
+/// Appends to `header`, an item of `kind` whose `history` reads and whose
+/// last line names another status or holder than its header, the deduced
+/// line that names them, dated `at` or, when `at` is earlier, as the last
+/// line, so the lines stay in order. Gives the line appended; `None`, writing
+/// nothing, when the last line already names them, when a line does not
+/// read, or when there is no `history` to catch up with.
+pub fn catch_up(header: &mut Mapping, kind: Kind, at: &str) -> Option<String> {
+    let entries = header.get("history")?.as_sequence()?;
+    let lines = entries
+        .iter()
+        .map(|entry| Line::parse(entry.as_str()?).ok())
+        .collect::<Option<Vec<Line>>>()?;
+    let last = lines.last()?;
+    let at = match instant(at) {
+        Some(instant) if instant >= last.at => at.to_owned(),
+        _ => entries.last()?.as_str()?.split(' ').next()?.to_owned(),
+    };
+    let before = Mark {
+        status: Some(last.status.clone()),
+        holder: last.holder.clone().filter(|_| kind == Kind::Task),
+    };
+    append(header, kind, &before, &at, true)
+}
+
+/// Appends the line of the change from `before` to the mark of `header`,
+/// dated `at` and marked deduced when `deduced`; gives the line appended.
+fn append(
+    header: &mut Mapping,
+    kind: Kind,
+    before: &Mark,
+    at: &str,
+    deduced: bool,
+) -> Option<String> {
     let after = Mark::of(header, kind);
     if after == *before {
-        return;
+        return None;
     }
-    let Some(status) = &after.status else {
-        return;
-    };
-    let line = match &after.holder {
+    let status = after.status.as_ref()?;
+    let mut line = match &after.holder {
         Some(holder) => format!("{at} {status} {holder}"),
         None => format!("{at} {status}"),
     };
+    if deduced {
+        line.push(' ');
+        line.push_str(DEDUCED);
+    }
     let mut lines = match header.get("history") {
         None => Vec::new(),
         Some(Value::Sequence(lines)) => lines.clone(),
-        Some(_) => return,
+        Some(_) => return None,
     };
-    lines.push(Value::String(line));
+    lines.push(Value::String(line.clone()));
     item::set_key(header, "history", Some(Value::Sequence(lines)));
+    Some(line)
 }
 
 /// Rewrites the status `old` as `new` in every line of `header`'s `history`
@@ -453,5 +494,54 @@ mod tests {
         ] {
             assert_eq!(Line::parse(text), Err(expected), "{text}");
         }
+    }
+
+    #[test]
+    fn catching_up_appends_one_deduced_line_with_the_status_and_holder_of_the_header() {
+        let mut task =
+            header("status: doing\nclaimed_by: hermes\nhistory:\n- 2026-12-20T09:00+01:00 todo\n");
+        assert_eq!(
+            catch_up(&mut task, Kind::Task, "2026-12-21T10:30+01:00").as_deref(),
+            Some("2026-12-21T10:30+01:00 doing hermes ~")
+        );
+        assert_eq!(
+            lines(&task),
+            [
+                "2026-12-20T09:00+01:00 todo",
+                "2026-12-21T10:30+01:00 doing hermes ~"
+            ]
+        );
+        assert_eq!(
+            catch_up(&mut task, Kind::Task, "2026-12-22T10:30+01:00"),
+            None
+        );
+        assert_eq!(lines(&task).len(), 2);
+    }
+
+    #[test]
+    fn catching_up_never_dates_the_line_before_the_last_one() {
+        let mut story =
+            header("status: done\nclaimed_by: hermes\nhistory:\n- 2026-12-20T09:00+01:00 doing\n");
+        assert_eq!(
+            catch_up(&mut story, Kind::Story, "2026-12-20T07:59+00:00").as_deref(),
+            Some("2026-12-20T09:00+01:00 done ~")
+        );
+    }
+
+    #[test]
+    fn catching_up_leaves_a_history_that_is_missing_or_does_not_read() {
+        let mut bare = header("status: doing\n");
+        assert_eq!(
+            catch_up(&mut bare, Kind::Task, "2026-12-21T10:30+01:00"),
+            None
+        );
+        assert!(bare.get("history").is_none());
+        let mut broken =
+            header("status: doing\nhistory:\n- 2026-12-20T09:00+01:00 todo\n- bad line\n");
+        assert_eq!(
+            catch_up(&mut broken, Kind::Task, "2026-12-21T10:30+01:00"),
+            None
+        );
+        assert_eq!(lines(&broken).len(), 2);
     }
 }
