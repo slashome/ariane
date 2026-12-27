@@ -19,6 +19,8 @@ Git is the only record today, and a poor one. `src/history.rs` reads the date of
 3. **From now on.** Nothing back-fills the key. An older `done` item without `closed` is approximated from git — the first commit where its status line reads a `done` status — and the roadmap shows that date as approximate. When git gives nothing, the item is not drawn in the past. The approximation is never written into the file.
 4. **No version change on its own.** An optional key leaves every file valid, as `rank` did ([ADR-0022](0022-order-items-by-a-sparse-rank-in-their-header.md)). It ships in version `2` if [ADR-0024](0024-remove-milestone-from-the-header.md) lands first.
 
+> **Amended 2026-12-27: the transition log this ADR left for later exists** ([ADR-0045](0045-date-every-status-change-in-the-header.md), `slashome/ariane#S020`). Every change of status or holder is dated in the header's `history`, which gives the starts this ADR's *Revisit if* foresaw. `closed` stays as it is: written by the same tool in the same change, it remains the source of truth for the closing date, and `closed_approx` the approximation for an item finished without it.
+
 ## Consequences
 
 - The past of the roadmap is exact for everything finished after the change, and honestly approximate before it.
