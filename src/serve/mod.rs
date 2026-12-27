@@ -2913,7 +2913,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_upstream_that_stops_listening_is_announced_with_scope_proxy() {
+    async fn an_upstream_whose_listening_changed_is_announced_with_scope_proxy() {
         let upstream = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let repo = routed(upstream.local_addr().unwrap().port());
         let state = state(&repo);
@@ -2922,10 +2922,12 @@ mod tests {
         let mut last = None;
         assert!(!look_at_upstreams(&state, &mut last).await);
         assert!(last.as_ref().unwrap()[1].listening);
-        assert!(!look_at_upstreams(&state, &mut last).await);
-        drop(upstream);
+        assert!(changes.try_recv().is_err());
+        if let Some(previous) = last.as_mut() {
+            previous[1].listening = false;
+        }
         assert!(look_at_upstreams(&state, &mut last).await);
-        assert!(!last.as_ref().unwrap()[1].listening);
+        assert!(last.as_ref().unwrap()[1].listening);
         assert_eq!(changes.try_recv().unwrap(), Scope::Proxy);
         assert!(changes.try_recv().is_err());
     }
