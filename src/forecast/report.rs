@@ -266,6 +266,10 @@ fn work_plan(unit: &Unit, placed: Option<&Placed>, clock: &mut Clock) -> WorkPla
         kind: unit.kind,
         title: unit.title.clone(),
         stage,
+        worker: unit
+            .holder
+            .clone()
+            .unwrap_or_else(|| super::OWNER.to_owned()),
         hours: round(unit.hours),
         test_hours: round(unit.test_hours),
         tester: unit.tester,
@@ -286,7 +290,7 @@ fn work_plan(unit: &Unit, placed: Option<&Placed>, clock: &mut Clock) -> WorkPla
         plan.delivered = Some(clock.end(placed.delivered));
         plan.segments = clock.segments(Phase::Work, placed.start, placed.work_end);
         plan.segments
-            .extend(clock.segments(Phase::Test, placed.work_end, placed.owner_end));
+            .extend(clock.segments(Phase::Test, placed.test_start, placed.owner_end));
         plan.validation = placed.validation.map(|(start, end)| Span {
             start: clock.start(start),
             end: clock.end(end),

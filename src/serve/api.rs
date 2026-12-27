@@ -1015,6 +1015,7 @@ pub async fn roadmap(
         &personal,
         &tree,
         Some(&dates),
+        state.config.owner.as_deref(),
         &node,
         crate::forecast::now(),
     ) {

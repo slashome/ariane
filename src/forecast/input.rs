@@ -164,7 +164,9 @@ pub struct Unit {
     pub epic: Option<String>,
     /// Its place among the work of its node, manual order of ADR-0022.
     pub order: usize,
-    /// Hours of focused work left; for finished work, the hours it weighed.
+    /// Hours of focused work left; for finished work, the hours it weighed;
+    /// for work held by another, the holder's part: half a working day of
+    /// the carrier, 4 without a carrier (ADR-0044 §2).
     pub hours: f64,
     /// Hours of testing after it.
     pub test_hours: f64,
@@ -185,6 +187,13 @@ pub struct Unit {
     pub dropped_dependency: Option<String>,
     /// Its desired date.
     pub target: Option<Date>,
+    /// Who holds it when it is held by another (ADR-0044 §1): its
+    /// `claimed_by`, naming anyone but the owner, on a task in progress
+    /// outside the `testing` stage. `None` for the owner's work.
+    pub holder: Option<String>,
+    /// The work it must not be in progress with, as `<node>#<id>`: the open
+    /// tasks concurrent with it by zone or by pair (ADR-0042 §2).
+    pub concurrent: Vec<String>,
 }
 
 /// The owner's hours on the carrier node (ADR-0026).

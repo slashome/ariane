@@ -18,7 +18,9 @@
 //! and [`load`] add the first.
 //!
 //! The sequence runs on the carrier, over all its descendants; the result is
-//! then narrowed to the node asked and its descendants, by the report.
+//! then narrowed to the node asked and its descendants, by the report. Tasks
+//! in progress held by anyone but the owner run beside that sequence, and
+//! concurrent work never overlaps (ADR-0044).
 
 mod gather;
 pub mod input;
@@ -43,6 +45,9 @@ use crate::tree::{Item, NodePath, Tree};
 
 pub use gather::gather;
 pub use input::Input;
+
+/// The `worker` of the owner's work (ADR-0044 §6).
+pub const OWNER: &str = "owner";
 
 /// The forecast of one node.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -175,8 +180,11 @@ pub struct WorkPlan {
     pub title: String,
     /// Where it stands.
     pub stage: Stage,
+    /// Who works on it: `owner`, or the `claimed_by` of work held by another
+    /// (ADR-0044 §6).
+    pub worker: String,
     /// Hours of work left, 0 in testing; for finished work, the hours it
-    /// weighed.
+    /// weighed; for work held by another, the holder's part.
     pub hours: f64,
     /// Hours of testing after it.
     pub test_hours: f64,
@@ -186,16 +194,20 @@ pub struct WorkPlan {
     pub basis: Basis,
     /// Its desired date.
     pub target: Option<String>,
-    /// Its place in the owner's sequence, from 0; `None` when it takes none of
-    /// the owner's hours: finished or handed to someone.
+    /// Its place in the owner's sequence, from 0, that of its testing for
+    /// work held by another; `None` when it takes none of the owner's hours:
+    /// finished, handed to someone, or held by another without the owner's
+    /// testing.
     pub sequence: Option<usize>,
-    /// When the owner starts it.
+    /// When its work starts: now for work held by another.
     pub start: Option<Moment>,
-    /// When the owner is done with it, testing included when the owner tests.
+    /// When the owner is done with it, testing included when the owner tests;
+    /// the end of the holder's part when the owner has no part in it.
     pub end: Option<Moment>,
     /// When it is delivered, someone else's validation included.
     pub delivered: Option<Moment>,
-    /// The stretches the owner works on it, block by block when dated.
+    /// The stretches worked on it, block by block when dated: the work, the
+    /// holder's for work held by another, then the owner's testing.
     pub segments: Vec<Segment>,
     /// The validation by someone else, which takes none of the owner's hours.
     pub validation: Option<Span>,
@@ -222,7 +234,7 @@ pub struct Span {
     pub end: Moment,
 }
 
-/// What a stretch of the owner's hours goes to.
+/// What a stretch of work goes to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Phase {
@@ -232,7 +244,7 @@ pub enum Phase {
     Test,
 }
 
-/// One stretch of the owner's hours on a piece of work.
+/// One stretch of work on a piece of work.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Segment {
     /// Work or testing.
@@ -366,9 +378,9 @@ pub fn compute(input: &Input) -> Forecast {
     report::assemble(input, &schedule)
 }
 
-/// The forecast of `node` in `tree`, from `now`: on its carrier's blocks when
-/// `calendar` gives it one, else in relative hours. `history` dates finished
-/// work without `closed`.
+/// The forecast of `node` in `tree`, from `now`, without an owner: every
+/// claim on work in progress is another's (ADR-0044 §1).
+#[cfg(test)]
 pub fn build(
     tree: &Tree,
     calendar: Option<&Calendar>,
@@ -376,12 +388,27 @@ pub fn build(
     node: &NodePath,
     now: Timestamp,
 ) -> Forecast {
-    compute(&gather(tree, calendar, history, node, now))
+    build_for(tree, calendar, history, None, node, now)
 }
 
-/// The forecast of `node` in `tree`, from `now`, on the calendar of the
-/// personal content repository at `personal` (SPEC.md §2.1); `history`
-/// approximates the closing dates the headers lack.
+/// The forecast of `node` in `tree`, from `now`, for `owner`: on its
+/// carrier's blocks when `calendar` gives it one, else in relative hours.
+/// `history` dates finished work without `closed`; a task in progress claimed
+/// by anyone but `owner` is held by another (ADR-0044).
+pub fn build_for(
+    tree: &Tree,
+    calendar: Option<&Calendar>,
+    history: Option<&History>,
+    owner: Option<&str>,
+    node: &NodePath,
+    now: Timestamp,
+) -> Forecast {
+    compute(&gather(tree, calendar, history, owner, node, now))
+}
+
+/// The forecast of `node` in `tree`, from `now`, for `owner`, on the calendar
+/// of the personal content repository at `personal` (SPEC.md §2.1);
+/// `history` approximates the closing dates the headers lack.
 ///
 /// # Errors
 ///
@@ -390,11 +417,19 @@ pub fn load(
     personal: &Path,
     tree: &Tree,
     history: Option<&History>,
+    owner: Option<&str>,
     node: &NodePath,
     now: Timestamp,
 ) -> Result<Forecast> {
     let overview = calendar::overview(personal, tree)?;
-    Ok(build(tree, overview.calendar.as_ref(), history, node, now))
+    Ok(build_for(
+        tree,
+        overview.calendar.as_ref(),
+        history,
+        owner,
+        node,
+        now,
+    ))
 }
 
 /// The tasks of `scope` and its descendants in the forecast's order (SPEC.md
@@ -402,7 +437,7 @@ pub fn load(
 /// items, nodes by path; the tasks the forecast does not schedule follow, in
 /// the order of items. `ariane next` hands out work in this order.
 pub fn task_order<'a>(tree: &'a Tree, scope: &NodePath) -> Vec<&'a Item> {
-    let input = gather(tree, None, None, scope, now());
+    let input = gather(tree, None, None, None, scope, now());
     let mut indices: Vec<usize> = (0..input.units.len()).collect();
     indices.sort_by_key(|&index| schedule::order_key(&input, index));
     let mut ordered: Vec<&'a Item> = indices

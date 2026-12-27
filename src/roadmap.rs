@@ -46,7 +46,8 @@ pub fn is_node(tree: &Tree, node: &NodePath) -> bool {
 
 /// The forecast of `node`, from `now`, as `ariane roadmap` and `GET
 /// /api/roadmap` give it: on the calendar of the personal repository at
-/// `personal`, `history` dating finished work without `closed`.
+/// `personal`, `history` dating finished work without `closed`, for `owner`,
+/// the `owner` of `config.toml` (ADR-0044).
 ///
 /// # Errors
 ///
@@ -56,13 +57,14 @@ pub fn forecast(
     personal: &Path,
     tree: &Tree,
     history: Option<&History>,
+    owner: Option<&str>,
     node: &NodePath,
     now: jiff::Timestamp,
 ) -> Result<Forecast> {
     if !is_node(tree, node) {
         bail!("`{node}` is not a node of the tree");
     }
-    forecast::load(personal, tree, history, node, now)
+    forecast::load(personal, tree, history, owner, node, now)
 }
 
 /// Runs `ariane roadmap`: the forecast of the node asked, else of the current
@@ -88,10 +90,14 @@ pub fn run(
         bail!("name a node, `ariane roadmap <node>`, or run it inside a node's directory");
     };
     let history = History::read(root);
+    let owner = crate::config::load(&crate::config::file())
+        .ok()
+        .and_then(|loaded| loaded.config.owner);
     let forecast = forecast(
         &calendar::personal_root(root),
         tree,
         Some(&history),
+        owner.as_deref(),
         &node,
         forecast::now(),
     )?;
@@ -705,14 +711,29 @@ mod tests {
             std::fs::write(repo.root().join(calendar::FILE), calendar).unwrap();
         }
         let tree = Tree::load(repo.root()).unwrap();
-        forecast(repo.root(), &tree, None, &NodePath::new(node), monday()).unwrap()
+        forecast(
+            repo.root(),
+            &tree,
+            None,
+            None,
+            &NodePath::new(node),
+            monday(),
+        )
+        .unwrap()
     }
 
     #[test]
     fn an_unknown_node_is_refused() {
         let repo = sample();
         let tree = Tree::load(repo.root()).unwrap();
-        let refused = forecast(repo.root(), &tree, None, &NodePath::new("nope"), monday());
+        let refused = forecast(
+            repo.root(),
+            &tree,
+            None,
+            None,
+            &NodePath::new("nope"),
+            monday(),
+        );
         assert!(refused.unwrap_err().to_string().contains("not a node"));
     }
 

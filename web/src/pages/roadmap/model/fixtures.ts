@@ -15,6 +15,7 @@ export function makeWork(reference: string, overrides: Partial<WorkPlan> = {}): 
     kind: 'task',
     title: `Work ${reference}`,
     stage: 'open',
+    worker: 'owner',
     hours: 12,
     test_hours: 3,
     tester: 'owner',

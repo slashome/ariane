@@ -1434,6 +1434,7 @@ mod tests {
             repo.root(),
             &tree,
             Some(&History::read(repo.root())),
+            None,
             &NodePath::new(node),
             now,
         )
