@@ -1,6 +1,6 @@
 # Item header reference
 
-Read this before creating or editing any item's YAML front-matter. For the base shape and the worked example, see the "Item headers" section of `SKILL.md`.
+Read this before creating or editing any item's YAML front-matter. Create an item with `ariane new` (a question with `ariane ask`), never by writing its file: it allocates the id, names the file and writes `created` and the first `history` line (see `commands.md`). For the base shape and the worked example, see the "Item headers" section of `SKILL.md`.
 
 - `id`: `T` task, `E` epic, `S` story, `Q` question, `R` reflexion, `D` ressource, numbered after the highest id of that prefix in the node and padded like the node's ids (`T045` after `T044`, `Q14` after `Q13`, three digits in a node without ids); unique within the node; referenced across nodes as `acme/web#T009`.
 - `parent`: a task names its story, a story its epic; an epic has none, and only a story or a question may point to an epic. A question may name a story or an epic; nothing names a question as its parent.

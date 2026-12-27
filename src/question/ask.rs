@@ -101,7 +101,7 @@ pub fn run(tree: &Tree, args: &AskArgs) -> Result<ExitCode> {
             if !matches!(target.kind, Kind::Story | Kind::Epic) {
                 bail!("`--parent {raw}` must be a story or an epic");
             }
-            super::short_reference(target, &node)
+            crate::create::short_reference(target, &node)
         }
         None => None,
     };
@@ -113,7 +113,7 @@ pub fn run(tree: &Tree, args: &AskArgs) -> Result<ExitCode> {
         blocked.push(item.file.clone());
     }
 
-    let id = super::next_id(tree, &node, Kind::Question);
+    let id = crate::create::next_id(tree, &node, Kind::Question);
     let options_value = (!options.is_empty()).then(|| {
         Value::Sequence(
             options
@@ -157,8 +157,8 @@ pub fn run(tree: &Tree, args: &AskArgs) -> Result<ExitCode> {
         ("recommended", args.recommend.clone().map(Value::String)),
         ("created", Some(Value::String(closed::today()))),
     ];
-    let header = super::header(entries);
-    super::write_new_item(tree, &node, Kind::Question, &id, &args.title, header)?;
+    let header = crate::create::header(entries);
+    crate::create::write_new_item(tree, &node, Kind::Question, &id, &args.title, header)?;
 
     let reference = crate::tree::full_reference(&node, &id);
     for file in &blocked {

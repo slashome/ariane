@@ -62,6 +62,10 @@ pub enum Command {
     )]
     Ask(AskArgs),
     #[command(
+        about = "Create a task, a story, an epic, a reflexion or a ressource: next id, file name, created and history written, checked as doctor checks it; never commits"
+    )]
+    New(NewArgs),
+    #[command(
         about = "Record the answer to a question (or drop it), then offer to plan the tasks it leads to"
     )]
     Answer(AnswerArgs),
@@ -287,6 +291,82 @@ pub struct QuestionsArgs {
         help = "Only questions of this status: open, answered or dropped"
     )]
     pub status: Option<String>,
+
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// Arguments of `ariane new`: the node, the kind and the title of the item
+/// to create, and the header keys it starts with.
+#[derive(Args)]
+pub struct NewArgs {
+    #[arg(help = "The node to create the item in, `.` for the home node")]
+    pub node: String,
+
+    #[arg(
+        value_enum,
+        help = "task, story, epic, reflexion or ressource; a question is created with `ariane ask`"
+    )]
+    pub kind: Kind,
+
+    pub title: String,
+
+    #[arg(
+        long,
+        help = "Its status (default: the first `backlog` status of the node's workflow, else `todo`; `open` for a reflexion; none for a ressource)"
+    )]
+    pub status: Option<String>,
+
+    #[arg(
+        long,
+        value_name = "REF",
+        help = "Its parent: a story for a task, an epic for a story"
+    )]
+    pub parent: Option<String>,
+
+    #[arg(
+        long,
+        value_name = "NAME",
+        help = "The release it is delivered in, a release of the node's list"
+    )]
+    pub release: Option<String>,
+
+    #[arg(long, help = "Its size in points: 1, 2, 3, 5, 8 or 13")]
+    pub size: Option<u64>,
+
+    #[arg(long, value_parser = ["low", "medium", "high"])]
+    pub impact: Option<String>,
+
+    #[arg(long, value_parser = ["low", "medium", "high"])]
+    pub priority: Option<String>,
+
+    #[arg(
+        long = "type",
+        value_name = "TYPE",
+        help = "Its type, a value of the node's [fields.type] when declared"
+    )]
+    pub item_type: Option<String>,
+
+    #[arg(
+        long = "depends-on",
+        value_name = "REF",
+        help = "An item it waits for; repeat for several"
+    )]
+    pub depends_on: Vec<String>,
+
+    #[arg(
+        long = "refs",
+        value_name = "REF",
+        help = "A pointer to an ADR, a pull request or a document; repeat for several"
+    )]
+    pub refs: Vec<String>,
+
+    #[arg(
+        long,
+        value_name = "TEXT",
+        help = "Its Markdown body; `-` reads it from standard input"
+    )]
+    pub body: Option<String>,
 
     #[arg(long)]
     pub json: bool,

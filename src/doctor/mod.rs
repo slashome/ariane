@@ -28,7 +28,8 @@ use anyhow::Result;
 
 use crate::cli::DoctorArgs;
 use crate::tree::{NodePath, Tree};
-use finding::{Finding, Remedy, Severity};
+use finding::Remedy;
+pub(crate) use finding::{Check, Finding, Severity};
 
 /// Runs `ariane doctor`: diagnoses the scope, prints the report and returns the
 /// exit code.
@@ -70,6 +71,17 @@ pub(crate) fn histories_missing(tree: &Tree, scope: Option<&NodePath>) -> Vec<St
         .into_iter()
         .filter(|finding| finding.check == finding::Check::MissingHistory)
         .filter_map(|finding| finding.path)
+        .collect()
+}
+
+/// What `doctor` finds on the item file `file` alone, read in `tree` within
+/// `scope`, host repositories left aside: the checks `ariane new` runs on an
+/// item before writing it.
+pub(crate) fn findings_on(tree: &Tree, scope: &NodePath, file: &std::path::Path) -> Vec<Finding> {
+    let wanted = check::relative(tree, file);
+    check::findings(tree, Some(scope))
+        .into_iter()
+        .filter(|finding| finding.path.as_deref() == Some(wanted.as_str()))
         .collect()
 }
 
