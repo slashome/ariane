@@ -1,6 +1,6 @@
 # ADR-0043 — Keep releases in their declared order in the forecast
 
-- **Status:** Accepted
+- **Status:** Accepted, amended by [ADR-0044](0044-forecast-agent-held-work-beside-the-owners-sequence.md)
 - **Date:** 2026-12-25
 - **Concerns:** SPEC §1.3, §1.5, §3.2, §3.3, §3.4, §3.7; task `slashome/ariane#T207`; amends [ADR-0028](0028-compute-the-forecast-in-one-place.md) and [ADR-0030](0030-let-a-release-depend-on-releases-of-other-nodes.md)
 
@@ -27,6 +27,8 @@ Read on the owner's trees, the result was the rule rather than the exception: in
 6. **Warning `started_out_of_order`.** The forecast flags each piece of open work of the `in_progress` category, `testing` stage included, whose release waits for a release not delivered yet — not closed, with open work — whether through the list's order or an explicit `depends_on`. The detail names the releases it started before. It is shown with the other warnings in `ariane roadmap`, in the JSON and in the interface's roadmap. It says the work was started against the plan, which only the owner can settle: finish the earlier release, move the work, or accept it.
 7. **Warning `depends_on_later_release`.** Work that depends on work of a release that itself waits for the dependent's release — a task of `1.4` naming a task of `1.5` — would wait forever: `1.5` waits for `1.4`, which waits for that task. Rather than leave both releases unscheduled as a cycle, the forecast does not hold that dependency back by its release: it, and the work it needs in turn, is scheduled when the dependent needs it, ahead of its release, and the dependent is flagged `depends_on_later_release`. The dependency between items is the more precise statement; the warning asks the owner to move one of the two.
 8. **Readiness is unchanged.** The rule *Ready* (SPEC §1.3) still counts only the releases a `depends_on` names: a task of a later release stays ready, and can be claimed, while an earlier release is not delivered. Strictness orders the forecast and `ariane next`'s order already follows releases; refusing to start such work would hide it rather than show it, which the warning does.
+
+> **Amended 2026-12-27: started work held by an agent** ([ADR-0044](0044-forecast-agent-held-work-beside-the-owners-sequence.md)). Rule 4 reads "the owner is on it" for started work; a task in progress claimed by an agent is the agent's: it starts now, beside the owner's sequence, whatever its release's waits, and is still warned `started_out_of_order` when its release waits for an undelivered one. Its testing, the owner's part, follows rule 4. The strict order is unchanged, and it caps the parallel work the forecast shows: agents run beside the owner only on work of the current release, or of another node's list pooled on the carrier.
 
 ## Consequences
 
