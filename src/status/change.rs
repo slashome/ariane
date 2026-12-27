@@ -21,6 +21,7 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use yaml_serde::{Mapping, Value};
 
+use super::history::{self, Mark};
 use crate::item::{self, Document, Header, Kind};
 use crate::node::Category;
 use crate::ready::Resolver;
@@ -233,6 +234,7 @@ struct Draft {
 struct Planner<'a> {
     tree: &'a Tree,
     today: String,
+    at: String,
     index: Index<'a>,
     resolver: Resolver<'a>,
     drafts: BTreeMap<PathBuf, Draft>,
@@ -260,6 +262,7 @@ pub fn plan<'a>(
     let mut planner = Planner {
         tree,
         today: today.to_owned(),
+        at: super::history::now(),
         index: Index::new(tree),
         resolver: Resolver::new(tree),
         drafts: BTreeMap::new(),
@@ -351,12 +354,14 @@ impl<'a> Planner<'a> {
             ))));
         }
         let today = self.today.clone();
+        let at = self.at.clone();
         let draft = match self.draft(item)? {
             Ok(draft) => draft,
             Err(refusal) => return Ok(Err(refusal)),
         };
         let header = &mut draft.header;
         let before = super::category(tree, item, header);
+        let mark = Mark::of(header, item.kind);
         let from = header
             .get("status")
             .and_then(Value::as_str)
@@ -379,6 +384,7 @@ impl<'a> Planner<'a> {
             return Ok(Err(Refusal::Invalid(format!("{reference}: {message}"))));
         }
         super::settle(tree, item, header, before, &today);
+        history::record(header, item.kind, &mark, &at);
         self.plan.moved.push(Moved {
             reference,
             from,

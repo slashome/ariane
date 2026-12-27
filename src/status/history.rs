@@ -2,15 +2,21 @@
 //! each change of its status or holder, `<date> <status>[ <holder>][ ~]`.
 //!
 //! [`Line::parse`] reads one line and says why it does not read; `doctor`
-//! reports what it finds. Writing the lines is the status writers' job.
+//! reports what it finds. [`record`] appends the line of a change, the one
+//! writer every tool that changes a status or a holder calls in the same
+//! write as the change; [`rename_status`] and [`rename_holder`] rewrite the
+//! lines when a status id or a handle is renamed.
 
 use std::fmt;
 
 use jiff::Timestamp;
+use jiff::Zoned;
 use jiff::civil::DateTime;
 use jiff::tz::Offset;
+use yaml_serde::{Mapping, Value};
 
 use crate::claimant::Claimant;
+use crate::item::{self, Kind};
 use crate::node::Category;
 use crate::schema;
 
@@ -110,6 +116,136 @@ impl Line {
     }
 }
 
+/// What a line of `history` records of a header: its status, and the holder
+/// of a task.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Mark {
+    /// The `status`, when the header has one.
+    pub status: Option<String>,
+    /// The `claimed_by` of a task; always `None` on another kind.
+    pub holder: Option<String>,
+}
+
+impl Mark {
+    /// The mark of `header`, an item of `kind`.
+    pub fn of(header: &Mapping, kind: Kind) -> Mark {
+        let text = |key: &str| header.get(key).and_then(Value::as_str).map(str::to_owned);
+        Mark {
+            status: text("status"),
+            holder: if kind == Kind::Task {
+                text("claimed_by")
+            } else {
+                None
+            },
+        }
+    }
+}
+
+/// The current instant as the date of an observed line: the local time to
+/// the minute with its UTC offset, `YYYY-MM-DDTHH:MM±HH:MM`.
+pub fn now() -> String {
+    Zoned::now().strftime("%Y-%m-%dT%H:%M%:z").to_string()
+}
+
+/// Appends to `header`, an item of `kind` whose mark was `before`, the
+/// observed line of its change dated `at`, when its status or its holder
+/// changed and it still has a status. A header without `history` gets its
+/// first line; a `history` that is not a list is left for `doctor` to report.
+/// A new item is recorded from [`Mark::default`].
+pub fn record(header: &mut Mapping, kind: Kind, before: &Mark, at: &str) {
+    let after = Mark::of(header, kind);
+    if after == *before {
+        return;
+    }
+    let Some(status) = &after.status else {
+        return;
+    };
+    let line = match &after.holder {
+        Some(holder) => format!("{at} {status} {holder}"),
+        None => format!("{at} {status}"),
+    };
+    let mut lines = match header.get("history") {
+        None => Vec::new(),
+        Some(Value::Sequence(lines)) => lines.clone(),
+        Some(_) => return,
+    };
+    lines.push(Value::String(line));
+    item::set_key(header, "history", Some(Value::Sequence(lines)));
+}
+
+/// Rewrites the status `old` as `new` in every line of `header`'s `history`
+/// that reads and names it; tells whether one was.
+pub fn rename_status(header: &mut Mapping, old: &str, new: &str) -> bool {
+    rewrite_lines(header, |line, fields| {
+        if line.status == old {
+            fields[1] = new.to_owned();
+            true
+        } else {
+            false
+        }
+    })
+}
+
+/// Rewrites the holder `old` as `new` in every line of `header`'s `history`
+/// that reads and names it; tells whether one was.
+pub fn rename_holder(header: &mut Mapping, old: &str, new: &str) -> bool {
+    rewrite_lines(header, |line, fields| {
+        if line.holder.as_deref() == Some(old) {
+            fields[2] = new.to_owned();
+            true
+        } else {
+            false
+        }
+    })
+}
+
+/// Tells whether a line of `header`'s `history` names `handle` as its holder.
+pub fn names_holder(header: &Mapping, handle: &str) -> bool {
+    lines_of(header).any(|line| line.holder.as_deref() == Some(handle))
+}
+
+/// Tells whether a line of `header`'s `history` names the status `status`.
+pub fn names_status(header: &Mapping, status: &str) -> bool {
+    lines_of(header).any(|line| line.status == status)
+}
+
+/// The lines of `header`'s `history` that read.
+fn lines_of(header: &Mapping) -> impl Iterator<Item = Line> + '_ {
+    header
+        .get("history")
+        .and_then(Value::as_sequence)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter_map(|text| Line::parse(text).ok())
+}
+
+/// Lets `change` edit the fields of every line of `header`'s `history` that
+/// reads, and writes back the lines it changed; tells whether it changed one.
+fn rewrite_lines(
+    header: &mut Mapping,
+    mut change: impl FnMut(&Line, &mut [String]) -> bool,
+) -> bool {
+    let Some(Value::Sequence(lines)) = header.get_mut("history") else {
+        return false;
+    };
+    let mut changed = false;
+    for entry in lines.iter_mut() {
+        let Some(text) = entry.as_str() else {
+            continue;
+        };
+        let Ok(line) = Line::parse(text) else {
+            continue;
+        };
+        let mut fields: Vec<String> = text.split(' ').map(str::to_owned).collect();
+        if change(&line, &mut fields) {
+            *entry = Value::String(fields.join(" "));
+            changed = true;
+        }
+    }
+    changed
+}
+
 /// Tells whether `status` is written as a status id: a workflow's
 /// `^[a-z][a-z0-9-]*$`, or a category id such as `in_progress`, which the
 /// default workflow uses.
@@ -174,6 +310,88 @@ mod tests {
         assert_eq!(line.holder.as_deref(), Some("hermes"));
         assert!(line.deduced);
         assert!(Line::parse("2026-12-28T09:10+01:00 done").is_ok());
+    }
+
+    fn header(text: &str) -> Mapping {
+        crate::item::Document::parse(&format!("---\n{text}---\n"))
+            .mapping()
+            .unwrap()
+            .clone()
+    }
+
+    fn lines(header: &Mapping) -> Vec<&str> {
+        header
+            .get("history")
+            .and_then(Value::as_sequence)
+            .map(|lines| lines.iter().filter_map(Value::as_str).collect())
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn now_is_an_observed_date_to_the_minute_with_its_offset() {
+        let line = Line::parse(&format!("{} todo", now())).unwrap();
+        assert!(!line.deduced);
+    }
+
+    #[test]
+    fn a_change_of_status_or_holder_appends_one_line_and_nothing_else_does() {
+        let mut task = header("status: todo\n");
+        let before = Mark::of(&task, Kind::Task);
+        record(&mut task, Kind::Task, &before, "2026-12-27T10:02+01:00");
+        assert!(lines(&task).is_empty());
+        item::set_key(&mut task, "status", Some(Value::from("doing")));
+        item::set_key(&mut task, "claimed_by", Some(Value::from("agent:s1/a1")));
+        record(&mut task, Kind::Task, &before, "2026-12-27T10:02+01:00");
+        assert_eq!(lines(&task), ["2026-12-27T10:02+01:00 doing agent:s1/a1"]);
+        let before = Mark::of(&task, Kind::Task);
+        item::set_key(&mut task, "claimed_by", None);
+        record(&mut task, Kind::Task, &before, "2026-12-27T11:00+01:00");
+        assert_eq!(
+            lines(&task),
+            [
+                "2026-12-27T10:02+01:00 doing agent:s1/a1",
+                "2026-12-27T11:00+01:00 doing"
+            ]
+        );
+        let mut story = header("status: todo\nclaimed_by: apollo\n");
+        let before = Mark::of(&story, Kind::Story);
+        item::set_key(&mut story, "status", Some(Value::from("done")));
+        record(&mut story, Kind::Story, &before, "2026-12-27T12:00-03:30");
+        assert_eq!(lines(&story), ["2026-12-27T12:00-03:30 done"]);
+        let mut question = header("status: open\n");
+        record(
+            &mut question,
+            Kind::Question,
+            &Mark::default(),
+            "2026-12-27T12:00+00:00",
+        );
+        assert_eq!(lines(&question), ["2026-12-27T12:00+00:00 open"]);
+        let mut broken = header("status: todo\nhistory: text\n");
+        let before = Mark::of(&broken, Kind::Task);
+        item::set_key(&mut broken, "status", Some(Value::from("done")));
+        record(&mut broken, Kind::Task, &before, "2026-12-27T12:00+00:00");
+        assert_eq!(broken.get("history"), Some(&Value::from("text")));
+    }
+
+    #[test]
+    fn renames_rewrite_the_lines_that_name_the_status_or_the_holder() {
+        let mut task = header(
+            "history:\n- 2026-12-01T09:00+01:00 doing apollo ~\n- 2026-12-02T09:00+01:00 doing agent:apollo\n- bad line\n- 2026-12-03T09:00+01:00 done\n",
+        );
+        assert!(names_status(&task, "doing"));
+        assert!(names_holder(&task, "apollo"));
+        assert!(rename_status(&mut task, "doing", "working"));
+        assert!(rename_holder(&mut task, "apollo", "aloxias"));
+        assert!(!rename_holder(&mut task, "apollo", "aloxias"));
+        assert_eq!(
+            lines(&task),
+            [
+                "2026-12-01T09:00+01:00 working aloxias ~",
+                "2026-12-02T09:00+01:00 working agent:apollo",
+                "bad line",
+                "2026-12-03T09:00+01:00 done"
+            ]
+        );
     }
 
     #[test]

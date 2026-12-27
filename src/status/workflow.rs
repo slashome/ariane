@@ -4,10 +4,11 @@
 //! Both change the `[[workflow]]` of the `node.toml` that declares it and
 //! every task, story and epic that uses the status, archived ones included,
 //! in the node and in the descendants that inherit its workflow. A rename
-//! keeps every status in its category, so nothing else follows; a removal
+//! keeps every status in its category, so nothing else follows but the lines
+//! of `history` that name it, rewritten; a removal
 //! moves the items into another status as [`super::change`] moves any item:
-//! the keys of waiting, the closing date, the holder, and the question a drop
-//! asks of the dependents.
+//! the keys of waiting, the closing date, the holder, the line of `history`,
+//! and the question a drop asks of the dependents.
 
 use std::path::{Path, PathBuf};
 
@@ -16,7 +17,8 @@ use serde::Serialize;
 use toml_edit::{ArrayOfTables, DocumentMut, Item as TomlItem, value};
 
 use super::change::{self, Answers, Move, Plan, Refusal};
-use crate::item::{self, Kind};
+use super::history;
+use crate::item::{self, Document, Header, Kind};
 use crate::node::{Category, FILE as NODE_FILE};
 use crate::schema;
 use crate::tree::{Item, NodePath, Tree};
@@ -65,18 +67,23 @@ pub fn rename(
     }) {
         return Ok(Err(refusal));
     }
-    let users = using(tree, node, old);
+    let users = naming(tree, node, old);
     let mut texts = Vec::new();
     for item in &users {
         let text = std::fs::read_to_string(&item.file)
             .with_context(|| format!("reading {}", item.file.display()))?;
-        let Some(rewritten) = item::set_scalar_line(&text, "status", Some(new)) else {
+        let rewritten = if item.document.text("status") == Some(old) {
+            item::set_scalar_line(&text, "status", Some(new))
+        } else {
+            Some(text)
+        };
+        let Some(rewritten) = rewritten else {
             return Ok(Err(Refusal::Invalid(format!(
                 "{} has no front-matter to rewrite",
                 item.relative.display()
             ))));
         };
-        texts.push((item, rewritten));
+        texts.push((item, rename_in_history(&rewritten, old, new)?));
     }
     let node_file = tree.node_dir(node).join(NODE_FILE);
     let edited = crate::node::edit(&node_file, |document| {
@@ -238,6 +245,38 @@ fn unknown(node: &NodePath, id: &str, statuses: &[String]) -> Refusal {
             statuses.join(", ")
         ))
     }
+}
+
+/// The text of an item file once the status `old` is renamed `new` in the
+/// lines of its `history` (ADR-0045 §5); the text as it is when no line
+/// names `old`.
+fn rename_in_history(text: &str, old: &str, new: &str) -> Result<String> {
+    let document = Document::parse(text);
+    let Header::Present(mut header) = document.header else {
+        return Ok(text.to_owned());
+    };
+    if !history::rename_status(&mut header, old, new) {
+        return Ok(text.to_owned());
+    }
+    item::render(&header, &document.body)
+}
+
+/// The tasks, stories and epics, archived ones included, under the workflow
+/// `node` declares, that name the status `id` in `status` or in a line of
+/// their `history`.
+fn naming<'a>(tree: &'a Tree, node: &NodePath, id: &str) -> Vec<&'a Item> {
+    tree.items
+        .iter()
+        .filter(|item| matches!(item.kind, Kind::Task | Kind::Story | Kind::Epic))
+        .filter(|item| {
+            item.document.text("status") == Some(id)
+                || item
+                    .document
+                    .mapping()
+                    .is_some_and(|header| history::names_status(header, id))
+        })
+        .filter(|item| tree.configs.effective(&item.node).workflow_from.as_ref() == Some(node))
+        .collect()
 }
 
 /// The tasks, stories and epics, archived ones included, that write `id` in

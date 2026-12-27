@@ -42,6 +42,7 @@ use crate::rank;
 use crate::schema::{self, LEVELS, SIZES, WAITING_REASONS};
 use crate::status;
 use crate::status::change::{Answers, Dependent, Plan};
+use crate::status::history;
 use crate::tree::{Item, Tree};
 
 /// The keys the interface is allowed to change.
@@ -137,6 +138,7 @@ pub fn apply(tree: &Tree, patch: &Patch) -> Result<Vec<PathBuf>, Refusal> {
     };
     check_fresh(&header, &document.body, &patch.changes)?;
     let before = status::category(tree, item, &header);
+    let mark = history::Mark::of(&header, item.kind);
     let mut body = document.body.clone();
     for (key, change) in &patch.changes {
         if key == "body" {
@@ -154,6 +156,7 @@ pub fn apply(tree: &Tree, patch: &Patch) -> Result<Vec<PathBuf>, Refusal> {
     if patch.changes.contains_key("status") {
         status::settle(tree, item, &mut header, before, &closed::today());
     }
+    history::record(&mut header, item.kind, &mark, &history::now());
     let dependents = plan_dependents(tree, item, before, &header, &patch.dependents)?;
     let rewritten = item::render(&header, &body)
         .map_err(|error| Refusal::Failed(format!("rendering {}: {error}", patch.path)))?;
@@ -550,18 +553,99 @@ mod tests {
         );
         apply(&tree, &wait).unwrap();
         let text = std::fs::read_to_string(repo.root().join(path)).unwrap();
-        assert!(text.contains("status: waiting\nwaiting_for:\n- apollo\nwaiting_on: review\nwaiting_since: 2026-10-23\n"), "{text}");
+        assert!(text.contains("status: waiting\n"), "{text}");
+        assert!(
+            text.contains(
+                "waiting_for:\n- apollo\nwaiting_on: review\nwaiting_since: 2026-10-23\n"
+            ),
+            "{text}"
+        );
+        assert_eq!(last_line(&text).status, "waiting");
         let tree = Tree::load(repo.root()).unwrap();
         let resume = patch(path, &[("status", json!("waiting"), json!("todo"))]);
         apply(&tree, &resume).unwrap();
         let text = std::fs::read_to_string(repo.root().join(path)).unwrap();
-        assert!(!text.contains("waiting"), "{text}");
+        assert!(!text.contains("waiting_"), "{text}");
+        assert_eq!(last_line(&text).status, "todo");
         let tree = Tree::load(repo.root()).unwrap();
         let stale = patch(
             path,
             &[("waiting_for", json!(["apollo"]), json!(["apollo"]))],
         );
         assert!(matches!(apply(&tree, &stale), Err(Refusal::Conflict(_))));
+    }
+
+    #[test]
+    fn the_interface_appends_the_line_of_a_status_change_and_only_of_one() {
+        let repo = Repo::new();
+        repo.write("w/node.toml", "[people.apollo]\nname = \"Apollo\"\n")
+            .write(
+                "w/tasks/T1-a.md",
+                "---\nariane: 3\nnode: w\nid: T1\ntitle: A\nstatus: in_progress\nhistory:\n- 2026-12-01T09:00+01:00 in_progress agent:s1\nclaimed_by: agent:s1\n---\n# A\n",
+            )
+            .write(
+                "w/tasks/T2-b.md",
+                "---\nariane: 3\nnode: w\nid: T2\ntitle: B\nstatus: todo\n---\n# B\n",
+            );
+        let path = "tree/w/tasks/T1-a.md";
+        let lines = |relative: &str| -> Vec<String> {
+            let text = std::fs::read_to_string(repo.root().join(relative)).unwrap();
+            Document::parse(&text)
+                .texts("history")
+                .into_iter()
+                .map(str::to_owned)
+                .collect()
+        };
+        let tree = Tree::load(repo.root()).unwrap();
+        apply(
+            &tree,
+            &patch(path, &[("priority", Json::Null, json!("high"))]),
+        )
+        .unwrap();
+        assert_eq!(lines(path).len(), 1);
+        let tree = Tree::load(repo.root()).unwrap();
+        apply(
+            &tree,
+            &patch(
+                path,
+                &[
+                    ("status", json!("in_progress"), json!("waiting")),
+                    ("waiting_for", json!(null), json!(["apollo"])),
+                ],
+            ),
+        )
+        .unwrap();
+        let tree = Tree::load(repo.root()).unwrap();
+        apply(
+            &tree,
+            &patch(path, &[("status", json!("waiting"), json!("done"))]),
+        )
+        .unwrap();
+        let written = lines(path);
+        assert_eq!(written.len(), 3, "{written:?}");
+        let waiting = history::Line::parse(&written[1]).unwrap();
+        assert_eq!(
+            (waiting.status.as_str(), waiting.holder.as_deref()),
+            ("waiting", Some("agent:s1"))
+        );
+        let done = history::Line::parse(&written[2]).unwrap();
+        assert_eq!((done.status.as_str(), done.holder), ("done", None));
+        let tree = Tree::load(repo.root()).unwrap();
+        let mut dropped = request("tree/w/tasks/T2-b.md", Place::Top, None, &[]);
+        dropped.status = Some(Change {
+            from: json!("todo"),
+            to: json!("in_progress"),
+        });
+        rank(&tree, &dropped).unwrap();
+        let written = lines("tree/w/tasks/T2-b.md");
+        assert_eq!(written.len(), 1, "{written:?}");
+        assert_eq!(
+            last_line(&std::fs::read_to_string(repo.root().join("tree/w/tasks/T2-b.md")).unwrap())
+                .status,
+            "in_progress"
+        );
+        let tree = Tree::load(repo.root()).unwrap();
+        assert_eq!(crate::doctor::diagnose(&tree, None, false), []);
     }
 
     #[test]
@@ -661,6 +745,14 @@ mod tests {
         }
     }
 
+    /// The last line of the `history` of an item file's `text`, observed.
+    fn last_line(text: &str) -> history::Line {
+        let lines = Document::parse(text).texts("history").join("\n");
+        let line = history::Line::parse(lines.lines().last().unwrap()).unwrap();
+        assert!(!line.deduced, "{text}");
+        line
+    }
+
     /// Reads a file of the fixture tree.
     fn read(repo: &Repo, relative: &str) -> String {
         std::fs::read_to_string(repo.root().join("tree").join(relative)).unwrap()
@@ -682,13 +774,16 @@ mod tests {
             ),
         )
         .unwrap();
+        let text = read(&repo, "p/tasks/T001-a.md");
+        let line = Document::parse(&text).texts("history")[0].to_owned();
         assert_eq!(
-            read(&repo, "p/tasks/T001-a.md"),
+            text,
             format!(
-                "---\nariane: 3\nnode: p\nid: T001\ntitle: A\nstatus: valide\nsize: 2\npriority: high\nclosed: {}\nrelease: '1.0'\nmod: Forge\n---\n# A\n\nBody  with  spaces\n",
+                "---\nariane: 3\nnode: p\nid: T001\ntitle: A\nstatus: valide\nsize: 2\npriority: high\nclosed: {}\nhistory:\n- {line}\nrelease: '1.0'\nmod: Forge\n---\n# A\n\nBody  with  spaces\n",
                 closed::today()
             )
         );
+        assert_eq!(last_line(&text).status, "valide");
     }
 
     #[test]

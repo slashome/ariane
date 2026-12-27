@@ -5,8 +5,8 @@
 //! sub-nodes. This module lists them with how many items wait for each, and
 //! changes them while keeping items true to them: a renamed handle is
 //! rewritten in every key of an item that names a person — `waiting_for`,
-//! `asked_to`, `asked_by` and `claimed_by` ([`PERSON_KEYS`]), an agent never
-//! being a handle; a person still awaited, or still holding a task, is not
+//! `asked_to`, `asked_by` and `claimed_by` ([`PERSON_KEYS`]), and in the
+//! holders of `history` (ADR-0045 §5), an agent never being a handle; a person still awaited, or still holding a task, is not
 //! removed — the items are listed instead, for the owner to settle. A name or
 //! a tracker id changes no item. `node.toml` is edited in
 //! place, comments and order kept.
@@ -22,6 +22,7 @@ use yaml_serde::Value;
 use crate::cli::{PeopleArgs, PeopleCommand};
 use crate::item::{Document, Header, render};
 use crate::node::FILE as NODE_FILE;
+use crate::status::history;
 use crate::tree::{Item, NodePath, Tree};
 
 /// One person as listed: where declared, and who waits for them.
@@ -84,10 +85,17 @@ fn holding<'a>(tree: &'a Tree, node: &'a NodePath, handle: &str) -> Vec<&'a Item
 }
 
 /// The items within `node` that name `handle`, as declared at `node`, in any
-/// of [`PERSON_KEYS`], each once, in the order of the tree.
+/// of [`PERSON_KEYS`] or as a holder in `history`, each once, in the order
+/// of the tree.
 fn named_anywhere<'a>(tree: &'a Tree, node: &'a NodePath, handle: &str) -> Vec<&'a Item> {
     tree.items_within(Some(node))
-        .filter(|item| PERSON_KEYS.iter().any(|key| names(item, key, handle)))
+        .filter(|item| {
+            PERSON_KEYS.iter().any(|key| names(item, key, handle))
+                || item
+                    .document
+                    .mapping()
+                    .is_some_and(|header| history::names_holder(header, handle))
+        })
         .filter(|item| declarer(tree, &item.node, handle).as_ref() == Some(node))
         .collect()
 }
@@ -362,7 +370,8 @@ pub fn rename(
 }
 
 /// Replaces `old` by `new` in every [`PERSON_KEYS`] of the item file `file`,
-/// whether the key holds a string or a list.
+/// whether the key holds a string or a list, and in the holders of its
+/// `history`.
 fn replace_handle(file: &Path, old: &str, new: &str) -> Result<()> {
     let text =
         std::fs::read_to_string(file).with_context(|| format!("reading {}", file.display()))?;
@@ -385,6 +394,7 @@ fn replace_handle(file: &Path, old: &str, new: &str) -> Result<()> {
             _ => {}
         }
     }
+    history::rename_holder(&mut header, old, new);
     std::fs::write(file, render(&header, &document.body)?)
         .with_context(|| format!("writing {}", file.display()))
 }
@@ -659,6 +669,35 @@ mod tests {
             .filter(|finding| serde_json::to_value(finding.severity).unwrap() == "error")
             .collect();
         assert!(errors.is_empty(), "{errors:?}");
+    }
+
+    #[test]
+    fn renaming_rewrites_the_holders_of_the_history_even_of_a_task_no_longer_held() {
+        let repo = sample();
+        repo.write(
+            "hermes/lib/tasks/T3-c.md",
+            "---\nariane: 3\nnode: hermes/lib\nid: T3\ntitle: C\nstatus: done\nhistory:\n- 2026-12-01T09:00+01:00 in_progress apollo\n- 2026-12-02T09:00+01:00 in_progress agent:apollo\n- 2026-12-03T09:00+01:00 done\n---\n# C\n",
+        );
+        let tree = Tree::load(repo.root()).unwrap();
+        let rewritten = rename(&tree, &NodePath::new("hermes"), "apollo", "aloxias")
+            .unwrap()
+            .unwrap();
+        assert!(
+            rewritten.contains(&"hermes/lib#T3".to_owned()),
+            "{rewritten:?}"
+        );
+        let text =
+            std::fs::read_to_string(repo.root().join("tree/hermes/lib/tasks/T3-c.md")).unwrap();
+        assert_eq!(
+            Document::parse(&text).texts("history"),
+            [
+                "2026-12-01T09:00+01:00 in_progress aloxias",
+                "2026-12-02T09:00+01:00 in_progress agent:apollo",
+                "2026-12-03T09:00+01:00 done"
+            ]
+        );
+        let tree = Tree::load(repo.root()).unwrap();
+        assert_eq!(crate::doctor::diagnose(&tree, None, false), []);
     }
 
     #[test]

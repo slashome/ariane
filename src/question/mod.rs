@@ -25,6 +25,7 @@ use crate::cli::QuestionsArgs;
 use crate::item::{self, Document, Header, Kind};
 use crate::relations;
 use crate::schema;
+use crate::status::history::{self, Mark};
 use crate::tree::{Item, NodePath, Tree};
 
 /// One option of a question, as listed (SPEC.md §1.3).
@@ -346,7 +347,8 @@ fn short_reference(target: &Item, from: &NodePath) -> Option<String> {
 }
 
 /// Writes a new item file of `kind` in `node`, at `<id>-<slug of title>.md`
-/// under its item directory, creating it if needed.
+/// under its item directory, creating it if needed, its `history` opened
+/// with the line of its first status (ADR-0045).
 ///
 /// # Errors
 ///
@@ -366,6 +368,8 @@ fn write_new_item(
     let dir = tree.node_dir(node).join(dir_name);
     std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
     let file = dir.join(format!("{id}-{}.md", slug(title)));
+    let mut header = header;
+    history::record(&mut header, kind, &Mark::default(), &history::now());
     let text = item::render(&header, "")?;
     std::fs::write(&file, text).with_context(|| format!("writing {}", file.display()))?;
     Ok(file)

@@ -24,6 +24,7 @@ use crate::node::{Category, Effective};
 use crate::relations::Index;
 use crate::schema;
 use crate::show;
+use crate::status::history::{self, Mark};
 use crate::tree::{self, NodePath, Tree};
 
 /// The answer given to a question, however it was given: an existing
@@ -230,6 +231,7 @@ pub fn apply(
         })
         .unwrap_or_default();
 
+    let mark = Mark::of(&header, item.kind);
     let dropped = matches!(request.given, Given::Drop);
     let mut outcome: Vec<String> = Vec::new();
     if dropped {
@@ -266,6 +268,7 @@ pub fn apply(
         );
         outcome.extend(request.outcome.iter().cloned());
     }
+    history::record(&mut header, item.kind, &mark, &history::now());
 
     let mut body = document.body.clone();
     if let Some(reason) = &request.reason
