@@ -892,6 +892,7 @@ export interface WorkPlan {
   kind: Kind
   title: string
   stage: WorkStage
+  worker: string
   hours: number
   test_hours: number
   tester: Tester

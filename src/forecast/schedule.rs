@@ -22,6 +22,16 @@
 //! Work handed to someone takes none of the owner's hours and ignores its
 //! dependencies: work in a `waiting` status, and work in testing that others
 //! test, are validated from now for their testing hours.
+//!
+//! Work held by another (ADR-0044) runs beside the owner's sequence: its
+//! holder's part starts now and lasts its hours, whatever its
+//! dependencies and its release's waits; then its testing is the owner's,
+//! first in its release from the end of the holder's part, or a validation
+//! by others, or nothing. Concurrent work never overlaps: a piece of work
+//! starts after the delivery of every concurrent piece placed before it, and
+//! the owner's work concurrent with held work whose testing is not placed yet
+//! waits for it. Work held by another or handed to someone is placed first
+//! and never moved.
 
 use std::collections::{HashMap, HashSet};
 
@@ -32,13 +42,17 @@ use super::input::{Input, Planned, State, Unit};
 /// When a piece of work happens, in focused hours from now.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Placed {
-    /// Its place in the owner's sequence; `None` for work handed to someone,
-    /// which takes no hours of the owner.
+    /// Its place in the owner's sequence; `None` for work handed to someone
+    /// or held by another without the owner's testing, which takes no hours
+    /// of the owner.
     pub sequence: Option<usize>,
-    /// When the owner starts it.
+    /// When its work starts: the owner's, or now for work held by another.
     pub start: f64,
     /// When its hours of work end.
     pub work_end: f64,
+    /// When the owner starts testing it: the end of the work, or later for
+    /// work held by another, whose testing waits for its turn.
+    pub test_start: f64,
     /// When the owner is done with it: after the testing when the owner tests.
     pub owner_end: f64,
     /// When someone else validates it, from the end of the work, without the
@@ -132,24 +146,18 @@ pub fn run(input: &Input) -> Schedule {
         .filter(|index| schedulable(&input.units[*index]) && !blocked.contains(index))
         .collect();
     pending.sort_by_key(|index| sequence_key(input, *index));
-    let dependencies = resolve(input, &pending, &targets, &mut schedule.dangling);
+    let mut dependencies = resolve(input, &pending, &targets, &mut schedule.dangling);
     for index in &pending {
         let unit = &input.units[*index];
-        if is_handed_over(unit) {
-            schedule.placed.insert(
-                *index,
-                Placed {
-                    sequence: None,
-                    start: 0.0,
-                    work_end: 0.0,
-                    owner_end: 0.0,
-                    validation: Some((0.0, unit.test_hours)),
-                    delivered: unit.test_hours,
-                },
-            );
+        if let Some(placed) = beside_the_owner(unit) {
+            schedule.placed.insert(*index, placed);
+        }
+        if unit.holder.is_some() {
+            dependencies.insert(*index, Vec::new());
         }
     }
     pending.retain(|index| !schedule.placed.contains_key(index));
+    let concurrent = concurrency(input);
     let mut gates = Gates::new(input, &pending, &schedule.placed);
     let pulled = pulled_forward(input, &pending, &dependencies, &gates);
     schedule.later_release = pulled.contradictions;
@@ -161,6 +169,10 @@ pub fn run(input: &Input) -> Schedule {
             .iter()
             .enumerate()
             .filter_map(|(slot, index)| {
+                let unit = &input.units[*index];
+                if unit.holder.is_some() {
+                    return Some((slot, unit.hours));
+                }
                 let delivered = dependencies[index]
                     .iter()
                     .map(|dependency| {
@@ -173,9 +185,10 @@ pub fn run(input: &Input) -> Schedule {
                 let opened = if pulled.contains(index) {
                     0.0
                 } else {
-                    gates.opened(&input.units[*index])?
+                    gates.opened(unit)?
                 };
-                Some((slot, delivered.max(opened)))
+                let free = free_of(input, &pending, &schedule.placed, &concurrent, *index)?;
+                Some((slot, delivered.max(opened).max(free)))
             })
             .collect();
         let Some(&(slot, ready_at)) = ready
@@ -192,26 +205,7 @@ pub fn run(input: &Input) -> Schedule {
         let index = pending.remove(slot);
         let unit = &input.units[index];
         let start = clock.max(ready_at);
-        let work_end = start + unit.hours;
-        let placed = match unit.tester {
-            Tester::Owner => Placed {
-                sequence: Some(sequence),
-                start,
-                work_end,
-                owner_end: work_end + unit.test_hours,
-                validation: None,
-                delivered: work_end + unit.test_hours,
-            },
-            Tester::Others => Placed {
-                sequence: Some(sequence),
-                start,
-                work_end,
-                owner_end: work_end,
-                validation: (unit.test_hours > 0.0)
-                    .then_some((work_end, work_end + unit.test_hours)),
-                delivered: work_end + unit.test_hours,
-            },
-        };
+        let placed = owners_turn(unit, start, sequence);
         clock = placed.owner_end;
         sequence += 1;
         gates.place(unit, placed.delivered);
@@ -387,14 +381,134 @@ fn pulled_forward(
     }
 }
 
-/// Tells whether a unit is with someone else, taking none of the owner's
-/// hours: waiting, or in testing that others do.
-fn is_handed_over(unit: &Unit) -> bool {
-    match unit.state {
+/// Where a unit that takes none of the owner's hours is placed, from now:
+/// work handed to someone — waiting, or in testing that others do — is
+/// validated for its testing hours; work held by another lasts its holder's
+/// part, then is validated by others, or delivered when it has no testing.
+/// `None` for the owner's work, and for work held by another that the owner
+/// tests, whose testing enters the owner's sequence.
+fn beside_the_owner(unit: &Unit) -> Option<Placed> {
+    if unit.holder.is_some() {
+        let work_end = unit.hours;
+        let delivered = work_end + unit.test_hours;
+        let validation = match unit.tester {
+            _ if unit.test_hours <= 0.0 => None,
+            Tester::Owner => return None,
+            Tester::Others => Some((work_end, delivered)),
+        };
+        return Some(Placed {
+            sequence: None,
+            start: 0.0,
+            work_end,
+            test_start: work_end,
+            owner_end: work_end,
+            validation,
+            delivered,
+        });
+    }
+    let handed_over = match unit.state {
         State::Waiting => true,
         State::Testing => unit.tester == Tester::Others,
         _ => false,
+    };
+    handed_over.then_some(Placed {
+        sequence: None,
+        start: 0.0,
+        work_end: 0.0,
+        test_start: 0.0,
+        owner_end: 0.0,
+        validation: Some((0.0, unit.test_hours)),
+        delivered: unit.test_hours,
+    })
+}
+
+/// Where the owner's turn on `unit`, starting at `start`, places it, at
+/// `sequence` in the owner's sequence: its work then its testing, or a
+/// validation by others after the work; for work held by another, only its
+/// testing, the holder's part running from now.
+fn owners_turn(unit: &Unit, start: f64, sequence: usize) -> Placed {
+    if unit.holder.is_some() {
+        return Placed {
+            sequence: Some(sequence),
+            start: 0.0,
+            work_end: unit.hours,
+            test_start: start,
+            owner_end: start + unit.test_hours,
+            validation: None,
+            delivered: start + unit.test_hours,
+        };
     }
+    let work_end = start + unit.hours;
+    match unit.tester {
+        Tester::Owner => Placed {
+            sequence: Some(sequence),
+            start,
+            work_end,
+            test_start: work_end,
+            owner_end: work_end + unit.test_hours,
+            validation: None,
+            delivered: work_end + unit.test_hours,
+        },
+        Tester::Others => Placed {
+            sequence: Some(sequence),
+            start,
+            work_end,
+            test_start: work_end,
+            owner_end: work_end,
+            validation: (unit.test_hours > 0.0).then_some((work_end, work_end + unit.test_hours)),
+            delivered: work_end + unit.test_hours,
+        },
+    }
+}
+
+/// The units each unit must not be in progress with, by index: the
+/// concurrent tasks its [`Unit::concurrent`] names, either way round.
+fn concurrency(input: &Input) -> HashMap<usize, Vec<usize>> {
+    let by_reference: HashMap<&str, usize> = input
+        .units
+        .iter()
+        .enumerate()
+        .map(|(index, unit)| (unit.reference.as_str(), index))
+        .collect();
+    let mut concurrent: HashMap<usize, Vec<usize>> = HashMap::new();
+    for (index, unit) in input.units.iter().enumerate() {
+        for reference in &unit.concurrent {
+            let Some(&other) = by_reference.get(reference.as_str()) else {
+                continue;
+            };
+            if other != index {
+                concurrent.entry(index).or_default().push(other);
+                concurrent.entry(other).or_default().push(index);
+            }
+        }
+    }
+    for others in concurrent.values_mut() {
+        others.sort_unstable();
+        others.dedup();
+    }
+    concurrent
+}
+
+/// When the unit `index` is free of the work it is concurrent with: the
+/// delivery of every concurrent unit already placed; `None` while one of them
+/// is work held by another whose testing is still `pending` in the owner's
+/// sequence, since its delivery is not known.
+fn free_of(
+    input: &Input,
+    pending: &[usize],
+    placed: &HashMap<usize, Placed>,
+    concurrent: &HashMap<usize, Vec<usize>>,
+    index: usize,
+) -> Option<f64> {
+    concurrent
+        .get(&index)
+        .into_iter()
+        .flatten()
+        .try_fold(0.0_f64, |latest, other| match placed.get(other) {
+            Some(placed) => Some(latest.max(placed.delivered)),
+            None if input.units[*other].holder.is_some() && pending.contains(other) => None,
+            None => Some(latest),
+        })
 }
 
 /// Every unit a reference can name: a task's own reference, or, for a story

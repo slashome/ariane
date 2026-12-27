@@ -1495,3 +1495,387 @@ fn work_an_earlier_release_needs_from_a_later_one_is_pulled_forward_and_warned_a
     );
     assert_eq!(moment(&work(&forecast, "p#T3").start), (6.0, None));
 }
+
+/// The forecast of node `p` without calendar, for the owner `owner`.
+fn owned_by(repo: &Repo, owner: &str) -> Forecast {
+    let tree = Tree::load(repo.root()).unwrap();
+    build_for(
+        &tree,
+        None,
+        None,
+        Some(owner),
+        &NodePath::new("p"),
+        monday(),
+    )
+}
+
+/// `(phase, start, end)` hours of the segments of `work`.
+fn phases(work: &WorkPlan) -> Vec<(Phase, f64, f64)> {
+    work.segments
+        .iter()
+        .map(|segment| (segment.phase, segment.start.hours, segment.end.hours))
+        .collect()
+}
+
+/// A task of release `1.0` in progress, claimed by `holder`, of size 5.
+fn claimed(id: &str, holder: &str, extra: &str) -> String {
+    item(
+        id,
+        "in_progress",
+        &format!("release: '1.0'\nsize: 5\nclaimed_by: '{holder}'\n{extra}"),
+    )
+}
+
+#[test]
+fn a_task_held_by_an_agent_or_a_colleague_runs_beside_the_owner_for_half_a_day() {
+    for holder in ["agent:5d2e7b10", "agent:5d2e7b10/a1", "daedalus"] {
+        let repo = repo(NODE);
+        repo.write("p/tasks/T1-a.md", &claimed("T1", holder, "rank: 1\n"))
+            .write(
+                "p/tasks/T2-b.md",
+                &item("T2", "todo", "release: '1.0'\nsize: 3\nrank: 2\n"),
+            );
+        let forecast = owned_by(&repo, "slashome");
+        let held = work(&forecast, "p#T1");
+        assert_eq!(
+            (held.worker.as_str(), held.stage, held.sequence, held.hours),
+            (holder, Stage::InProgress, None, 4.0)
+        );
+        assert_eq!(phases(held), [(Phase::Work, 0.0, 4.0)]);
+        assert_eq!(moment(&held.delivered), (4.0, None));
+        let owners = work(&forecast, "p#T2");
+        assert_eq!((owners.worker.as_str(), owners.sequence), (OWNER, Some(0)));
+        assert_eq!(moment(&owners.start), (0.0, None));
+        assert_eq!(sequence(&forecast), ["p#T2"]);
+        assert_eq!(hours(&release(&forecast, "1.0").summary.span), (0.0, 4.0));
+        assert_eq!(forecast.hours, 8.0);
+    }
+}
+
+#[test]
+fn a_task_the_owner_claimed_or_not_in_progress_stays_in_the_owners_sequence() {
+    let repo = repo(NODE);
+    repo.write("p/tasks/T1-a.md", &claimed("T1", "slashome", "rank: 1\n"))
+        .write(
+            "p/tasks/T2-b.md",
+            &item(
+                "T2",
+                "todo",
+                "release: '1.0'\nsize: 3\nrank: 2\nclaimed_by: 'agent:5d2e7b10'\n",
+            ),
+        );
+    let forecast = owned_by(&repo, "slashome");
+    assert_eq!(sequence(&forecast), ["p#T1", "p#T2"]);
+    let own = work(&forecast, "p#T1");
+    assert_eq!((own.worker.as_str(), own.hours), (OWNER, 8.0));
+    assert_eq!(work(&forecast, "p#T2").worker, OWNER);
+    assert_eq!(moment(&work(&forecast, "p#T2").start), (8.0, None));
+
+    let anyone = relative(&repo);
+    assert_eq!(work(&anyone, "p#T1").worker, "slashome");
+    assert_eq!(sequence(&anyone), ["p#T2"]);
+}
+
+#[test]
+fn a_held_task_in_testing_follows_the_rules_of_testing() {
+    let repo = repo(&with_testing(&tested_by("owner")));
+    repo.write(
+        "p/tasks/T1-a.md",
+        &item(
+            "T1",
+            "a-tester",
+            "release: '1.0'\nsize: 3\nclaimed_by: 'agent:5d2e7b10'\n",
+        ),
+    );
+    let forecast = owned_by(&repo, "slashome");
+    let testing = work(&forecast, "p#T1");
+    assert_eq!(
+        (testing.worker.as_str(), testing.sequence, testing.hours),
+        (OWNER, Some(0), 0.0)
+    );
+    assert_eq!(phases(testing), [(Phase::Test, 0.0, 2.0)]);
+}
+
+#[test]
+fn the_owner_tests_held_work_in_turn_others_validate_it_or_it_is_delivered_untested() {
+    let owner = repo(&tested_by("owner"));
+    let others = repo(&tested_by("others"));
+    let untested = repo(NODE);
+    for repo in [&owner, &others, &untested] {
+        repo.write(
+            "p/tasks/T1-a.md",
+            &claimed("T1", "agent:5d2e7b10", "rank: 1\n"),
+        )
+        .write(
+            "p/tasks/T2-b.md",
+            &item("T2", "todo", "release: '1.0'\nsize: 1\nrank: 2\n"),
+        )
+        .write(
+            "p/tasks/T3-c.md",
+            &item("T3", "todo", "release: '1.0'\nsize: 1\nrank: 3\n"),
+        );
+    }
+
+    let forecast = owned_by(&owner, "slashome");
+    assert_eq!(sequence(&forecast), ["p#T2", "p#T3", "p#T1"]);
+    let held = work(&forecast, "p#T1");
+    assert_eq!((held.hours, held.test_hours), (4.0, 4.0));
+    assert_eq!(
+        phases(held),
+        [(Phase::Work, 0.0, 4.0), (Phase::Test, 4.0, 8.0)]
+    );
+    assert_eq!(held.sequence, Some(2));
+    assert_eq!(moment(&held.end), (8.0, None));
+    assert_eq!(moment(&held.delivered), (8.0, None));
+    assert_eq!(held.validation, None);
+    assert_eq!(moment(&work(&forecast, "p#T3").start), (1.5, None));
+
+    let forecast = owned_by(&others, "slashome");
+    let held = work(&forecast, "p#T1");
+    assert_eq!(held.sequence, None);
+    assert_eq!(phases(held), [(Phase::Work, 0.0, 4.0)]);
+    assert_eq!(moment(&held.end), (4.0, None));
+    assert_eq!(hours(&held.validation), (4.0, 8.0));
+    assert_eq!(moment(&held.delivered), (8.0, None));
+    assert_eq!(sequence(&forecast), ["p#T2", "p#T3"]);
+
+    let forecast = owned_by(&untested, "slashome");
+    let held = work(&forecast, "p#T1");
+    assert_eq!((held.sequence, held.validation.clone()), (None, None));
+    assert_eq!(moment(&held.delivered), (4.0, None));
+}
+
+#[test]
+fn held_work_ignores_its_dependencies_and_its_releases_waits_and_is_warned_about() {
+    let repo = repo(NODE);
+    repo.write(
+        "p/tasks/T1-a.md",
+        &item("T1", "todo", "release: '1.0'\nsize: 3\n"),
+    )
+    .write(
+        "p/tasks/T2-b.md",
+        &item(
+            "T2",
+            "in_progress",
+            "release: '2.0'\nsize: 5\nclaimed_by: 'agent:5d2e7b10'\ndepends_on:\n- T1\n",
+        ),
+    )
+    .write(
+        "p/tasks/T3-c.md",
+        &item("T3", "todo", "release: '2.0'\nsize: 1\n"),
+    );
+    let forecast = owned_by(&repo, "slashome");
+    let held = work(&forecast, "p#T2");
+    assert_eq!(moment(&held.start), (0.0, None));
+    assert_eq!(moment(&held.delivered), (4.0, None));
+    assert_eq!(sequence(&forecast), ["p#T1", "p#T3"]);
+    assert_eq!(moment(&work(&forecast, "p#T3").start), (4.0, None));
+    assert_eq!(flagged(&forecast, WarningKind::StartedOutOfOrder), ["p#T2"]);
+    assert!(flagged(&forecast, WarningKind::DependsOnLaterRelease).is_empty());
+}
+
+#[test]
+fn the_owners_work_of_a_later_release_still_waits_for_held_work_of_an_earlier_one() {
+    let repo = repo(&tested_by("owner"));
+    repo.write("p/tasks/T1-a.md", &claimed("T1", "daedalus", ""))
+        .write(
+            "p/tasks/T2-b.md",
+            &item("T2", "todo", "release: '2.0'\nsize: 1\n"),
+        );
+    let forecast = owned_by(&repo, "slashome");
+    assert_eq!(sequence(&forecast), ["p#T1", "p#T2"]);
+    assert_eq!(moment(&work(&forecast, "p#T1").delivered), (8.0, None));
+    assert_eq!(moment(&work(&forecast, "p#T2").start), (8.0, None));
+    assert_eq!(hours(&release(&forecast, "1.0").summary.span), (0.0, 8.0));
+}
+
+#[test]
+fn the_owners_work_concurrent_with_held_work_waits_for_its_delivery_review_included() {
+    let owner = repo(&tested_by("owner"));
+    let others = repo(&tested_by("others"));
+    for repo in [&owner, &others] {
+        repo.write(
+            "p/tasks/T1-a.md",
+            &claimed("T1", "agent:5d2e7b10", "touches:\n- src/forecast/\n"),
+        )
+        .write(
+            "p/tasks/T2-b.md",
+            &item(
+                "T2",
+                "todo",
+                "release: '1.0'\nsize: 1\nrank: 1\ntouches:\n- src/forecast/schedule.rs\n",
+            ),
+        )
+        .write(
+            "p/tasks/T3-c.md",
+            &item(
+                "T3",
+                "todo",
+                "release: '1.0'\nsize: 1\nrank: 2\nexcludes:\n- T2\ntouches:\n- src/forecast/report.rs\n",
+            ),
+        );
+    }
+
+    let forecast = owned_by(&owner, "slashome");
+    assert_eq!(sequence(&forecast), ["p#T1", "p#T2", "p#T3"]);
+    assert_eq!(moment(&work(&forecast, "p#T1").delivered), (8.0, None));
+    assert_eq!(moment(&work(&forecast, "p#T2").start), (8.0, None));
+    assert_eq!(moment(&work(&forecast, "p#T3").start), (9.5, None));
+
+    let forecast = owned_by(&others, "slashome");
+    assert_eq!(sequence(&forecast), ["p#T2", "p#T3"]);
+    assert_eq!(moment(&work(&forecast, "p#T1").delivered), (8.0, None));
+    let second = work(&forecast, "p#T2");
+    assert_eq!(moment(&second.start), (8.0, None));
+    assert_eq!(hours(&second.validation), (9.0, 9.5));
+    assert_eq!(moment(&work(&forecast, "p#T3").start), (9.5, None));
+}
+
+#[test]
+fn concurrent_work_without_claims_never_overlaps_and_other_work_fills_the_wait() {
+    let repo = repo(&tested_by("others"));
+    repo.write(
+        "p/tasks/T1-a.md",
+        &item(
+            "T1",
+            "todo",
+            "release: '1.0'\nsize: 2\nrank: 1\ntouches:\n- docs/\n",
+        ),
+    )
+    .write(
+        "p/tasks/T2-b.md",
+        &item(
+            "T2",
+            "todo",
+            "release: '1.0'\nsize: 2\nrank: 2\ntouches:\n- docs/adr/\n",
+        ),
+    )
+    .write(
+        "p/tasks/T3-c.md",
+        &item("T3", "todo", "release: '1.0'\nsize: 1\nrank: 3\n"),
+    )
+    .write(
+        "p/tasks/T4-d.md",
+        &item(
+            "T4",
+            "waiting",
+            "release: '1.0'\nsize: 2\nexcludes:\n- T3\n",
+        ),
+    );
+    let forecast = owned_by(&repo, "slashome");
+    assert_eq!(hours(&work(&forecast, "p#T1").validation), (2.0, 3.0));
+    assert_eq!(moment(&work(&forecast, "p#T4").delivered), (1.0, None));
+    assert_eq!(sequence(&forecast), ["p#T1", "p#T3", "p#T2"]);
+    assert_eq!(moment(&work(&forecast, "p#T3").start), (2.0, None));
+    assert_eq!(moment(&work(&forecast, "p#T2").start), (3.0, None));
+}
+
+#[test]
+fn two_held_tasks_concurrent_with_each_other_both_run_now() {
+    let repo = repo(NODE);
+    repo.write(
+        "p/tasks/T1-a.md",
+        &claimed("T1", "agent:one", "touches:\n- web/\n"),
+    )
+    .write(
+        "p/tasks/T2-b.md",
+        &claimed("T2", "agent:two", "excludes:\n- T1\ntouches:\n- web/src/\n"),
+    );
+    let forecast = owned_by(&repo, "slashome");
+    for reference in ["p#T1", "p#T2"] {
+        assert_eq!(moment(&work(&forecast, reference).start), (0.0, None));
+        assert_eq!(moment(&work(&forecast, reference).delivered), (4.0, None));
+    }
+}
+
+#[test]
+fn held_work_lasts_half_a_working_day_of_the_carrier_on_its_blocks() {
+    let evenings = "version = 1\ntimezone = \"Europe/Paris\"\n\n[node.\"p\"]\nblocks = [{ days = \"mon-fri\", from = \"19:00\", to = \"22:00\" }]\n";
+    let repo = repo(NODE);
+    repo.write("p/tasks/T1-a.md", &claimed("T1", "agent:5d2e7b10", ""));
+    let tree = Tree::load(repo.root()).unwrap();
+    let cases = [
+        (
+            evenings,
+            1.5,
+            "2026-11-16T19:00:00+01:00",
+            "2026-11-16T20:30:00+01:00",
+        ),
+        (
+            PARIS,
+            1.0,
+            "2026-11-16T09:00:00+01:00",
+            "2026-11-16T11:00:00+01:00",
+        ),
+    ];
+    for (text, half_day, start, end) in cases {
+        let calendar = calendar::check(text, |_| true).calendar.unwrap();
+        let forecast = build_for(
+            &tree,
+            Some(&calendar),
+            None,
+            Some("slashome"),
+            &NodePath::new("p"),
+            monday(),
+        );
+        let held = work(&forecast, "p#T1");
+        assert_eq!(held.hours, half_day);
+        assert_eq!(moment(&held.start), (0.0, Some(start)));
+        assert_eq!(moment(&held.delivered), (half_day, Some(end)));
+    }
+}
+
+#[test]
+fn the_json_names_the_worker_of_every_piece_of_work() {
+    let repo = repo(NODE);
+    repo.write("p/tasks/T1-a.md", &claimed("T1", "agent:5d2e7b10", ""))
+        .write(
+            "p/tasks/T2-b.md",
+            &item("T2", "done", "release: '1.0'\nsize: 1\n"),
+        );
+    let json = serde_json::to_value(owned_by(&repo, "slashome")).unwrap();
+    let work = &json["releases"][0]["epics"][0]["stories"][0]["work"];
+    let workers: Vec<(&str, &str)> = work
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|work| {
+            (
+                work["reference"].as_str().unwrap(),
+                work["worker"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(workers, [("p#T1", "agent:5d2e7b10"), ("p#T2", "owner")]);
+    assert!(work[0]["sequence"].is_null());
+}
+
+#[test]
+fn the_owners_testing_of_held_work_of_a_later_release_does_not_wait_for_the_earlier_one() {
+    let repo = repo(&tested_by("owner"));
+    repo.write(
+        "p/tasks/T1-a.md",
+        &item(
+            "T1",
+            "in_progress",
+            "release: '2.0'\nsize: 5\nclaimed_by: 'agent:5d2e7b10'\ntouches:\n- web/\n",
+        ),
+    )
+    .write(
+        "p/tasks/T2-b.md",
+        &item(
+            "T2",
+            "todo",
+            "release: '1.0'\nsize: 1\ntouches:\n- web/src/\n",
+        ),
+    );
+    let forecast = owned_by(&repo, "slashome");
+    assert!(forecast.unscheduled.is_empty());
+    assert_eq!(sequence(&forecast), ["p#T1", "p#T2"]);
+    assert_eq!(
+        phases(work(&forecast, "p#T1")),
+        [(Phase::Work, 0.0, 4.0), (Phase::Test, 4.0, 8.0)]
+    );
+    assert_eq!(moment(&work(&forecast, "p#T2").start), (8.0, None));
+    assert_eq!(flagged(&forecast, WarningKind::StartedOutOfOrder), ["p#T1"]);
+}

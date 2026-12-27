@@ -13,7 +13,8 @@ use std::collections::HashMap;
 use jiff::Timestamp;
 use jiff::civil::Date;
 
-use crate::calendar::Calendar;
+use crate::availability::Claims;
+use crate::calendar::{Calendar, NodeCalendar};
 use crate::closed;
 use crate::estimate::{self, Basis};
 use crate::history::History;
@@ -50,11 +51,14 @@ impl Configs<'_> {
 
 /// The input of the forecast of `node`: its carrier's sequence when
 /// `calendar` gives it one, else its own, starting at `now`. `history` gives
-/// the approximate closing date of finished work without `closed`.
+/// the approximate closing date of finished work without `closed`. `owner`
+/// is the `owner` of `config.toml`: a task in progress claimed by anyone
+/// else is held by another, and every claim is when it is `None` (ADR-0044).
 pub fn gather(
     tree: &Tree,
     calendar: Option<&Calendar>,
     history: Option<&History>,
+    owner: Option<&str>,
     node: &NodePath,
     now: Timestamp,
 ) -> Input {
@@ -78,6 +82,10 @@ pub fn gather(
             .collect(),
         busy: calendar.busy.clone(),
     });
+    let held_hours = carried
+        .as_ref()
+        .and_then(|(calendar, _, entry)| half_working_day(calendar, entry))
+        .unwrap_or(UNCARRIED_HALF_DAY);
     let mut paths: Vec<&NodePath> = tree.nodes.iter().map(|node| &node.path).collect();
     paths.sort();
     let nodes: HashMap<&NodePath, usize> = paths
@@ -92,6 +100,7 @@ pub fn gather(
     };
     let (releases, release_index) = releases(tree, &scope, &mut configs, &node_rank);
     let ready = Resolver::new(tree);
+    let claims = uses_concurrency(tree, &scope).then(|| Claims::new(tree, &ready));
     let work: Vec<&Item> = tree
         .items_within(Some(&scope))
         .filter(|item| matches!(item.kind, Kind::Task | Kind::Story | Kind::Epic))
@@ -133,11 +142,15 @@ pub fn gather(
         .collect();
     let mut ordered: Vec<&(&Item, estimate::Estimate)> = units_items.iter().collect();
     ordered.sort_by(|a, b| by_place(a.0, b.0, &node_rank));
-    let units = ordered
+    let held = Held {
+        owner,
+        hours: held_hours,
+    };
+    let units: Vec<Unit> = ordered
         .into_iter()
         .enumerate()
         .filter_map(|(order, (item, estimate))| {
-            unit(
+            let mut unit = unit(
                 tree,
                 &ready,
                 &mut configs,
@@ -146,7 +159,12 @@ pub fn gather(
                 item,
                 estimate,
                 order,
-            )
+            )?;
+            held.apply(item, &mut unit);
+            if let Some(claims) = &claims {
+                unit.concurrent = concurrent(claims, item);
+            }
+            Some(unit)
         })
         .collect();
     Input {
@@ -158,6 +176,76 @@ pub fn gather(
         capacity,
         now,
     }
+}
+
+/// The holder's part of work held by another without a carrier, in hours:
+/// half of an eight-hour day (ADR-0044 §2).
+const UNCARRIED_HALF_DAY: f64 = 4.0;
+
+/// Half a working day of the carrier `entry`, in focused hours: half its
+/// focused hours per week, busy slots taken out on average, divided by its
+/// working days, the weekdays on which it has at least one block (ADR-0044
+/// §2). `None` when it has no focused hours.
+fn half_working_day(calendar: &Calendar, entry: &NodeCalendar) -> Option<f64> {
+    let working_days = (0..7)
+        .filter(|day| {
+            entry
+                .blocks
+                .iter()
+                .any(|block| block.to > block.from && block.weekdays.holds(*day))
+        })
+        .count();
+    let focused = entry.focused_hours(&calendar.busy);
+    (working_days > 0 && focused > 0.0).then_some(focused / working_days as f64 / 2.0)
+}
+
+/// Who the forecast counts as the owner, and how long the holder's part of
+/// work held by another lasts.
+struct Held<'a> {
+    /// The `owner` of `config.toml`.
+    owner: Option<&'a str>,
+    /// The holder's part, in focused hours.
+    hours: f64,
+}
+
+impl Held<'_> {
+    /// Marks `unit`, built from `item`, as held by another when it is a task
+    /// in progress outside the `testing` stage whose `claimed_by` names
+    /// anyone but the owner: its hours become the holder's part, its testing
+    /// stays priced on its size (ADR-0044 §1, §2, §4).
+    fn apply(&self, item: &Item, unit: &mut Unit) {
+        if unit.kind != Kind::Task || unit.state != State::InProgress {
+            return;
+        }
+        let Some(holder) = item.document.text("claimed_by") else {
+            return;
+        };
+        if self.owner == Some(holder) {
+            return;
+        }
+        unit.holder = Some(holder.to_owned());
+        unit.hours = self.hours;
+    }
+}
+
+/// Tells whether a task, story or epic below `scope` writes `touches` or
+/// `excludes`: without them no two pieces of work are concurrent.
+fn uses_concurrency(tree: &Tree, scope: &NodePath) -> bool {
+    tree.items_within(Some(scope)).any(|item| {
+        matches!(item.kind, Kind::Task | Kind::Story | Kind::Epic)
+            && (!item.document.texts("touches").is_empty()
+                || !item.document.texts("excludes").is_empty())
+    })
+}
+
+/// The open tasks `item` is concurrent with, by zone or by pair, as
+/// `<node>#<id>`.
+fn concurrent<'t>(claims: &Claims<'t, '_>, item: &'t Item) -> Vec<String> {
+    claims
+        .concurrences(item)
+        .into_iter()
+        .filter_map(|(other, _)| other.reference())
+        .collect()
 }
 
 /// Sorts `items` by the order of their node paths, a parent before its
@@ -428,6 +516,8 @@ fn unit<'a>(
         open_question,
         dropped_dependency,
         target: date(item, "target"),
+        holder: None,
+        concurrent: Vec::new(),
     })
 }
 
