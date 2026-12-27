@@ -20,6 +20,8 @@
 //! - `ariane proxy` → [`proxy`], local names for the interface and the projects (ADR-0016);
 //! - `ariane calendar` → [`calendar`], the personal work calendar (ADR-0026);
 //! - `ariane roadmap` → [`roadmap`], the forecast of a node (ADR-0028);
+//! - `ariane new` → [`create`], creates a task, a story, an epic, a
+//!   reflexion or a ressource;
 //! - `ariane claim`, `next` and `unclaim` → [`claim`], take and give back a
 //!   task, the only commands that commit and push (ADR-0042).
 //!
@@ -42,6 +44,8 @@ mod clone_lock;
 mod closed;
 /// `config.toml` and `ariane config`.
 mod config;
+/// Writing fresh item files, and `ariane new`.
+mod create;
 /// `ariane demo`: the demo content repository embedded in the binary.
 mod demo;
 /// `ariane doctor`: validation of items and nodes.
@@ -221,6 +225,7 @@ fn run() -> Result<ExitCode> {
             question::run(&tree, &args, scope.as_ref())
         }
         cli::Command::Ask(args) => question::ask::run(&tree, &args),
+        cli::Command::New(args) => create::command::run(tree, &args),
         cli::Command::Answer(args) => {
             question::answer::run(&tree, &args, here.filter(|node| !node.is_home()))
         }

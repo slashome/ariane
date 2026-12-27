@@ -20,7 +20,7 @@ use yaml_serde::{Mapping, Value};
 use crate::cli::AnswerArgs;
 use crate::closed;
 use crate::item::{self, Document, Header, Kind};
-use crate::node::{Category, Effective};
+use crate::node::Effective;
 use crate::relations::Index;
 use crate::schema;
 use crate::show;
@@ -406,7 +406,7 @@ fn parent_story(tree: &Tree, item: &tree::Item, header: &Mapping) -> Option<Stri
     let target = index
         .resolve(raw, &item.node)
         .filter(|target| target.kind == Kind::Story)?;
-    super::short_reference(target, &item.node)
+    crate::create::short_reference(target, &item.node)
 }
 
 /// The titles of the tasks to plan: `--task` (repeated) without asking,
@@ -459,17 +459,6 @@ fn prompt_for_tasks() -> Result<Vec<String>> {
     Ok(titles)
 }
 
-/// The status a newly created task takes: the first of the node's effective
-/// workflow whose category is `backlog`, else its first status at all.
-fn initial_status(effective: &Effective) -> String {
-    effective
-        .workflow
-        .iter()
-        .find(|status| status.category == Category::Backlog)
-        .or_else(|| effective.workflow.first())
-        .map_or_else(|| "backlog".to_owned(), |status| status.id.clone())
-}
-
 /// Creates one task per title of `titles`, in `item`'s node, under `parent`
 /// when given, each naming the question's bare `question_id` in its `refs`
 /// (both always share `item`'s node); returns what was created, to list in
@@ -486,8 +475,8 @@ fn create_tasks(
     parent: Option<&str>,
     titles: &[String],
 ) -> Result<Vec<Created>> {
-    let ids = super::next_ids(tree, &item.node, Kind::Task, titles.len());
-    let status = initial_status(effective);
+    let ids = crate::create::next_ids(tree, &item.node, Kind::Task, titles.len());
+    let status = crate::create::initial_status(effective);
     let mut created = Vec::new();
     for (id, title) in ids.iter().zip(titles) {
         let entries = vec![
@@ -506,8 +495,8 @@ fn create_tasks(
                 Some(Value::Sequence(vec![Value::String(question_id.to_owned())])),
             ),
         ];
-        let header = super::header(entries);
-        super::write_new_item(tree, &item.node, Kind::Task, id, title, header)?;
+        let header = crate::create::header(entries);
+        crate::create::write_new_item(tree, &item.node, Kind::Task, id, title, header)?;
         created.push(Created {
             id: id.clone(),
             title: title.clone(),
