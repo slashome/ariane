@@ -1,6 +1,6 @@
 # ADR-0042 — Claim tasks in their header, and lock them by a push to the content repository
 
-- **Status:** Accepted
+- **Status:** Accepted, amended by [ADR-0044](0044-forecast-work-held-by-others-beside-the-owners-sequence.md)
 - **Date:** 2026-12-24
 - **Concerns:** SPEC §1.3, §1.5, §1.6, §3.3; reflexion `slashome/ariane#R020`; impact map `slashome/ariane#T189`; task `slashome/ariane#T190`; amends [ADR-0001](0001-central-repository-layout.md), [ADR-0002](0002-handoff-hosting.md), [ADR-0008](0008-give-every-item-a-versioned-front-matter.md), [ADR-0009](0009-migrate-content-with-versioned-migrations.md), [ADR-0011](0011-sync-external-trackers-through-connectors.md), [ADR-0012](0012-serve-the-interface-from-the-binary.md), [ADR-0014](0014-record-branches-and-pull-requests-through-the-agent-harness.md), [ADR-0015](0015-name-whom-an-item-waits-for.md), [ADR-0022](0022-order-items-by-a-sparse-rank-in-their-header.md), [ADR-0028](0028-compute-the-forecast-in-one-place.md), [ADR-0032](0032-ship-a-demo-content-repository-in-the-binary.md), [ADR-0039](0039-tie-recorded-work-to-the-focused-item.md)
 - **Depends on:** [ADR-0021](0021-share-content-through-team-repositories.md) (changing a status is a commit to the content repository), [ADR-0041](0041-point-to-host-repository-files-from-item-bodies.md) (a node's `repositories`), [ADR-0031](0031-record-pending-decisions-as-questions.md) (a reserved non-handle value, `agent`)
@@ -136,7 +136,9 @@ A task in the `in_progress` category **without** `claimed_by` is not a finding: 
 - A node with several repositories must qualify its zones; a node without any compares bare paths within itself only, and can miss an overlap with another node that names the same repository.
 - Dropping work that others depend on is no longer one gesture: the interface, the CLI and an agent all stop to ask about each dependent. A drop written by hand leaves the dependents waiting, and the forecast, which counted a dropped dependency as met until now, unschedules them as `dropped_dependency`; the roadmap of a tree with such drops changes on upgrade, and `doctor` names every case.
 - A task in review held by an agent that stopped is not lost: anyone takes it over by name, without `--force` and without a gap in its zones. The other side: a task can change hands while its first holder still thinks it is theirs; the holder learns it from `claimed_by` and from the commit.
-- Until `slashome/ariane#T197` lands, the forecast still schedules a task held by an agent as the owner's own work, at the head of the owner's sequence; the parallel-workers forecast is `slashome/ariane#E012`.
+- Until `slashome/ariane#T197` lands, the forecast still schedules a task held by an agent as the owner's own work, at the head of the owner's sequence; the parallel-workers forecast is `slashome/ariane#E012`. (Amended below.)
+
+> **Amended 2026-12-27** ([ADR-0044](0044-forecast-work-held-by-others-beside-the-owners-sequence.md)): the forecast places a task held by anyone but the owner — an agent or another person — beside the owner's sequence, for half a working day of the carrier, the owner keeping its testing; concurrent work never overlaps in the forecast, from its start to its delivery, review included — the forecast's reading of "not held". T197 is merged into `slashome/ariane#T195`, which implements it.
 - An older binary reads the three keys as unknown, writes them back unchanged (ADR-0008 §8), and ignores both claims and concurrency.
 
 ## Alternatives considered

@@ -1,6 +1,6 @@
 # ADR-0026 — Keep the work calendar personal, in the personal content repository
 
-- **Status:** Accepted
+- **Status:** Accepted, amended by [ADR-0044](0044-forecast-work-held-by-others-beside-the-owners-sequence.md)
 - **Date:** 2026-11-11
 - **Concerns:** PLAN §3, §9; reflexion `slashome/ariane#R010`; [ADR-0013](0013-define-the-configuration-schema-in-code.md), [ADR-0021](0021-share-content-through-team-repositories.md), [ADR-0025](0025-estimate-in-hours-of-focused-work-per-node.md)
 
@@ -49,13 +49,17 @@ Two nodes may also share hours. A project node such as `hermes` may have several
 
 > **Amended 2026-12-04: the calendar's view is *Settings › Calendar*** ([ADR-0036](0036-gather-node-settings-in-a-settings-section.md), `slashome/ariane#Q8`). The *Réglages* view of §6, implemented as *Roadmap › Settings*, is split: the personal calendar, busy slots included, becomes the *Calendar* page of the *Settings* section, and what is shared with the team (estimates, releases) moves to *Settings › Node*.
 
+> **Amended 2026-12-27: only the owner has a calendar** ([ADR-0044](0044-forecast-work-held-by-others-beside-the-owners-sequence.md), `slashome/ariane#T194`). The calendar stays the owner's alone; nothing in it declares agents or colleagues. The work of a task held by anyone but the owner is laid on the **carrier's** blocks — agents run when the owner launches them, and the owner has no calendar for a colleague — for a fixed half of the carrier's average working day, measured in its focused hours without taking any of the owner's, like a validation by others.
+
 ## Consequences
 
 - The calendar follows the owner across machines, versioned with the rest of their personal state, and no teammate ever sees it.
-- A teammate who uses Ariane on the same shared node has their own calendar, so their forecast of the same releases differs. Accepted: in v1 the roadmap is one person, sequential.
+- A teammate who uses Ariane on the same shared node has their own calendar, so their forecast of the same releases differs. Accepted: in v1 the roadmap is one person, sequential. (Amended below: work held by others runs beside it.)
 - Pooling makes a child's dates depend on its siblings' work. That is true of the owner's week, and it is the only way the repositories of one project do not each claim all of it.
 - `focus` is a guess until velocity exists ([ADR-0025](0025-estimate-in-hours-of-focused-work-per-node.md)); it is the first number velocity will correct.
 - One more file at the root of the personal repository, with its own schema and migration chain, next to `settings.toml`.
+
+> **Amended 2026-12-27** ([ADR-0044](0044-forecast-work-held-by-others-beside-the-owners-sequence.md)): the roadmap is still one person's sequence, with the tasks others hold — agents or colleagues — running beside it, each for half a working day of the carrier. Colleagues' own hours are still not modelled.
 
 ## Alternatives considered
 

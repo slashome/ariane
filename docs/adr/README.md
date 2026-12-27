@@ -77,6 +77,7 @@ A closing *Revisit if* section names the conditions under which the decision wou
 | [0041](0041-point-to-host-repository-files-from-item-bodies.md) | Point to host repository files from item bodies | Accepted | 2026-12-23 |
 | [0042](0042-claim-tasks-in-their-header-and-lock-them-by-a-push.md) | Claim tasks in their header, and lock them by a push to the content repository | Accepted | 2026-12-24 |
 | [0043](0043-keep-releases-in-their-declared-order.md) | Keep releases in their declared order in the forecast | Accepted | 2026-12-25 |
+| [0044](0044-forecast-work-held-by-others-beside-the-owners-sequence.md) | Forecast work held by others beside the owner's sequence | Accepted | 2026-12-27 |
 
 ## Archived
 
