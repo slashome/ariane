@@ -121,6 +121,8 @@ mod secrets;
 mod serve;
 /// `ariane service`: the server as a background service.
 mod service;
+/// `ariane set`: changes keys of an item's header.
+mod set;
 /// `settings.toml`: the preferences versioned with the content.
 mod settings;
 /// `ariane show`: one item with its header, body and relations.
@@ -226,6 +228,9 @@ fn run() -> Result<ExitCode> {
         }
         cli::Command::Ask(args) => question::ask::run(&tree, &args),
         cli::Command::New(args) => create::command::run(tree, &args),
+        cli::Command::Set(args) => {
+            set::command::run(tree, &args, here.filter(|node| !node.is_home()))
+        }
         cli::Command::Answer(args) => {
             question::answer::run(&tree, &args, here.filter(|node| !node.is_home()))
         }

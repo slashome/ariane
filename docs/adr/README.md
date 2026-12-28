@@ -79,6 +79,7 @@ A closing *Revisit if* section names the conditions under which the decision wou
 | [0043](0043-keep-releases-in-their-declared-order.md) | Keep releases in their declared order in the forecast | Accepted | 2026-12-25 |
 | [0044](0044-forecast-work-held-by-others-beside-the-owners-sequence.md) | Forecast work held by others beside the owner's sequence | Accepted | 2026-12-27 |
 | [0045](0045-date-every-status-change-in-the-header.md) | Date every status change and holder in the header's `history` | Accepted | 2026-12-27 |
+| [0046](0046-change-header-keys-through-one-generic-setter.md) | Change header keys through one generic setter | Proposed | 2026-12-28 |
 
 ## Archived
 
