@@ -83,6 +83,7 @@ A closing *Revisit if* section names the conditions under which the decision wou
 | [0047](0047-group-the-menu-under-fixed-titles-ordered-by-use.md) | Group the menu under fixed titles ordered by use | Accepted | 2026-12-28 |
 | [0048](0048-change-header-keys-through-one-generic-setter.md) | Change header keys through one generic setter | Accepted | 2026-12-28 |
 | [0049](0049-write-item-bodies-through-the-cli.md) | Write item bodies through the CLI | Accepted | 2026-12-28 |
+| [0051](0051-give-a-node-a-project-kind-that-picks-its-plan-document.md) | Give a node a project kind that picks its plan document | Proposed | 2026-12-28 |
 
 ## Archived
 
