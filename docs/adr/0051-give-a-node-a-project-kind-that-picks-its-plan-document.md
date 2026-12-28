@@ -9,7 +9,7 @@
 
 [ADR-0046](0046-name-a-nodes-vision-and-where-its-product-documents-live.md) gives a node a `vision` key and a `[documents]` table whose only keys are `prd` and `architecture`, and its rule 7 has the agent write the owner's vision at the `prd` location. It assumes every node builds a product.
 
-The owner pointed out on 2026-12-28 that a product requirements document (PRD) only fits a product, an application such as Dreamcatchr. A game is planned in a game design document (GDD), whose sections — mechanics, levels, story, look and feel — have no place in a PRD; a PRD's — success metrics, release criteria — say little about a game. Other projects use other plans. Writing a game's vision into a PRD template would push the agent to fill sections that do not apply, which is the invented-core failure ADR-0046 exists to prevent. The owner's decision: **known kinds, each with a template**. Declaring a project says what kind it is: `product` gives a PRD, `game` a GDD, and `other` a free-form plan.
+The owner pointed out on 2026-12-28 that a product requirements document (PRD) only fits a product, an application such as the delivery service of the demo, `hermes`. A game is planned in a game design document (GDD), whose sections — mechanics, levels, story, look and feel — have no place in a PRD; a PRD's — success metrics, release criteria — say little about a game. Other projects use other plans. Writing a game's vision into a PRD template would push the agent to fill sections that do not apply, which is the invented-core failure ADR-0046 exists to prevent. The owner's decision: **known kinds, each with a template**. Declaring a project says what kind it is: `product` gives a PRD, `game` a GDD, and `other` a free-form plan.
 
 ### The name of the key
 
@@ -142,7 +142,7 @@ No key, no new table. Fails on the case that prompted this ADR: a game's vision 
 
 ### A free-form plan for every node, no templates
 
-Nothing to maintain. Fails rule 7's purpose: without headings, the agent asks the questions it thinks of, and the owner's answer covers what came to mind. The Dreamcatchr and game cases both have an established structure that says what to ask.
+Nothing to maintain. Fails rule 7's purpose: without headings, the agent asks the questions it thinks of, and the owner's answer covers what came to mind. The product and game cases both have an established structure that says what to ask.
 
 ### The template in the content repository, written by each owner
 
