@@ -25,7 +25,7 @@ Every `ariane-content/` directory has an **`INDEX.md`** as its single entry poin
 ### 3. Common process, per-user centralized content
 
 - The method itself — spec, templates, agents — lives in **this repository** (`ariane`) and is common to all users.
-- Each user's content lives in **one single private repository** (conventional name: `ariane-content`, e.g. `<identity>/ariane-content`), whose internal tree mirrors their project tree. One clone, one history, atomic commits across levels, nothing ever lost.
+- Each user's content lives in **one personal private repository** (conventional name: `ariane-content`, e.g. `<identity>/ariane-content`), whose internal tree mirrors their project tree. One clone, one history, atomic commits across levels, nothing ever lost. Work shared with others lives in a **team content repository per audience**, grafted into each member's tree, never in a host repository ([ADR-0021](docs/adr/0021-share-content-through-team-repositories.md)); how it is grafted is still to be designed (epic E001).
 
 ### 4. Materialization: symlinks + global gitignore
 

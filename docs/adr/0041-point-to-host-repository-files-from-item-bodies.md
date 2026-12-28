@@ -32,6 +32,8 @@ Three constraints shape the answer:
 >
 > The shape is a separate table rather than a richer entry of `repositories` (`{ name = "…", branch = "…" }`): `repositories` stays a plain list of names, as `branches` and `pull_requests` are lists of strings, and the common case — no branch to choose — writes nothing more. A table keyed by repository is the form `node.toml` already uses for `[people]`, `[roles]` and `[rights]`. Its cost: a key that names no repository of the node is possible, which `doctor` reports.
 
+> **Amended 2026-12-28: Ariane recommends where product documents live** ([ADR-0046](0046-name-a-nodes-vision-and-where-its-product-documents-live.md), [ADR-0021](0021-share-content-through-team-repositories.md) as amended). A node's product requirements and architecture documents live in its host repository, at `docs/prd.md` and `docs/architecture.md` unless a `[documents]` table of its `node.toml` names other paths (`prd`, `architecture`), accumulated key by key from its ancestors. They are never at the root of the repository, where a pointer cannot reach them. A node's `vision` key may point to its PRD with the same pointer syntax, resolved as above. Not implemented yet.
+
 ## Consequences
 
 - An item can hand a document over to the host repository and keep a one-line pointer to it; the copy and its drift disappear, and `doctor` says when the document moves or is deleted.

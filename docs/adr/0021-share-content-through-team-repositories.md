@@ -1,8 +1,8 @@
 # ADR-0021 — Share content through team content repositories, never through the host repository
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-10-31
-- **Concerns:** PLAN §3, §4, §5; epic `slashome/ariane#E001`
+- **Concerns:** PLAN §3, §4, §5; SPEC §1.5; epic `slashome/ariane#E001`; reflexion `slashome/ariane#R021`; amended by [ADR-0046](0046-name-a-nodes-vision-and-where-its-product-documents-live.md)
 
 ## Context
 
@@ -24,6 +24,14 @@ Facts the decision rests on:
 2. **The unit of sharing is a content repository per audience**, not per host repository: one repository holds the subtree a group of people works on. For Hermes that is `hermes/ariane-content`, holding `hermes` and every node below it, with the same `tree/` layout as [ADR-0001](0001-central-repository-layout.md). A personal content repository (`<identity>/ariane-content`) remains each user's home.
 3. **A user's tree is composed of mounted content repositories.** Each one is grafted at a point of the logical tree (`hermes` → `hermes/ariane-content`). Commands, the interface and the hook keep seeing one tree. PLAN §3 changes from "one single private repository" to "one personal repository, plus the shared repositories mounted into it".
 4. **A host repository finds its node through its git remote** (the `repository` key of story `S017`), not through files placed in it. That remote is the only link between code and content, and it requires nothing to be committed on the code side.
+
+> **Amended 2026-12-28: accepted by the owner, with a fifth argument and what a team is** (reflexion `slashome/ariane#R021`, epic `slashome/ariane#E001`). The owner settles this ADR as proposed. Tasks shared to work with others live in a **team content repository per audience**, grafted into each member's personal tree; never in a host repository. Reflexion R021, which proposed shared tasks in `<repo>/.ariane/tasks/` next to the code, is settled in this direction.
+>
+> - **A task in a code repository could not be claimed.** [ADR-0042](0042-claim-tasks-in-their-header-and-lock-them-by-a-push.md) locks a claim by a push to the content repository's default branch: the push that wins is the lock. A team's code repositories protect their default branch behind pull requests, so a claim committed there would wait for a review, and two people could claim the same task while their pull requests are open. Only a repository whose default branch takes direct pushes from its members can hold claimable tasks, which a team content repository does.
+> - **Ariane has no team object.** A project's people are the `[people]` of its node, declared in the `node.toml` that the team content repository holds; who may read and write the team's items is who the git host lets read and push that repository. Ariane adds no account, no membership list and no permission of its own.
+> - **Product documents stay with the code.** What the people who write the code must read — the product requirements, the architecture — lives in the host repository, at the locations [ADR-0046](0046-name-a-nodes-vision-and-where-its-product-documents-live.md) recommends (`docs/prd.md`, `docs/architecture.md`, changeable per node in `[documents]`), and items point to it ([ADR-0041](0041-point-to-host-repository-files-from-item-bodies.md)). This is a document committed by the team through its own reviews, not an item, a `node.toml` or a `HANDOFF.md`: zero-footprint (1) holds.
+>
+> How a team repository is grafted into the personal tree (3) stays the first design decision of E001, and is not settled here.
 
 ## Consequences
 

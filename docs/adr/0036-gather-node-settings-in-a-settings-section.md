@@ -29,6 +29,8 @@ Setting a node is rare: once when it is created, then now and then. Working with
 4. **Stories › Personas** lists the personas that apply to the chosen node, its own and those it inherits, each with the stories written for it; a persona is added, renamed — the stories rewritten — or removed there, and an inherited one is edited in the node that declares it. With every node shown, it lists the personas of each node where they are on. The entry is hidden where `stories.personas` is off, and the page offers to switch it on. The *Personas* tab of *People* is gone.
 5. **Old addresses redirect:** `/roadmap/settings` to `/settings/calendar`, `/settings` to `/settings/display`, `/people?tab=personas` to `/stories/personas`, keeping the node scope.
 
+> **Amended 2026-12-28: the menu is grouped under fixed titles** ([ADR-0047](0047-group-the-menu-under-fixed-titles-ordered-by-use.md)). The sections no longer fold: the main menu is Home, then EXECUTION (Tasks, Roadmap, Epics, Stories › List, Roles), DESIGN (Questions, Reflexions), VISION (Vision) and REFERENCES (Ressources, Files), titles that link nowhere, two levels at most. The system part, Settings › Display, Calendar and Node included, is unchanged. Not implemented yet.
+
 > **Amends ADR-0018** (its amendment of 2026-10-26: the *Personas* tab of *People* becomes *Stories › Personas*), **ADR-0025** (what sizes cost is set in *Settings › Node › Sizes*) and **ADR-0026** (the calendar's view is *Settings › Calendar*).
 
 ## Consequences
