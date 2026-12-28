@@ -506,3 +506,80 @@ fn refusals_name_their_reason_and_write_nothing() {
     assert_eq!(refusal["refused"], "`olympus` is not a node");
     fixture.assert_doctor_clean();
 }
+
+#[test]
+fn set_pairs_write_the_keys_without_an_option_of_their_own() {
+    let fixture = Fixture::new();
+    let created = json(&fixture.run(&[
+        "new",
+        "hermes",
+        "task",
+        "Wrap the parcel",
+        "--depends-on",
+        "T002",
+        "--set",
+        "touches+=src/wrap",
+        "--set",
+        "excludes+=hermes#T002",
+        "--set",
+        "target=2027-02-01",
+        "--set",
+        "external+=monday:7",
+        "--set",
+        "size=5",
+        "--set",
+        "depends_on+=S002",
+        "--json",
+    ]));
+    assert_eq!(created["reference"], "hermes#T008");
+    let text = fixture.read("tree/hermes/tasks/T008-wrap-the-parcel.md");
+    assert!(
+        text.contains("\ndepends_on:\n- T002\n- S002\nsize: 5\ncreated: "),
+        "{text}"
+    );
+    assert!(text.contains("\ntarget: 2027-02-01\n"), "{text}");
+    assert!(text.contains("\nexternal:\n- monday:7\n"), "{text}");
+    assert!(
+        text.contains("\ntouches:\n- src/wrap\nexcludes:\n- T002\n"),
+        "{text}"
+    );
+    fixture.assert_doctor_clean();
+}
+
+#[test]
+fn set_pairs_are_refused_like_ariane_set_refuses_them() {
+    let fixture = Fixture::new();
+    fixture.assert_refused(
+        &["new", "hermes", "task", "X", "--set", "status=todo"],
+        "`status` is given with `--status`",
+    );
+    fixture.assert_refused(
+        &["new", "hermes", "task", "X", "--set", "release=1.1"],
+        "`--release`",
+    );
+    fixture.assert_refused(
+        &["new", "hermes", "task", "X", "--set", "claimed_by=hermes"],
+        "ariane claim",
+    );
+    fixture.assert_refused(
+        &["new", "hermes", "task", "X", "--set", "rank=3"],
+        "ariane rank",
+    );
+    fixture.assert_refused(
+        &["new", "hermes", "task", "X", "--set", "size=4"],
+        "`size` takes 1, 2, 3, 5, 8 or 13",
+    );
+    fixture.assert_refused(
+        &["new", "hermes", "task", "X", "--set", "size"],
+        "is not `<key>=<value>`",
+    );
+    fixture.assert_refused(
+        &["new", "hermes", "task", "X", "--set", "excludes+=T999"],
+        "`excludes: T999` points to no existing item",
+    );
+    fixture.assert_refused(
+        &["new", "hermes", "story", "X", "--set", "roles+=courier"],
+        "`roles` is not read",
+    );
+    fixture.assert_doctor_clean();
+}

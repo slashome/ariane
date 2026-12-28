@@ -66,6 +66,10 @@ pub enum Command {
     )]
     New(NewArgs),
     #[command(
+        about = "Change keys of an item's header: `key=value`, `key+=entry`, `key-=entry`, `key=` to remove; checked as doctor checks it; never commits"
+    )]
+    Set(SetArgs),
+    #[command(
         about = "Record the answer to a question (or drop it), then offer to plan the tasks it leads to"
     )]
     Answer(AnswerArgs),
@@ -362,11 +366,35 @@ pub struct NewArgs {
     pub refs: Vec<String>,
 
     #[arg(
+        long = "set",
+        value_name = "KEY=VALUE",
+        help = "Any other key, as `ariane set` writes it (`key=value`, `key+=entry`); repeat for several"
+    )]
+    pub set: Vec<String>,
+
+    #[arg(
         long,
         value_name = "TEXT",
         help = "Its Markdown body; `-` reads it from standard input"
     )]
     pub body: Option<String>,
+
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// Arguments of `ariane set`: the item and the changes to its header.
+#[derive(Args)]
+pub struct SetArgs {
+    #[arg(help = "The item: `<node>#<id>`, or a bare id within the node of the current directory")]
+    pub reference: String,
+
+    #[arg(
+        required = true,
+        value_name = "KEY=VALUE",
+        help = "`key=value` replaces, `key=` removes, `key+=entry` and `key-=entry` add to and remove from a list; applied in order"
+    )]
+    pub assignments: Vec<String>,
 
     #[arg(long)]
     pub json: bool,

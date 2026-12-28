@@ -1,5 +1,6 @@
 //! `ariane new`: creates a task, a story, an epic, a reflexion or a
-//! ressource (SPEC.md §1.3 *Creating an item*). The item is built in memory,
+//! ressource (SPEC.md §1.3 *Creating an item*), the keys without an option of
+//! their own given as `ariane set` reads them ([`crate::set`]). The item is built in memory,
 //! checked as `ariane doctor` checks it among the items of its node, and
 //! written only when nothing is refused; it is never committed.
 
@@ -13,12 +14,13 @@ use yaml_serde::{Mapping, Value};
 
 use crate::cli::NewArgs;
 use crate::closed;
-use crate::doctor::{Check, Finding, Severity};
+use crate::doctor::Finding;
 use crate::item::{self, Document, Kind};
 use crate::node::Category;
 use crate::relations::Index;
 use crate::release::declare;
 use crate::schema::{self, REFLEXION_STATUSES};
+use crate::set::{Assignment, Caller, Target, apply, owner};
 use crate::tree::{Item, NodePath, Tree};
 
 /// The status a new reflexion takes when none is asked for.
@@ -31,6 +33,7 @@ struct Refusal(String);
 struct Candidate {
     item: Item,
     text: String,
+    notices: Vec<String>,
 }
 
 /// Runs `ariane new`: refuses with the reason, writing nothing, or writes
@@ -52,10 +55,12 @@ pub fn run(mut tree: Tree, args: &NewArgs) -> Result<ExitCode> {
     let text = candidate.text.clone();
     let reference = candidate.item.reference().unwrap_or_default();
     let id = candidate.item.id().unwrap_or_default().to_owned();
+    let notices = candidate.notices;
     tree.items.push(candidate.item);
     let findings = crate::doctor::findings_on(&tree, &node, &file);
-    let (blocking, warnings): (Vec<&Finding>, Vec<&Finding>) =
-        findings.iter().partition(|finding| blocks(finding));
+    let (blocking, warnings): (Vec<&Finding>, Vec<&Finding>) = findings
+        .iter()
+        .partition(|finding| crate::set::blocks(finding));
     if !blocking.is_empty() {
         let reasons: Vec<&str> = blocking
             .iter()
@@ -65,11 +70,12 @@ pub fn run(mut tree: Tree, args: &NewArgs) -> Result<ExitCode> {
     }
     crate::create::write_file(&file, &text)?;
     let path = relative.to_string_lossy().into_owned();
+    let warnings: Vec<&str> = notices
+        .iter()
+        .map(String::as_str)
+        .chain(warnings.iter().map(|finding| finding.message.as_str()))
+        .collect();
     if args.json {
-        let warnings: Vec<&str> = warnings
-            .iter()
-            .map(|finding| finding.message.as_str())
-            .collect();
         println!(
             "{}",
             serde_json::to_string_pretty(&json!({
@@ -82,34 +88,19 @@ pub fn run(mut tree: Tree, args: &NewArgs) -> Result<ExitCode> {
     } else {
         println!("{reference} created: {path}");
         for warning in &warnings {
-            eprintln!("ariane: warning: {}", warning.message);
+            eprintln!("ariane: warning: {warning}");
         }
     }
     Ok(ExitCode::SUCCESS)
 }
 
-/// Whether a finding on the new item keeps it from being written: every
-/// error, and a kind switched off in its node, which the interface would
-/// hide.
-fn blocks(finding: &Finding) -> bool {
-    finding.severity == Severity::Error || finding.check == Check::FeatureOff
-}
-
-/// Says why nothing was created, on stderr and, with `--json`, as
-/// `{"refused": <reason>}`; exits `1`.
+/// Says why nothing was created ([`crate::set::refused`]); exits `1`.
 ///
 /// # Errors
 ///
 /// Fails only if the JSON cannot be written.
 fn refused(refusal: &Refusal, json: bool) -> Result<ExitCode> {
-    eprintln!("ariane: refused: {}", refusal.0);
-    if json {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&json!({ "refused": refusal.0 }))?
-        );
-    }
-    Ok(ExitCode::from(1))
+    crate::set::refused(&refusal.0, json)
 }
 
 /// The body to write: the text of `--body`, standard input for `-`, framed
@@ -253,6 +244,27 @@ fn prepare(tree: &Tree, args: &NewArgs, body: &str) -> Result<Result<Candidate, 
     for (key, value) in entries {
         item::set_key(&mut header, key, value);
     }
+    let effective = tree.configs.effective(&node);
+    let target = Target {
+        node: &node,
+        fields: &effective.fields,
+        index: &index,
+    };
+    let reference = format!("{}#{id}", node.as_str());
+    let mut notices = Vec::new();
+    for raw in &args.set {
+        let assignment = match Assignment::parse(raw) {
+            Ok(assignment) => assignment,
+            Err(reason) => return Ok(Err(Refusal(reason))),
+        };
+        if let Some(reason) = owner(&assignment.key, &reference, Caller::New) {
+            return Ok(Err(Refusal(reason)));
+        }
+        match apply(&mut header, &assignment, &target) {
+            Ok(notice) => notices.extend(notice),
+            Err(reason) => return Ok(Err(Refusal(reason))),
+        }
+    }
     let text = crate::create::new_item_text(header, kind, body)?;
     let candidate = Item {
         node: node.clone(),
@@ -271,6 +283,7 @@ fn prepare(tree: &Tree, args: &NewArgs, body: &str) -> Result<Result<Candidate, 
     Ok(Ok(Candidate {
         item: candidate,
         text,
+        notices,
     }))
 }
 
