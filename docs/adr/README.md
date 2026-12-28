@@ -54,7 +54,7 @@ A closing *Revisit if* section names the conditions under which the decision wou
 | [0018](0018-name-the-personas-a-story-is-written-for.md) | Name the personas a story is written for | Accepted | 2026-10-23 |
 | [0019](0019-group-stories-into-epics.md) | Group stories into epics | Accepted | 2026-10-27 |
 | [0020](0020-ship-a-method-skillset-under-arianes-authority.md) | Ship a method skillset under Ariane's authority | Proposed | 2026-10-28 |
-| [0021](0021-share-content-through-team-repositories.md) | Share content through team content repositories, never through the host repository | Proposed | 2026-10-31 |
+| [0021](0021-share-content-through-team-repositories.md) | Share content through team content repositories, never through the host repository | Accepted | 2026-10-31 |
 | [0022](0022-order-items-by-a-sparse-rank-in-their-header.md) | Order items by a sparse rank in their header | Accepted | 2026-10-31 |
 | [0023](0023-plan-by-releases-declared-in-order-per-node.md) | Plan by releases declared in order per node | Accepted | 2026-11-11 |
 | [0024](0024-remove-milestone-from-the-header.md) | Remove `milestone` from the header | Accepted | 2026-11-11 |
@@ -79,6 +79,8 @@ A closing *Revisit if* section names the conditions under which the decision wou
 | [0043](0043-keep-releases-in-their-declared-order.md) | Keep releases in their declared order in the forecast | Accepted | 2026-12-25 |
 | [0044](0044-forecast-work-held-by-others-beside-the-owners-sequence.md) | Forecast work held by others beside the owner's sequence | Accepted | 2026-12-27 |
 | [0045](0045-date-every-status-change-in-the-header.md) | Date every status change and holder in the header's `history` | Accepted | 2026-12-27 |
+| [0046](0046-name-a-nodes-vision-and-where-its-product-documents-live.md) | Name a node's vision and where its product documents live | Accepted | 2026-12-28 |
+| [0047](0047-group-the-menu-under-fixed-titles-ordered-by-use.md) | Group the menu under fixed titles ordered by use | Accepted | 2026-12-28 |
 
 ## Archived
 

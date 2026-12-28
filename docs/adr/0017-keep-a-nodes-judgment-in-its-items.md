@@ -27,6 +27,8 @@ Both reasons have since fallen:
 
 > **Amended 2026-10-23: the node's description lives in `node.toml`.** Since a `node.toml` is what makes a directory a node, the description of the node — its role, its host repository, its stack, its sources of truth, such as "design system of the shop, CI aligned on the shared library" — goes into a top-level `description` key of that file: a Markdown string, multi-line with `"""`, **not inherited**. `/api/nodes` serves it and the dashboard card shows it under *About*. Durable rules and conventions of the node stay in its ressources, and the judgment about an item stays in that item. Bootstrapping a node writes its `node.toml` with a `description`. This narrows the alternative *Fold the judgment into `node.toml`* below: the one-paragraph identity of the node is data about the node and sits with the rest of it, while rules, which grow and are argued over, stay out of a file a tool parses.
 
+> **Amended 2026-12-28: `node.toml` names where the node's vision is** ([ADR-0046](0046-name-a-nodes-vision-and-where-its-product-documents-live.md)). The vision of a node — its purpose, its users, its core, the PRD — stays a ressource of the node, as above, or becomes a document of its host repository; a top-level `vision` key of `node.toml`, not inherited, only names which: `vision = "D004"` or `vision = "docs/prd.md"`. A node still has no `INDEX.md`, and the vision's text never enters `node.toml`. Not implemented yet.
+
 ## Consequences
 
 - One file fewer per node, and no Markdown left in the tree that no tool checks.

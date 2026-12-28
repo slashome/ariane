@@ -4,7 +4,7 @@
 
 The core keys of this section, and the keys of a `[[release]]` entry and of the `[estimates]` table of `node.toml` with their inheritance and defaults, are also published by `ariane schema --json`, generated from the same tables the CLI validates against, and so are the keys of the work calendar (§2).
 
-A rule marked **Not implemented yet** is decided, and names the task that builds it: until that task ships, the CLI neither checks nor writes what the rule describes, and an agent does not run the commands it names.
+A rule marked **Not implemented yet** is decided, and names the task that builds it once that task is created: until it ships, the CLI neither checks nor writes what the rule describes, and an agent does not run the commands it names.
 
 The key words **MUST**, **MUST NOT**, **SHOULD**, **SHOULD NOT** and **MAY** are to be interpreted as described in [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119).
 
@@ -187,7 +187,7 @@ The body of the item MUST NOT restate in prose a fact the header carries.
 
 ### 1.5 `node.toml`
 
-A node MAY carry a `node.toml` file at the root of its directory. It describes the node, says which kinds of items it uses, declares custom fields, the status workflow, the releases, what sizes cost, how a release's changelog is written, the people items wait for, and the rights, roles and personas stories are written for, and may name the node's development server.
+A node MAY carry a `node.toml` file at the root of its directory. It describes the node, names where its vision is and where its product documents live, says which kinds of items it uses, declares custom fields, the status workflow, the releases, what sizes cost, how a release's changelog is written, the people items wait for, and the rights, roles and personas stories are written for, and may name the node's development server.
 
 **Description.** A top-level `description` key MAY describe the node: its role, its host repository, its stack, its sources of truth. It is a Markdown string, multi-line with TOML's `"""`, and it is **not inherited**: it describes the node whose `node.toml` holds it ([ADR-0017](docs/adr/0017-keep-a-nodes-judgment-in-its-items.md), amended). Durable rules and conventions of the node belong in its ressources, not here.
 
@@ -198,6 +198,22 @@ Same-day delivery for gods and mortals: tracking, couriers, proof of delivery. H
 - Stack: TypeScript, Node, React.
 - Tracker: the monday board of Hermes Express, which the statuses are sent to.
 """
+```
+
+**Vision.** **Not implemented yet.** A top-level `vision` key MAY name where the node's vision is — its purpose, its users, its core, its product requirements — in one of two forms ([ADR-0046](docs/adr/0046-name-a-nodes-vision-and-where-its-product-documents-live.md)):
+
+- a **reference to a ressource**, its bare id in the node or `<node>#<id>` (§1.4), such as `vision = "D004"` or `vision = "hermes#D002"`; the item MUST be a ressource;
+- a **pointer** to a document of the node's host repositories (§5.3), such as `vision = "docs/prd.md"`, resolved as every pointer is (§5.4).
+
+A value that holds `#` or is an item id is a reference; any other is a pointer, and MUST satisfy rules 1 to 4 of §5.3. The key only points: the vision's text stays in the ressource or the document. It is **not inherited**: a node whose vision is its parent's names it, `vision = "hermes#D002"`. A node without `vision` has none, whatever its repositories hold.
+
+**Documents.** **Not implemented yet.** A `[documents]` table MAY say where the node's product documents live in its host repository ([ADR-0046](docs/adr/0046-name-a-nodes-vision-and-where-its-product-documents-live.md)): `prd`, the product requirements, `docs/prd.md` by default, and `architecture`, `docs/architecture.md` by default. Each value is a pointer path satisfying rules 1 to 4 of §5.3, so never a file at the root of the repository. No other key is allowed. They are where a new product document is written; Ariane reads none of them as the vision unless `vision` names it.
+
+```toml
+vision = "docs/product/prd.md"
+
+[documents]
+prd = "docs/product/prd.md"
 ```
 
 **Repositories.** A top-level `repositories` key MAY name the node's host repositories, a list of `<owner>/<repo>` as their git remote names them, such as `repositories = ["hermes/express"]`. A node without the key uses the list of its nearest ancestor that has one, as a whole. It is where the pointers of the node's items are looked up (§5, [ADR-0041](docs/adr/0041-point-to-host-repository-files-from-item-bodies.md)), and the repository of a `touches` path written without one, when the list has a single entry (§1.3).
@@ -231,7 +247,7 @@ personas = true
 
 Personas were read wherever they were declared before this table existed: `ariane migrate` writes `[features.stories] personas = true` in each node that declares `[personas]` and inherits the feature off, once per branch, so that they still are. Since a persona holds a role, it also writes `roles = true` beside it in each node that switches personas on, itself or by the same migration, while inheriting `stories.roles` off, once per branch. A persona without a `role`, where personas are read, makes its `node.toml` need a human: `ariane migrate` names each such persona and never invents a role; the owner declares the roles, sets `role` on each persona, names the roles in the stories, then runs `ariane migrate` again.
 
-A feature switched off hides its kind from the interface's menu on the node; it never deletes nor invalidates an item, and `doctor` warns about the items it hides (§1.6). `ariane schema --json` lists the keys under `node_toml.features`, each with its `default`, the `kind` it switches and the feature it belongs to (`parent`). It describes `[rights]`, `[roles]` and `[personas]` under `node_toml.rights`, `node_toml.roles` and `node_toml.personas`: the form of their ids, their keys, the feature that has them read, and their inheritance.
+A feature switched off hides its kind from the interface's menu on the node. Nothing else hides an entry of the menu, but a node without `vision`, which hides *Vision*; a group of the menu whose entries are all hidden disappears with its title (**not implemented yet**, [ADR-0047](docs/adr/0047-group-the-menu-under-fixed-titles-ordered-by-use.md)). A feature switched off never deletes nor invalidates an item, and `doctor` warns about the items it hides (§1.6). `ariane schema --json` lists the keys under `node_toml.features`, each with its `default`, the `kind` it switches and the feature it belongs to (`parent`). It describes `[rights]`, `[roles]` and `[personas]` under `node_toml.rights`, `node_toml.roles` and `node_toml.personas`: the form of their ids, their keys, the feature that has them read, and their inheritance.
 
 **Fields.** Each `[fields.<key>]` table declares one custom key:
 
@@ -367,10 +383,10 @@ Sends a parcel to Ithaca and wants to follow it **to the door**.
 
 **Inheritance.** A node inherits the `node.toml` of each of its ancestors, from the root down:
 
-- `[features]`, `[fields]`, `[estimates]`, `[changelog]`, `[people]`, `[rights]`, `[roles]` and `[personas]` accumulate key by key. A descendant MAY redeclare a key, a feature, an estimate, a person, a right, a role or a persona inherited from an ancestor, and the descendant's declaration wins: a feature switched off by an ancestor is switched on again by a descendant that sets it to `true`. Rights, roles and personas accumulate whether or not their feature is on, and are read where it is: rights and roles where `stories.roles` is on, personas where `stories.personas` is.
+- `[features]`, `[fields]`, `[estimates]`, `[changelog]`, `[documents]`, `[people]`, `[rights]`, `[roles]` and `[personas]` accumulate key by key. A descendant MAY redeclare a key, a feature, an estimate, a person, a right, a role or a persona inherited from an ancestor, and the descendant's declaration wins: a feature switched off by an ancestor is switched on again by a descendant that sets it to `true`. Rights, roles and personas accumulate whether or not their feature is on, and are read where it is: rights and roles where `stories.roles` is on, personas where `stories.personas` is.
 - A `[[workflow]]` declared in a node replaces the inherited workflow **as a whole**; entries are never merged.
 - A `[[release]]` list declared in a node replaces the inherited list **as a whole**, the same way. A node with no list anywhere above it has none, and its items keep free `release` values.
-- `description` and `[proxy]` (or `[[proxy]]`) are never inherited.
+- `description`, `vision` and `[proxy]` (or `[[proxy]]`) are never inherited.
 - A node with no workflow anywhere above it uses the **default workflow**: one status per category, whose `id` equals the category.
 
 **Changing a node.** A node's `description` and `[features]` are written in its own `node.toml`, through `ariane node set` or the interface (`PATCH /api/nodes`), which run the same code, write at once and never commit ([ADR-0036](docs/adr/0036-gather-node-settings-in-a-settings-section.md)):
@@ -378,6 +394,7 @@ Sends a parcel to Ithaca and wants to follow it **to the door**.
 - `ariane node [node]` prints, for a node, by default the current directory's, the first line of its description, the value of each feature with where it comes from (`own`, `from <node>`, or `default`), and where its workflow, releases, tracker, people, rights, roles and personas come from (rights and roles where `stories.roles` is on, personas where `stories.personas` is). `--json` gives `node`, `description`, `features`, `features_from` (each feature's node, `null` for a default) and `inherited` (`workflow_from`, `releases_from`, `tracker_from`, `estimates_from`, `people_from`, `rights_from`, `roles_from` and `personas_from`, the last four by handle or id). `GET /api/nodes` gives `features`, `features_from`, `workflow_from`, `people_from`, `rights` and `rights_from`, `roles` and `roles_from`, `personas` and `personas_from` for every node.
 - `ariane node set <node>` with `--description <text>` (`-` reads it from standard input; written between `"""` when it spans several lines), `--no-description`, and `--feature <key>=on|off|inherit`, repeated for several, sets the description, removes it, or sets a feature or removes it so that it is inherited again. `stories` stays a boolean while it is alone, and becomes the `[features.stories]` table, its value in `enabled`, once `roles` or `personas` is set beside it. An unknown feature or value, an unknown node, or nothing to change is refused and nothing is written. Removing the last feature removes the table.
 - `PATCH /api/nodes` takes `node`, `description` (a string; `null` or empty removes it) and `features`, an object whose keys are features and whose values are booleans, or `null` to inherit again; all of it is written or none. It answers as `--json`.
+- **Not implemented yet.** `ariane node <node> --vision` prints the node's vision: the body of its ressource, as `ariane show` prints it, or the text of its document on the branch read (§5.4). It exits `1`, saying why, when the node has no `vision`, when the ressource does not exist, or when the document is missing, ambiguous or in a repository with no clone here. `--json` gives `node` and `vision`: `null`, or an object with its `value`, its `kind` (`ressource` or `document`), the `ref` of a ressource or the `resolution` of a document (§5.4), and its `text` once read. `ariane node <node> --json` and `GET /api/nodes` give the same `vision` without `text`, and the effective `documents` with where each comes from. `ariane node set <node> --vision <value>` and `--no-vision`, and `vision` in `PATCH /api/nodes` (`null` or empty removes it), write or remove the key, refusing a value of neither form.
 
 **Tracker.** A `[tracker]` table binds the node to an external tracker. Its content is specified with the connectors (ADR-0011) and is out of scope of this section.
 
@@ -497,7 +514,7 @@ Neither the close nor `--carry-over` changes a status, so neither touches `claim
 | A file name that does not begin with the item's `id`, `-` and a slug | error — remedy: `ariane fix` (renames to `<id>-<current name>` and rewrites the links); a human when the name is the bare id |
 | An item in `backlog/` or `archives/backlog/` | error — remedy: `ariane fix` (moves it into `tasks/` or `archives/tasks/` and rewrites the links) |
 | A custom key not declared in any applicable `node.toml` | warning — `milestone` on a file of version `2` or later is one ([ADR-0024](docs/adr/0024-remove-milestone-from-the-header.md)) |
-| A `node.toml` that does not parse, among others a key that is not allowed — at the top level, in a `[fields.<key>]` table, a `[[workflow]]` or `[[release]]` entry, or the `[features]`, `[features.stories]`, `[changelog]`, `[rights."<id>"]` (`name`, `description`), `[roles."<id>"]` (`name`, `description`, `rights`), `[personas."<id>"]` (`name`, `description`, `role`) or `[proxy]` tables (the keys of `[people.<handle>]` other than `name` and of `[tracker]` are free) —, a feature that is not a boolean, a `stories` that is neither a boolean nor a table, an `[estimates]` key that is neither a size nor `default`, `test_ratio` or `tester`, hours zero or below, a `default` that is not a size, a negative `test_ratio` or an unknown `tester`, a workflow `category` or `stage` outside its vocabulary, or a `stage` on a status of a category other than the one it requires (`in_progress` for `testing`) | error — the node falls back on its inherited configuration until the file is fixed |
+| A `node.toml` that does not parse, among others a key that is not allowed — at the top level, in a `[fields.<key>]` table, a `[[workflow]]` or `[[release]]` entry, or the `[features]`, `[features.stories]`, `[changelog]`, `[rights."<id>"]` (`name`, `description`), `[roles."<id>"]` (`name`, `description`, `rights`), `[personas."<id>"]` (`name`, `description`, `role`), `[documents]` (`prd`, `architecture`; not implemented yet) or `[proxy]` tables (the keys of `[people.<handle>]` other than `name` and of `[tracker]` are free) —, a feature that is not a boolean, a `stories` that is neither a boolean nor a table, an `[estimates]` key that is neither a size nor `default`, `test_ratio` or `tester`, hours zero or below, a `default` that is not a size, a negative `test_ratio` or an unknown `tester`, a workflow `category` or `stage` outside its vocabulary, or a `stage` on a status of a category other than the one it requires (`in_progress` for `testing`) | error — the node falls back on its inherited configuration until the file is fixed |
 | An `[estimates]` table still keyed by a size of version `2` (`XS` to `XL`), or whose `default` names one | error (`legacy_estimates`) — remedy: `ariane migrate`; the table is read meanwhile, each old key as its new size |
 | A `[proxy]` table or `[[proxy]]` entry whose `host` is not a host name, whose `port` is 0, or whose `host` another entry declares | error |
 | A `repositories` entry of a `node.toml` that is not `<owner>/<repo>`, or that the list names twice | error (`invalid_repository`) |
@@ -506,6 +523,9 @@ Neither the close nor `--carry-over` changes a status, so neither touches `claim
 | A `[read_branches]` branch whose `origin/<branch>` the clone here does not have | warning (`missing_read_branch`) — the default branch is read instead; a human fetches the clone, fixes the branch or removes the entry |
 | A pointer of an item's body (§5.3) found in none of its node's repositories, every one of them cloned on this machine | warning (`broken_pointer`) — a human fixes the path, merges the branch that adds it, fetches the clone, or links the document otherwise |
 | A pointer found in several of its node's repositories | warning (`ambiguous_pointer`) — a human moves the item into the node of the repository it means, points to a path only one of them has, or links the document otherwise |
+| **Not implemented yet.** A `vision` that is neither a ressource reference nor a pointer path (§1.5), or a `[documents]` value that is not a pointer path | error (`invalid_vision`, `invalid_document`) — a human fixes the value |
+| **Not implemented yet.** A `vision` naming an item that does not exist, or an item that is not a ressource | error (`unknown_vision`) — a human names the ressource that holds the vision, or removes the key |
+| **Not implemented yet.** A `vision` document missing or ambiguous (§5.4); nothing when it cannot be known | warning (`broken_vision`) — the resolutions of `broken_pointer` or `ambiguous_pointer` |
 | An `INDEX.md` anywhere in the tree | warning — remedy: move the node's description into the `description` of its `node.toml`, its judgment into the item it concerns, its rules into a ressource of the node, then delete the file |
 
 ### 1.7 Examples
@@ -878,3 +898,6 @@ The interface's Files page shows, read-only, the repositories of the node in sco
 
 Only a repository that a `node.toml` declares and that has a clone here is read, through git, on the branch of §5.4 for the node in scope; the page shows that branch, and says when the configured one is not fetched. A path is refused when it is absolute or holds an empty, `.` or `..` segment, a `\`, a NUL or a line break; nothing outside the repository's history can be reached.
 
+### 5.6 Product documents
+
+**Not implemented yet.** A node's product documents — its product requirements and its architecture — live in its host repository, versioned and reviewed with the code, so that the people who write the code read them ([ADR-0046](docs/adr/0046-name-a-nodes-vision-and-where-its-product-documents-live.md), [ADR-0021](docs/adr/0021-share-content-through-team-repositories.md)). They SHOULD be at `docs/prd.md` and `docs/architecture.md`, or at the paths the node's `[documents]` names (§1.5), and MUST NOT be at the root of the repository, which no pointer reaches. Items point to them (§5.3); a node's `vision` MAY name its product requirements. They are documents of the host repository, never items: no `node.toml`, no item and no `HANDOFF.md` is committed there.
