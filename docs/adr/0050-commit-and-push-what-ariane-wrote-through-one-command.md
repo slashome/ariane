@@ -34,7 +34,12 @@ Re-run the proof of the sweep: in a clone with two uncommitted item files, `git 
 - **One record per gesture**, appended under an operating-system lock on the journal file when the command's writes are done: the command (`status T214 in_progress`), the date, and for each file it wrote its path from the clone's root, its blob hash before the write (or `absent`), its blob hash after (or `deleted`), and the former path of a rename. A gesture that writes nothing records nothing.
 - **One writing seam.** Every command that writes content goes through one function that writes the file and returns what the journal needs; the scattered `std::fs::write` calls of content files move there. The claim commands keep writing through `Clone::publish`, which commits at once and so records nothing.
 - **The caller is known to every writing command.** The `PreToolUse` hook appends `--as` to every `ariane` command that writes content, not only to the claim commands; a command without `--as` takes `ARIANE_CLAIMANT`, then the `owner`, as ADR-0042 §1 orders it.
-- **A record lapses by itself** when every file it wrote holds its committed text again — committed by `ariane commit`, by the interface, by hand, or discarded. Records are never dropped by age: a pending write is never silently forgotten.
+- **The journal cleans itself, like a system log** (owner's decision, 2026-12-28). It holds only writes not published yet:
+  - A record is **deleted as soon as `ariane commit` has pushed it** — committed, with `--no-push` —, so a session that publishes normally leaves nothing on disk. It is also deleted when every file it wrote holds its committed text again by other means: committed by the interface or by hand, or discarded.
+  - A record holds **paths and fingerprints only, never file contents**.
+  - A **hard size cap**, 1 MiB per journal file: past it, the oldest records are dropped, with a warning on stderr naming the gestures dropped.
+  - A record **expires 7 days** after its gesture was written (owner's decision, 2026-12-28): the leftovers of a crashed or abandoned session go by themselves. Before that, `ariane pending` lists them and `ariane doctor` warns about them (`pending_writes`, with the caller and the age). Once expired, the file change stays in the working tree but no longer belongs to anyone: publishing or discarding it is a manual git step of the owner, and no `ariane commit` publishes it.
+  - Expired and capped records are removed whenever any command reads or appends to a journal of the clone; empty journal files and directories are removed with them.
 
 ### 2. `ariane commit`
 
@@ -68,7 +73,7 @@ A fast-forward that would overwrite a kept file means someone pushed a change to
 - **`ariane migrate --apply` and `ariane fix` are recorded too**, as gestures of their caller: ADR-0009 §3 kept their commit for the owner because a migration is reviewed; with this command, committing them stays a deliberate call, and the owner can still commit them through a branch instead.
 - **The interface keeps its own buttons.** Its edits are the owner's and go through the same writing seam, recorded under the `owner`; its commit button keeps staging everything under `tree/`, the owner's act. `ariane commit` run by the owner then publishes the interface's edits too, and only those that are clean.
 - **The rule changes name.** "Ariane writes at once and never commits" becomes "a command writes at once and never commits; `ariane commit` and the claim commands commit". ADR-0042 §6, ADR-0009 §3, ADR-0012 and every SPEC line that states the rule are amended when this is accepted; `AGENT.md` and the shipped skill tell an agent to run `ariane commit` at the end of its work and never git in the content repository.
-- **`ariane pending`** (or `ariane commit --dry-run`) lists, read-only, every journal of the clone with its pending gestures and whether each is clean, so the owner sees what a crashed session left. `ariane commit --from <caller>` lets the owner publish another caller's journal by name, as a takeover is asked for by name (ADR-0042 §5).
+- **`ariane pending`** (or `ariane commit --dry-run`) lists, read-only, every journal of the clone with its pending gestures, whether each is clean, and when it expires, so the owner sees what a crashed session left before it goes. `ariane commit --from <caller>` lets the owner publish another caller's journal by name, as a takeover is asked for by name (ADR-0042 §5).
 
 ### 6. For the owner to settle
 
@@ -105,9 +110,9 @@ Each point gives the options, the recommended one first; the decision above foll
 9. **Bulk writers.**
    - *Record `migrate --apply` and `fix` like any gesture* (recommended): an agent can finish a repair it ran without git.
    - *Leave them out of the journal*: their output stays the owner's to commit, reviewed through a branch as ADR-0009 §3 wanted; an agent that runs `fix` must then ask the owner to commit.
-10. **What a crashed session leaves.**
-    - *`ariane pending` to list, `ariane commit --from <caller>` to publish by name* (recommended): nothing expires on its own, as claims do not (ADR-0042 §4).
-    - *Expire journals after the focus's 12 hours*: no orphan to look after, and a slow session's writes become nobody's, left for the interface's commit-everything.
+10. **What a crashed session leaves.** *Settled by the owner, 2026-12-28*: records expire after 7 days, listed by `ariane pending` and warned about by `ariane doctor` until then; an expired change stays in the working tree, nobody's, published or discarded by the owner in git (§1). The journal cleans itself after every push and is capped in size. Rejected: keeping records until someone acts, which leaves files that grow on people's machines for nothing; and the focus's 12 hours, which would orphan a slow session's writes the same evening.
+
+Points 1 to 9 stay open.
 
 ## Consequences
 
@@ -117,6 +122,8 @@ Each point gives the options, the recommended one first; the decision above foll
 - Every content writer moves behind one seam, and the hook names the caller on every writing command: a broader change than the command itself, and a new writer must use the seam or its files are never published by `ariane commit` — which `ariane pending` cannot show either, since nothing recorded them.
 - Holding a gesture back can leave an agent's work unpublished at the end of its session; `ariane pending` and the exit code `1` are the only signals, and someone must act on them.
 - The journal is machine state: a clone moved to another path or another machine loses its journal, and its pending writes can only be committed by the interface or by hand.
+- The journal takes no lasting space: a session that publishes leaves nothing, a record holds paths and fingerprints only, a journal never passes its cap, and nothing outlives 7 days.
+- A session abandoned for more than 7 days loses the right to publish its writes through Ariane: they stay in the working tree for the owner to commit or discard in git. Past the cap, the oldest unpublished gestures of a very busy session are forgotten the same way, with a warning.
 - A content repository whose default branch is protected, or worked through pull requests only, cannot use `ariane commit` without `--no-push`, as it cannot use claims.
 - Committing and pushing needs the network, and the clone's lock makes a commit wait behind a claim or an interface write of up to 30 s.
 
