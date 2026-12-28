@@ -30,7 +30,7 @@ Re-run the proof of the sweep: in a clone with two uncommitted item files, `git 
 
 ### 1. The journal
 
-- **One journal per caller and clone**, in machine state beside the focus: `$XDG_STATE_HOME/ariane/journal/<clone>/<caller>.jsonl`, where `<clone>` names the content clone by its common git directory and `<caller>` is the claimant of ADR-0042 §1 — `agent:<session>[/<agent>]` for an agent, the `owner` handle otherwise. Nothing of it is in the content repository: it is the state of a machine, as the focus is (ADR-0039).
+- **One journal per caller and clone**, in the platform's state directory (owner's decision, 2026-12-28): `$XDG_STATE_HOME/ariane/journal/<clone>/<caller>.jsonl` on Linux (`~/.local/state/ariane` by default), `~/Library/Application Support/ariane/journal/…` on macOS — never the system's temporary directory, where `<clone>` names the content clone by its common git directory and `<caller>` is the claimant of ADR-0042 §1 — `agent:<session>[/<agent>]` for an agent, the `owner` handle otherwise. Nothing of it is in the content repository: it is the state of a machine, as the focus is (ADR-0039).
 - **One record per gesture**, appended under an operating-system lock on the journal file when the command's writes are done: the command (`status T214 in_progress`), the date, and for each file it wrote its path from the clone's root, its blob hash before the write (or `absent`), its blob hash after (or `deleted`), and the former path of a rename. A gesture that writes nothing records nothing.
 - **One writing seam.** Every command that writes content goes through one function that writes the file and returns what the journal needs; the scattered `std::fs::write` calls of content files move there. The claim commands keep writing through `Clone::publish`, which commits at once and so records nothing.
 - **The caller is known to every writing command.** The `PreToolUse` hook appends `--as` to every `ariane` command that writes content, not only to the claim commands; a command without `--as` takes `ARIANE_CLAIMANT`, then the `owner`, as ADR-0042 §1 orders it.
@@ -39,7 +39,7 @@ Re-run the proof of the sweep: in a clone with two uncommitted item files, `git 
   - A record holds **paths and fingerprints only, never file contents**.
   - A **hard size cap**, 1 MiB per journal file: past it, the oldest records are dropped, with a warning on stderr naming the gestures dropped.
   - A record **expires 7 days** after its gesture was written (owner's decision, 2026-12-28): the leftovers of a crashed or abandoned session go by themselves. Before that, `ariane pending` lists them and `ariane doctor` warns about them (`pending_writes`, with the caller and the age). Once expired, the file change stays in the working tree but no longer belongs to anyone: publishing or discarding it is a manual git step of the owner, and no `ariane commit` publishes it.
-  - Expired and capped records are removed whenever any command reads or appends to a journal of the clone; empty journal files and directories are removed with them.
+  - **Removed lazily by Ariane itself** (owner's decision, 2026-12-28): every `ariane` command first drops the expired records of the clone's journals, as `git gc --auto`, Homebrew's periodic cleanup or cargo's cache collection do; capped records go when a journal is appended to. Empty journal files and directories are removed with them. No daemon, no cron or launchd job.
 
 ### 2. `ariane commit`
 
@@ -144,6 +144,14 @@ Each session writes in its own worktree of the content repository, and commits t
 ### Stash other sessions' changes during the commit
 
 Stash everything, apply only the caller's files, commit, pop. A stash touches files other sessions are writing at that moment, and a failed pop loses their work, which no lock of Ariane covers since writes of commands take no lock.
+
+### Expire records through a scheduled task
+
+A cron or launchd job cleans journals even on a machine where Ariane is no longer run. It is a second thing to install, per platform, that outlives an uninstalled Ariane, for files that only Ariane reads: cleaning when Ariane runs is enough, since a journal nobody reads harms no one but by its size, which the cap bounds.
+
+### Keep the journal in the system's temporary directory
+
+The system cleans it for free. A reboot, or macOS's own purge of `/tmp` and `$TMPDIR`, would then drop pending writes of a session still at work, before any 7 days.
 
 ## Revisit if
 
