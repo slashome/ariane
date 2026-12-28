@@ -374,6 +374,19 @@ pub fn blocks(finding: &Finding) -> bool {
         )
 }
 
+/// The findings of `after` that `before` did not have, split into those that
+/// keep the item from being written ([`blocks`]) and the warnings to print.
+pub fn fresh<'a>(before: &[Finding], after: &'a [Finding]) -> (Vec<&'a Finding>, Vec<&'a Finding>) {
+    after
+        .iter()
+        .filter(|finding| {
+            !before
+                .iter()
+                .any(|old| old.check == finding.check && old.message == finding.message)
+        })
+        .partition(|finding| blocks(finding))
+}
+
 /// Says why nothing was written, on stderr and, with `--json`, as
 /// `{"refused": <reason>}`; exits `1`.
 ///

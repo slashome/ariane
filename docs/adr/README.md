@@ -82,6 +82,7 @@ A closing *Revisit if* section names the conditions under which the decision wou
 | [0046](0046-name-a-nodes-vision-and-where-its-product-documents-live.md) | Name a node's vision and where its product documents live | Accepted | 2026-12-28 |
 | [0047](0047-group-the-menu-under-fixed-titles-ordered-by-use.md) | Group the menu under fixed titles ordered by use | Accepted | 2026-12-28 |
 | [0048](0048-change-header-keys-through-one-generic-setter.md) | Change header keys through one generic setter | Accepted | 2026-12-28 |
+| [0049](0049-write-item-bodies-through-the-cli.md) | Write item bodies through the CLI | Accepted | 2026-12-28 |
 
 ## Archived
 

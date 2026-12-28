@@ -4,11 +4,10 @@
 //! checked as `ariane doctor` checks it among the items of its node, and
 //! written only when nothing is refused; it is never committed.
 
-use std::io::Read;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use serde_json::json;
 use yaml_serde::{Mapping, Value};
 
@@ -111,17 +110,10 @@ fn refused(refusal: &Refusal, json: bool) -> Result<ExitCode> {
 ///
 /// Fails when standard input cannot be read.
 fn read_body(raw: Option<&str>) -> Result<String> {
-    let text = match raw {
-        None => return Ok(String::new()),
-        Some("-") => {
-            let mut text = String::new();
-            std::io::stdin()
-                .read_to_string(&mut text)
-                .context("reading the body from standard input")?;
-            text
-        }
-        Some(text) => text.to_owned(),
+    let Some(raw) = raw else {
+        return Ok(String::new());
     };
+    let text = crate::create::text_or_stdin(raw)?;
     let text = text.trim_matches(|ch| ch == '\n' || ch == '\r');
     if text.trim().is_empty() {
         Ok(String::new())

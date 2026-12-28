@@ -20,6 +20,22 @@ use crate::schema;
 use crate::status::history::{self, Mark};
 use crate::tree::{Item, NodePath, Tree};
 
+/// The text an option gives: standard input for `-`, the text itself
+/// otherwise.
+///
+/// # Errors
+///
+/// Fails when standard input cannot be read.
+pub fn text_or_stdin(raw: &str) -> Result<String> {
+    if raw != "-" {
+        return Ok(raw.to_owned());
+    }
+    let mut text = String::new();
+    std::io::Read::read_to_string(&mut std::io::stdin(), &mut text)
+        .context("reading the text from standard input")?;
+    Ok(text)
+}
+
 /// Builds a fresh header mapping in the canonical key order of SPEC.md §1.3:
 /// `entries` must already be in that order, and only the keys whose value is
 /// `Some` are written.
