@@ -1,6 +1,6 @@
-# ADR-0046 — Change header keys through one generic setter
+# ADR-0048 — Change header keys through one generic setter
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-28
 - **Concerns:** SPEC §1.3 *Changing a key*, *Creating an item*; task `slashome/ariane#T213`
 - **Depends on:** [ADR-0004](0004-write-or-judge.md), [ADR-0042](0042-claim-tasks-in-their-header-and-lock-them-by-a-push.md), [ADR-0045](0045-date-every-status-change-in-the-header.md)

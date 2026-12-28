@@ -54,6 +54,22 @@ Several agents may work on one tree at once, on one machine or several: claim a 
 5. You are named by the hook, never by hand: `ariane whoami` shows the holder your claims will carry. If it refuses because the session did not name its agent, the hook is not installed — tell the user rather than passing `--as` yourself.
 6. A claim never expires. A task held by an agent that stopped is released by the user's decision, `ariane unclaim <node>#<id> --force`, never on your own initiative. Moving a task into `backlog`, `todo`, `done` or `dropped` removes its `claimed_by`: `ariane status` does it, without committing.
 
+## Reading a node's vision
+
+The vision of a node — what the product is for, whom it serves, what its core is, its product requirements — is what its epics and stories are cut from. Before you create or split them:
+
+1. Read it: `ariane node <node> --vision`. The node's `vision` key in `node.toml` names where it is — a ressource (`vision = "D004"`, or `"<node>#<id>"` when the vision is its parent's) or a document of the host repository (`vision = "docs/prd.md"`) — and is never inherited.
+2. When the node has none, or it cannot be read here (no clone of the repository, a missing document), ask the owner through the interactive questionnaire where the vision is or what it is, with concrete options: an existing ressource or document, its parent's vision, or a vision to write together now. Never write one of your own to fill the gap, and never cut epics or stories until the owner answers: cutting work from an invented vision builds a product nobody decided on.
+3. Record the answer: a ressource of the node (`ariane new <node> ressource "Vision" --body -`) or a document at the node's `prd` location in its host repository (`docs/prd.md` unless the node's `[documents]` says otherwise; never a file at the repository's root), then `ariane node set <node> --vision <value>`; `ariane doctor`.
+
+Not implemented yet: until `ariane node` accepts `--vision`, the CLI refuses the `vision` key and the `[documents]` table — a `node.toml` holding them does not parse — so write neither. Look for the vision among the node's ressources (`ariane tasks --node <node> --kind ressource --json`, then `ariane show`), and ask as in step 2 when none states it.
+
+## Working with others
+
+- **Shared work lives in a team content repository**, one per audience, grafted into each member's tree — never in a host (code) repository, even one the whole team can read. A task there could not be claimed: a claim is a push to the content repository's default branch, and a team's code repositories take changes through pull requests.
+- **There is no team object.** A project's people are its node's `[people]`, held by the team content repository; who may read or push its items is what the git host allows.
+- **Product documents live with the code.** The PRD and the architecture document of a node live in its host repository, at `docs/prd.md` and `docs/architecture.md` unless the node's `[documents]` names other paths (`prd`, `architecture`), never at the repository's root, and items point to them. Not implemented yet: `[documents]` is not accepted by the CLI yet; use the default paths and write no table.
+
 ## Typical operations
 
 - **"Where are we?" / "What's next?"** — live state from `ariane tasks --json`, judgment from the items (their bodies, the node's ressources); flag stale dates and what contradicts.
