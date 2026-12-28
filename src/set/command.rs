@@ -12,7 +12,7 @@ use anyhow::{Context, Result};
 use serde_json::json;
 use yaml_serde::{Mapping, Value};
 
-use super::{Assignment, Caller, Target, apply, blocks, owner, refused};
+use super::{Assignment, Caller, Target, apply, fresh, owner, refused};
 use crate::cli::SetArgs;
 use crate::doctor::Finding;
 use crate::item::{self, Document};
@@ -70,16 +70,7 @@ pub fn run(mut tree: Tree, args: &SetArgs, here: Option<&NodePath>) -> Result<Ex
     let before = crate::doctor::findings_on(&tree, &change.node, &change.file);
     tree.items[change.position].document = Document::parse(&change.text);
     let after = crate::doctor::findings_on(&tree, &change.node, &change.file);
-    let fresh: Vec<&Finding> = after
-        .iter()
-        .filter(|finding| {
-            !before
-                .iter()
-                .any(|old| old.check == finding.check && old.message == finding.message)
-        })
-        .collect();
-    let (blocking, warnings): (Vec<&Finding>, Vec<&Finding>) =
-        fresh.into_iter().partition(|finding| blocks(finding));
+    let (blocking, warnings) = fresh(&before, &after);
     if !blocking.is_empty() {
         let reasons: Vec<&str> = blocking
             .iter()

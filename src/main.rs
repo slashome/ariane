@@ -30,6 +30,8 @@
 
 /// Held, concurrent and available tasks: the rules of claims (ADR-0042 §2, §3).
 mod availability;
+/// `ariane body`: writes an item's body.
+mod body;
 /// `calendar.toml`: the personal work calendar, and `ariane calendar`.
 mod calendar;
 /// `ariane claim`, `next` and `unclaim`, and the git lock they publish through.
@@ -230,6 +232,9 @@ fn run() -> Result<ExitCode> {
         cli::Command::New(args) => create::command::run(tree, &args),
         cli::Command::Set(args) => {
             set::command::run(tree, &args, here.filter(|node| !node.is_home()))
+        }
+        cli::Command::Body(args) => {
+            body::command::run(tree, &args, here.filter(|node| !node.is_home()))
         }
         cli::Command::Answer(args) => {
             question::answer::run(&tree, &args, here.filter(|node| !node.is_home()))

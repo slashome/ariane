@@ -70,6 +70,10 @@ pub enum Command {
     )]
     Set(SetArgs),
     #[command(
+        about = "Write an item's body: append a block, add one under a `##` section, or replace it; checked as doctor checks it; never commits"
+    )]
+    Body(BodyArgs),
+    #[command(
         about = "Record the answer to a question (or drop it), then offer to plan the tasks it leads to"
     )]
     Answer(AnswerArgs),
@@ -395,6 +399,45 @@ pub struct SetArgs {
         help = "`key=value` replaces, `key=` removes, `key+=entry` and `key-=entry` add to and remove from a list; applied in order"
     )]
     pub assignments: Vec<String>,
+
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// Arguments of `ariane body`: the item and one way to write its body.
+#[derive(Args)]
+#[command(group(clap::ArgGroup::new("mode").required(true).multiple(false)))]
+pub struct BodyArgs {
+    #[arg(help = "The item: `<node>#<id>`, or a bare id within the node of the current directory")]
+    pub reference: String,
+
+    #[arg(
+        long,
+        group = "mode",
+        value_name = "TEXT",
+        allow_hyphen_values = true,
+        help = "Add the text as a block at the end of the body; `-` reads it from standard input"
+    )]
+    pub append: Option<String>,
+
+    #[arg(
+        long,
+        group = "mode",
+        num_args = 2,
+        value_names = ["HEADING", "TEXT"],
+        allow_hyphen_values = true,
+        help = "Add the text at the end of the `## HEADING` section, created at the end of the body when missing; `-` reads the text from standard input"
+    )]
+    pub section: Option<Vec<String>>,
+
+    #[arg(
+        long,
+        group = "mode",
+        value_name = "TEXT",
+        allow_hyphen_values = true,
+        help = "Replace the body, its leading `# ` heading kept; `-` reads it from standard input"
+    )]
+    pub replace: Option<String>,
 
     #[arg(long)]
     pub json: bool,
