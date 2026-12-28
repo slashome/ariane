@@ -562,6 +562,10 @@ fn set_pairs_are_refused_like_ariane_set_refuses_them() {
         "ariane claim",
     );
     fixture.assert_refused(
+        &["new", "hermes", "task", "X", "--set", "rank=3"],
+        "ariane rank",
+    );
+    fixture.assert_refused(
         &["new", "hermes", "task", "X", "--set", "size=4"],
         "`size` takes 1, 2, 3, 5, 8 or 13",
     );

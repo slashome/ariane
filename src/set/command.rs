@@ -1,10 +1,11 @@
 //! `ariane set`: changes keys of an existing item's header (SPEC.md §1.3
 //! *Changing a key*). The new header is built in memory, checked as
 //! `ariane doctor` checks it among the items of its node, and written only
-//! when it brings no error the item did not already have; it is never
-//! committed.
+//! when it brings no error the item did not already have; a new `title`
+//! renames the file after it, the links to it rewritten as `ariane fix`
+//! rewrites them. It is never committed.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Context, Result};
@@ -35,6 +36,21 @@ struct Change {
     /// Each key changed, in the new header's order then the removed ones,
     /// with its new value, `None` when removed.
     changed: Vec<(String, Option<Value>)>,
+    /// The file the item takes when its title changes its name.
+    renamed: Option<PathBuf>,
+    /// What the pairs warn about without refusing, such as an entry `-=`
+    /// did not find.
+    notices: Vec<String>,
+}
+
+/// The file renamed after a new title, and the links rewritten for it.
+struct Renaming {
+    /// The new path, from the root of the content repository.
+    path: String,
+    /// Each file whose links to the item were rewritten, with how many.
+    rewritten: std::collections::BTreeMap<String, usize>,
+    /// The files that still mention the former name in prose.
+    mentioned: Vec<String>,
 }
 
 /// Runs `ariane set`: refuses with the reason, writing nothing, or writes the
@@ -49,7 +65,7 @@ pub fn run(mut tree: Tree, args: &SetArgs, here: Option<&NodePath>) -> Result<Ex
         Err(reason) => return refused(&reason, args.json),
     };
     if change.changed.is_empty() {
-        return report(&change, &[], args.json);
+        return report(&change, &[], None, args.json);
     }
     let before = crate::doctor::findings_on(&tree, &change.node, &change.file);
     tree.items[change.position].document = Document::parse(&change.text);
@@ -73,7 +89,65 @@ pub fn run(mut tree: Tree, args: &SetArgs, here: Option<&NodePath>) -> Result<Ex
     }
     std::fs::write(&change.file, &change.text)
         .with_context(|| format!("writing {}", change.file.display()))?;
-    report(&change, &warnings, args.json)
+    let renaming = match &change.renamed {
+        Some(target) => Some(rename(&tree, &change.file, target)?),
+        None => None,
+    };
+    report(&change, &warnings, renaming.as_ref(), args.json)
+}
+
+/// Moves the item's file `file` to `target`, every link to it in the
+/// Markdown files of the repository rewritten as `ariane fix` rewrites them.
+///
+/// # Errors
+///
+/// Fails when a file cannot be read, written or moved.
+fn rename(tree: &Tree, file: &Path, target: &Path) -> Result<Renaming> {
+    let moves = vec![(file.to_path_buf(), target.to_path_buf())];
+    let (mut references, texts) = crate::fix::plan_relocation(tree, &moves)?;
+    crate::fix::relocate(&texts, &moves)?;
+    let references = references.pop().unwrap_or_default();
+    Ok(Renaming {
+        path: target
+            .strip_prefix(&tree.root)
+            .unwrap_or(target)
+            .to_string_lossy()
+            .into_owned(),
+        rewritten: references.rewritten,
+        mentioned: references.mentioned,
+    })
+}
+
+/// The file the item must take for its new title, `<id>-<slug>.md` beside
+/// the current one; `None` when the title did not change or keeps the name.
+///
+/// # Errors
+///
+/// The reason, when another file already has that name.
+fn renamed(file: &Path, original: &Mapping, header: &Mapping) -> Result<Option<PathBuf>, String> {
+    let title = header.get("title").and_then(Value::as_str);
+    let Some(title) =
+        title.filter(|title| original.get("title").and_then(Value::as_str) != Some(*title))
+    else {
+        return Ok(None);
+    };
+    let Some(id) = header.get("id").and_then(Value::as_str) else {
+        return Ok(None);
+    };
+    let Some(directory) = file.parent() else {
+        return Ok(None);
+    };
+    let target = directory.join(format!("{id}-{}.md", crate::create::slug(title)));
+    if target == file {
+        return Ok(None);
+    }
+    if target.exists() {
+        return Err(format!(
+            "the new title names the file `{}`, which already exists",
+            target.file_name().unwrap_or_default().to_string_lossy()
+        ));
+    }
+    Ok(Some(target))
 }
 
 /// Builds the change `args` ask for, refusing what can be told before
@@ -114,11 +188,17 @@ fn prepare(tree: &Tree, args: &SetArgs, here: Option<&NodePath>) -> Result<Resul
         index: &index,
     };
     let mut header = original.clone();
+    let mut notices = Vec::new();
     for assignment in &assignments {
-        if let Err(reason) = apply(&mut header, assignment, &target) {
-            return Ok(Err(reason));
+        match apply(&mut header, assignment, &target) {
+            Ok(notice) => notices.extend(notice),
+            Err(reason) => return Ok(Err(reason)),
         }
     }
+    let renamed = match renamed(&item.file, original, &header) {
+        Ok(renamed) => renamed,
+        Err(reason) => return Ok(Err(reason)),
+    };
     let position = tree
         .items
         .iter()
@@ -132,6 +212,8 @@ fn prepare(tree: &Tree, args: &SetArgs, here: Option<&NodePath>) -> Result<Resul
         path: item.relative.to_string_lossy().into_owned(),
         text: item::render(&header, &item.document.body)?,
         changed: changed(original, &header),
+        renamed,
+        notices,
     }))
 }
 
@@ -153,18 +235,28 @@ fn changed(before: &Mapping, after: &Mapping) -> Vec<(String, Option<Value>)> {
 }
 
 /// Prints what changed: one line per key, `nothing to change` when the
-/// header stays as it was, and the new warnings on stderr; with `--json`,
-/// `reference`, `path`, `changed` (each key to its new value, `null` when
-/// removed) and `warnings`.
+/// header stays as it was, the file a new title renamed it to, and the
+/// warnings on stderr — the pairs' then the new findings'; with `--json`,
+/// `reference`, `path` (the new one after a rename), `changed` (each key to
+/// its new value, `null` when removed), `renamed` (`from`, `to`, `rewritten`,
+/// `mentioned`, or `null`) and `warnings`.
 ///
 /// # Errors
 ///
 /// Fails only if the JSON cannot be written.
-fn report(change: &Change, warnings: &[&Finding], json: bool) -> Result<ExitCode> {
-    let messages: Vec<&str> = warnings
+fn report(
+    change: &Change,
+    warnings: &[&Finding],
+    renaming: Option<&Renaming>,
+    json: bool,
+) -> Result<ExitCode> {
+    let messages: Vec<&str> = change
+        .notices
         .iter()
-        .map(|finding| finding.message.as_str())
+        .map(String::as_str)
+        .chain(warnings.iter().map(|finding| finding.message.as_str()))
         .collect();
+    let path = renaming.map_or(change.path.as_str(), |renaming| renaming.path.as_str());
     if json {
         let changed: serde_json::Map<String, serde_json::Value> = change
             .changed
@@ -180,8 +272,14 @@ fn report(change: &Change, warnings: &[&Finding], json: bool) -> Result<ExitCode
             "{}",
             serde_json::to_string_pretty(&json!({
                 "reference": change.reference,
-                "path": change.path,
+                "path": path,
                 "changed": changed,
+                "renamed": renaming.map(|renaming| json!({
+                    "from": change.path,
+                    "to": renaming.path,
+                    "rewritten": renaming.rewritten,
+                    "mentioned": renaming.mentioned,
+                })),
                 "warnings": messages,
             }))?
         );
@@ -194,6 +292,18 @@ fn report(change: &Change, warnings: &[&Finding], json: bool) -> Result<ExitCode
         match value {
             Some(value) => println!("{}  {key}: {}", change.reference, shown(value)),
             None => println!("{}  {key} removed", change.reference),
+        }
+    }
+    if let Some(renaming) = renaming {
+        println!("{}  file: {path}", change.reference);
+        for (file, count) in &renaming.rewritten {
+            println!("{}  links rewritten in {file}: {count}", change.reference);
+        }
+        for file in &renaming.mentioned {
+            eprintln!(
+                "ariane: warning: {file} still mentions `{}` in prose",
+                change.path
+            );
         }
     }
     for message in messages {

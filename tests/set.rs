@@ -136,7 +136,6 @@ fn each_key_is_written_as_its_type_in_the_canonical_order_and_the_body_kept() {
         "set",
         "hermes#T002",
         "size=5",
-        "rank=-2",
         "priority=high",
         "type=feature",
         "target=2027-03-01",
@@ -144,7 +143,6 @@ fn each_key_is_written_as_its_type_in_the_canonical_order_and_the_body_kept() {
         "external+=monday:7",
         "weight=2.5",
         "fragile=true",
-        "title=Weigh the heavy parcel",
     ]));
     assert!(printed.contains("hermes#T002  size: 5\n"), "{printed}");
     assert!(
@@ -153,7 +151,7 @@ fn each_key_is_written_as_its_type_in_the_canonical_order_and_the_body_kept() {
     );
     assert_eq!(
         fixture.read(TASK),
-        "---\nariane: 3\nnode: hermes\nid: T002\ntitle: Weigh the heavy parcel\nstatus: todo\ntype: feature\nparent: S002\nsize: 5\npriority: high\nrank: -2\ncreated: 2026-01-05\ntarget: 2027-03-01\nrefs:\n- docs/scale.md\nexternal:\n- monday:7\ntouches:\n- src/scale\nfragile: true\nweight: 2.5\n---\n\n## Why\n\nThe courier pays by weight.\n"
+        "---\nariane: 3\nnode: hermes\nid: T002\ntitle: Weigh the parcel\nstatus: todo\ntype: feature\nparent: S002\nsize: 5\npriority: high\ncreated: 2026-01-05\ntarget: 2027-03-01\nrefs:\n- docs/scale.md\nexternal:\n- monday:7\ntouches:\n- src/scale\nfragile: true\nweight: 2.5\n---\n\n## Why\n\nThe courier pays by weight.\n"
     );
     fixture.assert_doctor_clean();
 }
@@ -240,6 +238,7 @@ fn keys_owned_by_a_dedicated_command_are_refused_with_that_command() {
         ("node=delphi", "never changes"),
         ("created=2026-01-01", "never changes"),
         ("ariane=4", "ariane migrate"),
+        ("rank=2", "ariane rank hermes#T002"),
     ];
     for (pair, reason) in cases {
         fixture.assert_refused(&["set", "hermes#T002", "size=8", pair], reason);
@@ -258,10 +257,6 @@ fn values_and_headers_doctor_would_report_are_refused_and_nothing_is_written() {
     fixture.assert_refused(
         &["set", "hermes#T002", "size=4"],
         "`size` takes 1, 2, 3, 5, 8 or 13",
-    );
-    fixture.assert_refused(
-        &["set", "hermes#T002", "rank=first"],
-        "`rank` takes an integer",
     );
     fixture.assert_refused(
         &["set", "hermes#T002", "weight=heavy"],
@@ -324,5 +319,70 @@ fn a_bare_id_names_an_item_of_the_current_node() {
         fixture
             .read("tree/hermes/tasks/T003-seal-the-parcel.md")
             .contains("\nsize: 1\n")
+    );
+}
+
+#[test]
+fn removing_an_entry_that_is_not_there_warns_and_applies_the_rest() {
+    let fixture = Fixture::new();
+    let output = fixture.run(&["set", "hermes#T002", "refs-=docs/old.md", "size=8"]);
+    assert!(stdout(&output).contains("hermes#T002  size: 8\n"));
+    assert!(
+        String::from_utf8_lossy(&output.stderr)
+            .contains("ariane: warning: `docs/old.md` is not in `refs`, nothing removed")
+    );
+    assert!(fixture.read(TASK).contains("\nrefs:\n- docs/scale.md\n"));
+    let again = json(&fixture.run(&["set", "hermes#T002", "refs-=docs/old.md", "--json"]));
+    assert_eq!(again["changed"], serde_json::json!({}));
+    assert_eq!(
+        again["warnings"],
+        serde_json::json!(["`docs/old.md` is not in `refs`, nothing removed"])
+    );
+    fixture.assert_doctor_clean();
+}
+
+#[test]
+fn a_new_title_renames_the_file_and_rewrites_the_links_to_it() {
+    let fixture = Fixture::new();
+    fixture.write(
+        "tree/hermes/tasks/T003-seal-the-parcel.md",
+        &(item("hermes", "T003", "Seal the parcel", "todo", "")
+            + "\nAfter [the weighing](T002-weigh-the-parcel.md).\n"),
+    );
+    let renamed = json(&fixture.run(&[
+        "set",
+        "hermes#T002",
+        "title=Weigh the heavy parcel",
+        "--json",
+    ]));
+    let new = "tree/hermes/tasks/T002-weigh-the-heavy-parcel.md";
+    assert_eq!(renamed["path"], new);
+    assert_eq!(renamed["renamed"]["from"], TASK);
+    assert_eq!(renamed["renamed"]["to"], new);
+    assert_eq!(
+        renamed["renamed"]["rewritten"],
+        serde_json::json!({"tree/hermes/tasks/T003-seal-the-parcel.md": 1})
+    );
+    assert!(!fixture.repo.path().join(TASK).exists());
+    let text = fixture.read(new);
+    assert!(text.contains("\ntitle: Weigh the heavy parcel\n"), "{text}");
+    assert!(
+        text.ends_with("## Why\n\nThe courier pays by weight.\n"),
+        "{text}"
+    );
+    assert!(
+        fixture
+            .read("tree/hermes/tasks/T003-seal-the-parcel.md")
+            .contains("[the weighing](T002-weigh-the-heavy-parcel.md)")
+    );
+    fixture.assert_doctor_clean();
+    fixture.write("tree/hermes/tasks/T002-seal-the-parcel.md", "taken\n");
+    let output = fixture.run(&["set", "hermes#T002", "title=Seal the parcel"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("already exists"));
+    assert!(
+        fixture
+            .read(new)
+            .contains("\ntitle: Weigh the heavy parcel\n")
     );
 }

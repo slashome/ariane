@@ -33,6 +33,7 @@ struct Refusal(String);
 struct Candidate {
     item: Item,
     text: String,
+    notices: Vec<String>,
 }
 
 /// Runs `ariane new`: refuses with the reason, writing nothing, or writes
@@ -54,6 +55,7 @@ pub fn run(mut tree: Tree, args: &NewArgs) -> Result<ExitCode> {
     let text = candidate.text.clone();
     let reference = candidate.item.reference().unwrap_or_default();
     let id = candidate.item.id().unwrap_or_default().to_owned();
+    let notices = candidate.notices;
     tree.items.push(candidate.item);
     let findings = crate::doctor::findings_on(&tree, &node, &file);
     let (blocking, warnings): (Vec<&Finding>, Vec<&Finding>) = findings
@@ -68,11 +70,12 @@ pub fn run(mut tree: Tree, args: &NewArgs) -> Result<ExitCode> {
     }
     crate::create::write_file(&file, &text)?;
     let path = relative.to_string_lossy().into_owned();
+    let warnings: Vec<&str> = notices
+        .iter()
+        .map(String::as_str)
+        .chain(warnings.iter().map(|finding| finding.message.as_str()))
+        .collect();
     if args.json {
-        let warnings: Vec<&str> = warnings
-            .iter()
-            .map(|finding| finding.message.as_str())
-            .collect();
         println!(
             "{}",
             serde_json::to_string_pretty(&json!({
@@ -85,7 +88,7 @@ pub fn run(mut tree: Tree, args: &NewArgs) -> Result<ExitCode> {
     } else {
         println!("{reference} created: {path}");
         for warning in &warnings {
-            eprintln!("ariane: warning: {}", warning.message);
+            eprintln!("ariane: warning: {warning}");
         }
     }
     Ok(ExitCode::SUCCESS)
@@ -248,6 +251,7 @@ fn prepare(tree: &Tree, args: &NewArgs, body: &str) -> Result<Result<Candidate, 
         index: &index,
     };
     let reference = format!("{}#{id}", node.as_str());
+    let mut notices = Vec::new();
     for raw in &args.set {
         let assignment = match Assignment::parse(raw) {
             Ok(assignment) => assignment,
@@ -256,8 +260,9 @@ fn prepare(tree: &Tree, args: &NewArgs, body: &str) -> Result<Result<Candidate, 
         if let Some(reason) = owner(&assignment.key, &reference, Caller::New) {
             return Ok(Err(Refusal(reason)));
         }
-        if let Err(reason) = apply(&mut header, &assignment, &target) {
-            return Ok(Err(Refusal(reason)));
+        match apply(&mut header, &assignment, &target) {
+            Ok(notice) => notices.extend(notice),
+            Err(reason) => return Ok(Err(Refusal(reason))),
         }
     }
     let text = crate::create::new_item_text(header, kind, body)?;
@@ -278,6 +283,7 @@ fn prepare(tree: &Tree, args: &NewArgs, body: &str) -> Result<Result<Candidate, 
     Ok(Ok(Candidate {
         item: candidate,
         text,
+        notices,
     }))
 }
 

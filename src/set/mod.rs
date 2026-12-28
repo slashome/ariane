@@ -115,6 +115,9 @@ pub fn owner(key: &str, reference: &str, caller: Caller) -> Option<String> {
         ("options", _) => {
             "`options` is written by `ariane ask --option` and `ariane answer --other`".to_owned()
         }
+        ("rank", _) => format!(
+            "`rank` changes with `ariane rank {reference}` and `--before`, `--after`, `--top` or `--bottom`"
+        ),
         ("ariane", _) => "`ariane` is the schema version, written by `ariane migrate`".to_owned(),
         ("id" | "node" | "created", _) => {
             format!("`{key}` is set when the item is created and never changes")
@@ -219,15 +222,20 @@ fn shape(key: &str, target: &Target, existing: Option<&Value>, operation: Operat
 
 /// Applies `assignment` to `header`, the key kept at its place or a new one
 /// inserted at its place in the canonical order ([`item::set_key`]). A list
-/// left empty loses its key; adding an entry already there and removing one
-/// that is not change nothing. A key a dedicated command owns is the
-/// caller's to refuse first ([`owner`]).
+/// left empty loses its key; adding an entry already there changes nothing,
+/// and removing one that is not changes nothing and gives back the warning
+/// to print. A key a dedicated command owns is the caller's to refuse first
+/// ([`owner`]).
 ///
 /// # Errors
 ///
 /// The reason, when the value does not read as the key's type, or `+=` or
 /// `-=` names a key that is not a list.
-pub fn apply(header: &mut Mapping, assignment: &Assignment, target: &Target) -> Result<(), String> {
+pub fn apply(
+    header: &mut Mapping,
+    assignment: &Assignment,
+    target: &Target,
+) -> Result<Option<String>, String> {
     let key = assignment.key.as_str();
     let value = assignment.value.as_str();
     let shape = shape(key, target, header.get(key), assignment.operation);
@@ -238,7 +246,7 @@ pub fn apply(header: &mut Mapping, assignment: &Assignment, target: &Target) -> 
         return match assignment.operation {
             Operation::Replace => {
                 item::set_key(header, key, None);
-                Ok(())
+                Ok(None)
             }
             Operation::Add | Operation::Remove => Err(format!("`{key}` takes no empty entry")),
         };
@@ -261,16 +269,22 @@ pub fn apply(header: &mut Mapping, assignment: &Assignment, target: &Target) -> 
         }
         Operation::Remove => {
             let mut entries = entries(header.get(key));
+            let count = entries.len();
             entries.retain(|existing| !same(existing, value, shape, target));
+            if entries.len() == count {
+                return Ok(Some(format!(
+                    "`{value}` is not in `{key}`, nothing removed"
+                )));
+            }
             if entries.is_empty() {
                 item::set_key(header, key, None);
-                return Ok(());
+                return Ok(None);
             }
             Value::Sequence(entries)
         }
     };
     item::set_key(header, key, Some(wanted));
-    Ok(())
+    Ok(None)
 }
 
 /// The value of a key that is not a list, read as its shape.
@@ -524,6 +538,41 @@ mod tests {
     }
 
     #[test]
+    fn removing_an_entry_that_is_not_there_warns_and_changes_nothing() {
+        let repo = sample();
+        let tree = Tree::load(repo.root()).unwrap();
+        let node = NodePath::new("p");
+        let index = Index::new(&tree);
+        let effective = tree.configs.effective(&node);
+        let target = Target {
+            node: &node,
+            fields: &effective.fields,
+            index: &index,
+        };
+        let mut mapping = header("id: T9\nrefs:\n- a\n");
+        let before = mapping.clone();
+        let warning = apply(
+            &mut mapping,
+            &Assignment::parse("refs-=docs/old.md").unwrap(),
+            &target,
+        )
+        .unwrap();
+        assert_eq!(
+            warning.as_deref(),
+            Some("`docs/old.md` is not in `refs`, nothing removed")
+        );
+        assert_eq!(mapping, before);
+        let warning = apply(
+            &mut mapping,
+            &Assignment::parse("refs-=a").unwrap(),
+            &target,
+        )
+        .unwrap();
+        assert_eq!(warning, None);
+        assert!(mapping.get("refs").is_none());
+    }
+
+    #[test]
     fn a_new_key_lands_at_its_canonical_place() {
         let repo = sample();
         let mapping = applied(
@@ -557,9 +606,15 @@ mod tests {
             "id",
             "node",
             "created",
+            "rank",
         ] {
             assert!(owner(key, "p#T1", Caller::Set).is_some(), "{key}");
         }
+        assert!(
+            owner("rank", "p#T1", Caller::Set)
+                .unwrap()
+                .contains("ariane rank p#T1")
+        );
         assert!(
             owner("status", "p#T1", Caller::Set)
                 .unwrap()
@@ -576,15 +631,7 @@ mod tests {
                 .contains("--status")
         );
         assert!(owner("title", "p#T1", Caller::New).is_some());
-        for key in [
-            "title",
-            "size",
-            "rank",
-            "depends_on",
-            "refs",
-            "touches",
-            "roles",
-        ] {
+        for key in ["title", "size", "depends_on", "refs", "touches", "roles"] {
             assert!(owner(key, "p#T1", Caller::Set).is_none(), "{key}");
         }
     }
